@@ -9,6 +9,7 @@ from typing import BinaryIO, Callable, Protocol
 
 from nmrpeak_provider.canonical_json import JsonValue
 from nmrpeak_provider.product_decode import DecodePolicy
+from nmrpeak_provider.scientific_state import PreparedNmrpeakInput
 from nmrpeak_provider.runner_protocol import (
     MAXIMUM_TOKENIZED_INPUT_LENGTH,
     RunnerRejectionReason,
@@ -53,14 +54,6 @@ class NmrpeakInferenceStack(Protocol):
     def encode(self, tokens: tuple[str, ...]) -> object: ...
 
     def generate(self, source_tokens: object) -> JsonValue: ...
-
-
-@dataclass(slots=True)
-class PreparedNmrpeakInput:
-    """Child-local encoded source, including special tokens and model padding."""
-
-    token_count: int
-    source_tokens: object
 
 
 class NmrpeakRuntime:

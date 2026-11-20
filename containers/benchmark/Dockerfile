@@ -59,6 +59,7 @@ COPY --chown=0:0 nmrpeak_provider/__init__.py \
     nmrpeak_provider/product_input.py \
     nmrpeak_provider/product_result.py \
     nmrpeak_provider/runner_protocol.py \
+    nmrpeak_provider/scientific_state.py \
     nmrpeak_provider/
 COPY --chown=0:0 models/nmrpeak_hf_v1/runner/runtime.py models/nmrpeak_hf_v1/runner/
 

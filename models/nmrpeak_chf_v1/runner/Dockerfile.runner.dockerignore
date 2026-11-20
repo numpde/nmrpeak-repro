@@ -43,6 +43,7 @@
 !nmrpeak_provider/product_input.py
 !nmrpeak_provider/product_result.py
 !nmrpeak_provider/runner_protocol.py
+!nmrpeak_provider/scientific_state.py
 !repository_checks/
 !repository_checks/nmrpeak_source.py
 !unicore-upstream/
