@@ -1,0 +1,107 @@
+HF Contribution: installed scientific boundary
+==============================================
+
+Scope: commit 36c74a4 declares real HF preparation/generation operations and an
+installed constructor. Contribution operations call the runtime directly;
+SDK state custody replaces pending-input bookkeeping on this new path.
+The service and deployed container entrypoints still use the legacy worker.
+This is not qualification of service adoption or the complete migration.
+
+Model loading prerequisite: 0b2e5ae retains an empty stack before loading and
+provides reference cleanup. Its maintained unit lane ran 489 tests: 488 passed,
+one ACL-support skip. Log: /tmp/nmrpeak-partial-model-owner-unit-2.log.
+Weak-reference witnesses cover early dictionary failure, four later failures,
+successful component release, empty close and traceback-held model lifetime.
+Close releases owner references; allocator caches/failure evidence are separate.
+
+Installed identities
+---------------------
+SDK source 11af0c2c52902c34f298557dff94fd92a729b7c0, version 0.6.20.
+Wheel SHA-256:
+9b679c4cddf9e9cf3bb51f5a1f3eb17accbeddabb9d73475471d43be956eee49
+Release-record SHA-256:
+d4efb821b8d305c3d01eb027452d275189272fe7878c44aee500fef1b629de62
+Provider/HF source: 36c74a48ed59e6b612c491a39fb77e2d09967330.
+Parent image sha256:cbf2d725e8bb415636c9600b11289136105909cf38f96abc5f079002e48789be
+Parent input sha256:a8837dd3dbaa8ce1ff56317c62f8fe803d092bab069868f922123dbd7dd0fd2e
+HF image sha256:ab04baa603da75c9a878c54d5e30603f7b90d1b57fc1be021b63c6461a4ba94e
+HF input sha256:c8ba119f2747639caccccbbf0670e4b069beb42a73c0d8a98576c6630d3787d6
+Checkpoint sha256:abab0ff1e6787edfdf268312fba7605f090596c60335307b101357915b77d4a6
+
+Evidence directory: /tmp/nmrpeak-hf-contribution-evidence.
+provider.json and hf.json retain image inspection and exact probe commands,
+wheel direct_url hash, every installed SDK Python source hash and HF declaration/
+state source hashes. readback-verification.json matches all 138 SDK files to the
+wheel and both provider files to source. Metadata import loads none of Torch,
+NMRPeak, Unicore or Transformers. HF uses its fixed image PYTHONPATH with -P;
+parent uses installed package discovery with -I.
+Additional readback-full/{provider,hf,verification}.json checks every declared
+installed provider/runtime Python source and packaged policy/prompt file: 67 in
+parent and 23 in HF, with exact image-input manifest membership and source hashes.
+readback-full.py and readback-full.log retain the probe and its execution.
+
+Commands and observed results
+------------------------------
+make test/unit test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Log /tmp/nmrpeak-hf-contribution-tests-4.log: 492 unit total, 491 passed,
+one ACL-support skip; all 53 integrations passed.
+
+make runner/image/build RUNNER=nmrpeak_hf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Log /tmp/nmrpeak-hf-contribution-image-build-2.log: successful.
+make provider/image/build DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Log /tmp/nmrpeak-hf-contribution-provider-build.log: successful.
+
+bash /tmp/nmrpeak-hf-contribution-evidence/commands.sh
+native-1.log, exit 0: installed SDK runner/process_worker constructs the installed
+HF Contribution, loads the verified checkpoint once and reuses that model for
+small -> medium -> rejected 512-token input -> abandoned 511-token preparation
+-> small. All three complete ordered outputs exactly match pinned baseline-cpu
+calculations from benchmark/20261015T065506.188575Z-4331147244aa.
+
+Observers wrap original installed calls; no substituted candidate calculation,
+seed resets or candidate filtering. Encoding checks real dictionary IDs, BOS/EOS,
+right padding to eight, CPU int64 type and shape. Generation receives that exact
+tensor object without another tokenize/encode call. Maximum preparation is
+[1,520], 4160 tensor bytes; this is not the SDK wire payload size.
+
+Consumed-state reuse is refused while the analysis remains open. State disposal
+occurs when analysis cleanup settles, before the next analysis: four encoded
+preparations released, including abandonment, and three generations. Model close
+releases its model reference; native child exits zero and scratch is empty.
+
+bash /tmp/nmrpeak-hf-contribution-evidence/fault-commands.sh
+faults-1.log, exit 0: separate sequential native scenarios exercise real digest
+verification refusal, injected second-dictionary failure, injected checkpoint
+deserialization failure after model construction, and injected tokenizer drift.
+Each partial owner is closed, native child exits zero and scratch is empty.
+Drift is observed as Outcome.FAILED with calculation evidence and a still-live
+worker, followed by an explicit conservative retire-without-reuse decision.
+The 512-token case is separately observed as Outcome.REJECTED.
+
+Both scientific commands retain networkless/read-only roots, checkpoint volume,
+8 CPU/32 GiB/no extra swap/256 PID grants, 1 GiB shm and bounded 2 GiB tmpfs.
+Scenarios run sequentially; this does not qualify an enclosing two-model budget.
+
+Retained failures and open obligations
+---------------------------------------
+Unit attempts 1-2 exposed lifecycle fixture mistakes: SDK compiles initialization
+from the class and requires its AssetAccess annotation. Attempt 3 incorrectly
+expected immediate disposal at generation; the pinned SDK invalidates CONSUME
+state then disposes it during analysis cleanup. Attempt 4 proves that boundary.
+Earlier logs remain /tmp/nmrpeak-hf-contribution-{unit,unit-2,tests-3}.log.
+Initial image-build.log refused a missing explicit NETWORK_INTERFACE. Initial
+readback.log failed its HF isolated-mode probe; readback-2.log uses the deployed
+source-discovery mode. No failed run is counted as passing evidence.
+
+SDK campaign failures in note 015 remain open. This slice does not establish
+prose/service routes, CHF Contribution, current permission/identity checks,
+cross-analysis/allocation refusal, reporting-failure completion preservation,
+largest SDK-encoded payload fit, result/delivery handoff, cancellation/lost replies,
+forced retirement, post-fault service health decisions, independent offerings,
+aggregate capacity/response budgets, lease exec safety or actual worker grants/
+denied accesses/disclosure rules. Those remain migration work, not implied by
+this installed scientific-boundary witness. Only CPU was exercised. Pinned
+synthetic calculations establish parity, not chemical ground truth.
+
+Repository checks stay enabled, deferred and excluded. No push/live deployment.
+Local artifacts are not durable release archives.
