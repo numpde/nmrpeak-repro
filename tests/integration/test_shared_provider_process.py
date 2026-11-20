@@ -520,7 +520,18 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
         await session.retire()
 
     async def test_stop_after_controller_check_prevents_first_generation_submission(self):
-        hf, hf_runner, channel, _ = await self.enterAsyncContext(scientific_lane("hf"))
+        await self._withdraw_after_encoded_preparation(expires=False)
+
+    async def test_observation_gap_after_encoded_preparation_prevents_generation(self):
+        await self._withdraw_after_encoded_preparation(expires=True)
+
+    async def _withdraw_after_encoded_preparation(self, *, expires):
+        hf, _, _, _ = await self.enterAsyncContext(scientific_lane("hf"))
+        socket, scratch, facts, codec, _ = self.enterContext(native_runner("hf"))
+        hf_runner = await open_runner_session(str(socket), facts, RunnerDeadlines(5, 5, 2, 2, 20), codec)
+        self.addAsyncCleanup(hf_runner.retire)
+        child_path = scratch / hf_runner.native.operation
+        witness = socket.parent / "witness"
         chf, chf_runner, _, _ = await self.enterAsyncContext(scientific_lane("chf"))
         api = SharedApi({"job:hf": (hf.generation.analysis_kind_ref, canonical_json_bytes(HF_VALUE))})
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -536,7 +547,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             hf_session=hf_runner, chf_session=chf_runner, interpreter=interpreter(),
             new_api=api.new_api,
             new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
-            policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30)),
+            policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 0.1 if expires else 1, 30)),
             announcement=ProviderAnnouncement("NMRPeak", "Stop fixture", tuple(
                 AnalysisOffering(lane.generation.analysis_kind_ref, "Fixture offering") for lane in (hf, chf))),
         )
@@ -544,20 +555,40 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
         entered = asyncio.Event()
 
         async def stop_before_submission(session, prepared, *, report_condition):
+            self.assertTrue((witness / "prepared").exists())
             entered.set()
+            if expires:
+                await asyncio.Event().wait()
             service._scientific_stopping.set()
             return await original_execute(session, prepared, report_condition=report_condition)
 
+        original_exchange = ApiTransport.exchange
+
+        async def unavailable_after_preparation(transport, request, *, maximum_bytes, owner=None):
+            if expires and entered.is_set() and request.method == "GET" and "/execution-attempts/" in request.url.path:
+                try:
+                    await asyncio.Event().wait()
+                except asyncio.CancelledError as interruption:
+                    transport.last_failure = ExchangeFailed("Fixture read cancelled", primary=interruption)
+                    raise
+            return await original_exchange(transport, request, maximum_bytes=maximum_bytes, owner=owner)
+
         try:
-            with patch.object(NmrpeakAnalysisSession, "execute", stop_before_submission):
+            with patch.object(NmrpeakAnalysisSession, "execute", stop_before_submission), \
+                 patch.object(ApiTransport, "exchange", unavailable_after_preparation):
                 with self.assertRaises(BaseExceptionGroup) as caught:
                     await asyncio.wait_for(service.run(on_ready=Mock()), 10)
             self.assertTrue(entered.is_set())
             controller = service.lanes[0].controller
             self.assertIsNotNone(caught.exception.subgroup(lambda error: error is controller.last_failure))
-            self.assertIsInstance(controller.operation.last_failure.cause, ExecutionStopRequested)
-            self.assertTrue(any(type(frame) is ValidateFrame for frame in channel.received_frames))
-            self.assertFalse(any(type(frame) is GenerateFrame for frame in channel.received_frames))
+            if expires:
+                self.assertIsInstance(controller.last_failure.cause.cause, ObservationGapExpired)
+            else:
+                self.assertIsInstance(controller.operation.last_failure.cause, ExecutionStopRequested)
+            self.assertTrue((witness / "prepared").exists())
+            self.assertFalse((witness / "generated").exists())
+            self.assertTrue(hf_runner.retirement_confirmed)
+            self.assertFalse(child_path.exists())
             self.assertFalse(queue.inventory(api.origin, api.provider_ref))
             self.assertFalse(any(path.endswith(("/complete", "/fail")) for _, path, _ in api.calls))
         finally:

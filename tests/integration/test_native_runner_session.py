@@ -35,6 +35,8 @@ def native_runner(lane, *, generation_mode="healthy", partial_retirement=False, 
         scratch, status = root / "scratch", root / "status"
         scratch.mkdir(mode=0o700)
         status.mkdir(mode=0o700)
+        witness = root / "witness"
+        witness.mkdir(mode=0o700)
         with (root / "native.log").open("wb") as log:
             owner = subprocess.Popen([
                 sys.executable, "-m", "tests.fakes.native_owner",
@@ -46,6 +48,7 @@ def native_runner(lane, *, generation_mode="healthy", partial_retirement=False, 
                 "--kill-seconds", str(native_budgets[1]), "--cleanup-seconds", str(native_budgets[2]), "--",
                 sys.executable, "-m", "tests.fakes.native_runner", "--lane", lane,
                 "--generation-mode", generation_mode,
+                "--witness-directory", str(witness),
             ], stdout=log, stderr=log)
             try:
                 yield endpoint, scratch, facts, codec, model_input
@@ -187,16 +190,28 @@ class NativeRunnerSessionTests(unittest.IsolatedAsyncioTestCase):
             session.native.close()
 
     async def test_cancellation_after_validation_confirms_native_retirement(self):
-        with native_runner("hf") as (endpoint, scratch, facts, codec, model_input):
-            session = (await open_runner_session(str(endpoint), facts, RunnerDeadlines(5, 5, 2, 2, 20), codec))
-            (await session.join_science(session.validate(execution_attempt_ref=ATTEMPT_REF,
-                             provider_attempt_key=ATTEMPT_KEY, model_input=model_input)))
-            path = scratch / session.native.operation
-            session.cancel()
-            (await session.retire())
-            self.assertTrue(session.retirement_confirmed)
-            self.assertIsNone(session.native.original_exit)
-            self.assertFalse(path.exists())
+        for lane in ("hf", "chf"):
+            with self.subTest(lane=lane), native_runner(lane) as (endpoint, scratch, facts, codec, model_input):
+                session = await open_runner_session(str(endpoint), facts, RunnerDeadlines(5, 5, 2, 2, 20), codec)
+                prepared = await session.join_science(session.validate(
+                    execution_attempt_ref=ATTEMPT_REF, provider_attempt_key=ATTEMPT_KEY, model_input=model_input))
+                operation = session.native.operation
+                path = scratch / operation
+                witness = endpoint.parent / "witness"
+                self.assertTrue((witness / "prepared").exists())
+                session.cancel()
+                await session.retire()
+                retirement = session.native.retirement
+                with self.assertRaises(RunnerSessionRetired):
+                    session.generate(prepared)
+                await session.retire()
+                self.assertIs(session.native.retirement, retirement)
+                self.assertEqual(session.native.operation, operation)
+                self.assertTrue(session.retirement_confirmed)
+                self.assertTrue(retirement.scratch_released)
+                self.assertIsNone(session.native.original_exit)
+                self.assertFalse(path.exists())
+                self.assertFalse((witness / "generated").exists())
 
     async def test_sdk_attachment_keeps_warm_science_then_confirms_child_and_scratch_retirement(self):
         for lane in ("hf", "chf"):
