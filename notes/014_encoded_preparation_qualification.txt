@@ -1,0 +1,84 @@
+Encoded preparation: observed results and limits
+================================================
+
+Scientific implementation: f123ceee1ea0befdda325ce6990106609a66eb1b.
+Corrective native/service witnesses: 40ced89123e9b37fa756a09068f8610a421c4530.
+The correction changes tests only; installed scientific sources remain identical.
+
+Maintained container checks
+---------------------------
+    make test/unit test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+
+481 unit tests passed with one skip: the real host ACL qualification requires
+a filesystem with named-user ACL support. All 52 integration tests passed.
+Log: /tmp/nmrpeak-encoded-preparation-final.log.
+
+After adding the abandonment/permission witnesses:
+
+    make test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+
+All 53 integration tests passed. Both native lanes retain encoded preparation
+at validation acknowledgement, refuse generation after cancellation, and confirm
+the original child/scratch retirement. The real adapter/controller stops before
+generation on permission withdrawal or original observation-gap expiry, with no
+terminal publication. Log: /tmp/nmrpeak-preparation-withdrawal.log.
+
+Installed real-checkpoint witnesses
+-----------------------------------
+Both runner images were built from the scientific revision above:
+
+    make runner/image/build RUNNER=nmrpeak_hf_v1 TARGET=cpu-x86_64 DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse NETWORK_INTERFACE=system
+    make runner/image/build RUNNER=nmrpeak_chf_v1 TARGET=cpu-x86_64 DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse NETWORK_INTERFACE=system
+
+HF image: sha256:f6bc71a0f8921dd38c79ae66604b651529fe71088e4e489a57b93524495d39a1.
+CHF image: sha256:d658f3cf6fb0e00bfb7f75ca54b694a1f23fa077b652d2e3fa05609bd45a1464.
+Build logs: /tmp/nmrpeak-preparation-{hf,chf}-build.log.
+
+The observation harness and exact networkless, read-only container commands are
+/tmp/nmrpeak-preparation-evidence/witness.py and commands.sh. Reproduction commands:
+
+    bash /tmp/nmrpeak-preparation-evidence/commands.sh hf
+    bash /tmp/nmrpeak-preparation-evidence/commands.sh chf
+
+The harness calls the installed worker loop, checkpoint loader and numerical
+operations under the installed SDK native supervisor. Observation wrappers
+inspect actual results without replacing tensors or candidate calculations.
+HF checkpoint: sha256:abab0ff1e6787edfdf268312fba7605f090596c60335307b101357915b77d4a6.
+CHF checkpoint: sha256:375ecd6db031300d2f301a0eb7042c3f42cbd527b17d110e3f0a3d47eecc3a02.
+
+Each child loaded its model once. Small -> medium -> small calculations, with
+an intervening 512-token rejection, matched the complete ordered baseline CPU
+outputs in benchmark/20261015T065506.188575Z-4331147244aa/outputs.jsonl exactly.
+Invalid candidate strings and duplicates were retained. No per-request RNG
+reset was used. Generation received the exact prepared tensor with unchanged
+values and no further materialization, tokenization or encoding.
+
+For both families, a 511-token preparation produced a CPU torch.int64 tensor
+of shape [1, 520], including verified dictionary IDs, BOS/EOS and right padding.
+Its payload occupied 4,160 bytes. The largest observed preparation duration was
+2.53 ms for HF and 2.90 ms for CHF, within the existing 30-second validation
+budget. These observations do not measure allocator overhead or general latency.
+
+Weak references confirmed release of tracked prepared tensors before result
+transmission. The final maximum-size preparation remained held at validation;
+abandoning it retired the original native operation with return code -15,
+reason owner_lost, confirmed scratch release and channel EOF. No additional
+generation occurred. Native retirement is not proof of successful scientific close.
+
+Raw observations, image/volume identities and artifact SHA-256 values are in
+/tmp/nmrpeak-preparation-evidence/{hf.log,chf.log,images.jsonl,volumes.jsonl,summary.json}.
+The three independent split reviews of 40ced89 rated this bounded slice 10/10
+each against applicable criteria 1-2, 3-4 and 5-6, with no remaining deduction.
+
+Unproved end-state properties
+-----------------------------
+This is encoded-preparation qualification on the exercised CPU cases. It does
+not establish chemical accuracy, GPU suitability, maximum-size generation,
+all memory release, or full structured/prose real-service SDK adoption. The
+service observation-gap witness proves cancellation while execution is held;
+it does not separately prove normal resumption rejects an expired deadline.
+
+The scientific worker protocol, SDK Contribution adoption, public fault mapping,
+explicit child-result release and sibling availability remain migration work.
+The runner images here use the existing SDK dependency; they do not qualify the
+new 0.6.20 development candidate. Repository checks remain deferred and excluded.
