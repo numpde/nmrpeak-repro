@@ -1,0 +1,79 @@
+Identified SDK candidate: installation qualification
+===================================================
+
+Scope: e5fc287..ed162969968f5719692b3d98823263169fc22230 installs a
+development SDK and adapts existing API consumers. It does not enable
+Contribution operations or the scientific ProcessExecutionHost.
+
+SDK source: 11af0c2c52902c34f298557dff94fd92a729b7c0, version 0.6.20.
+Wheel SHA-256:
+9b679c4cddf9e9cf3bb51f5a1f3eb17accbeddabb9d73475471d43be956eee49
+Release record SHA-256:
+d4efb821b8d305c3d01eb027452d275189272fe7878c44aee500fef1b629de62
+
+Installed readbacks: /tmp/nmrpeak-sdk-0.6.20-readback/{provider,hf,chf}.json
+with probe source readback.py in that directory. All 138 installed SDK
+Python file hashes in each image match the selected wheel. Image digests:
+provider sha256:14fbad5866813e8ac3b5c19f00f8a50134478475a43fa4dec63521eb36348431
+HF sha256:6770f31a55f8b50be3f00003370654737263bc05454e8b0441923da09a1b5b6e
+CHF sha256:8d72142efb96318e58502437a374509ca8062e575cbcb2113fd6e13320bee35a
+These are short import probes, not resident-model resource qualification.
+
+Maintained provider unit/integration command:
+make test/unit test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Log: /tmp/nmrpeak-sdk-0.6.20-canonical-provider-tests.log
+Unit: 484 total, 483 passed, one ACL skip. Integration: all 53 passed.
+
+SDK qualification is not green:
+- /tmp/nmrpeak-sdk-11af0c2c-campaign.log: contract 16 passed/two privacy
+  skips; full unit 1024 passed/92 skips; then artifact selection failed.
+- /tmp/nmrpeak-sdk-11af0c2c-canonical-native.log: 196 passed, one failed
+  diagnostic-text assertion in test_embedded_host.
+- /tmp/nmrpeak-sdk-11af0c2c-canonical-integration.log: discovery failed
+  because example requirements still selected 0.6.19. No suite pass count.
+Failed diagnostic attempts remain evidence; later runs do not erase them.
+
+SDK runs used /tmp/nmrpeak-sdk-11af0c2c with DOCKER_CONTEXT=science,
+WHEELHOUSE=/home/ra/Downloads/wheelhouse and PRIVACY_TESTS=0. The log-visible
+Make targets, written as separate reproducible invocations below, are:
+make tests/contract/provider-core DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse PRIVACY_TESTS=0
+make tests/unit/provider-core DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse PRIVACY_TESTS=0
+make tests/native/provider-core DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse PRIVACY_TESTS=0
+make tests/integration/provider-core DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse PRIVACY_TESTS=0
+The first two ran in one campaign invocation; its later requested targets did
+not execute after the unit target's artifact-selection failure. Native and
+integration entries refer to the separate canonical-wheel reruns above.
+
+Independent assessments of this revision
+----------------------------------------
+Fresh reviews returned 8/10 for criteria 1-2, 9/10 for criteria 3-4 and
+6/10 against criteria 5-6. No introduced adaptation defect was demonstrated.
+The first two assessed the bounded installation slice. The third included
+unfinished whole-migration obligations; the reviewer explicitly clarified
+that none of its four deductions invalidates this installation component.
+These scores therefore cannot be combined into a common acceptance score.
+
+Open scientific witnesses: both real checkpoints on this installed candidate,
+all four structured/prose routes, complete bound inputs and tensor evidence,
+exact ordered reference outputs, and A -> B -> A with rejection, abandonment
+and observed model reuse. Earlier real-model evidence in note 014 used the
+previous SDK and does not establish those facts for this candidate.
+
+Open execution qualification: passing SDK installed native/integration lanes;
+replacement of the custom scientific protocol; preservation of known
+calculation completion after result encoding fails; and exact report delivery
+after child termination between service possession and enqueue.
+
+Concrete remaining end-state obstacles:
+- Provider TaskGroup failure still stops both lanes; announcements use a
+  fixed offering tuple. Offering-local withdrawal is not implemented.
+- No enclosing resource allowance or prechosen response thresholds are yet
+  qualified for resident models, faults and held cleanup.
+- SDK process_worker validates the inherited lease with fstat but does not
+  restore close-on-exec after pass_fds. Before relying on that path, fix and
+  exercise an installed exec witness; installation alone does not enable it.
+- Actual scientific-worker environment/mount/descriptor grants, denied
+  accesses and private-channel disclosure rules remain unqualified.
+
+Repository checks remain enabled, deferred and excluded. No push or live
+deployment. Artifact paths are local evidence, not durable release archives.
