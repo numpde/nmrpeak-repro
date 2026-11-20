@@ -1,0 +1,174 @@
+NMRPeak scientific SDK end-state
+================================
+
+1. Correct HF and CHF calculations
+----------------------------------
+Both real models support structured inputs and prose interpreted into scientific
+inputs. HF uses formula/proton information; CHF additionally uses carbon
+information. Interpretation preserves supplied values and peak associations
+without inventing missing scientific data.
+
+Verified checkpoints, dictionaries, input encoding and generation settings
+produce scientifically justified ordered candidates. Equivalent explicit
+structured/prose cases reach the same encoded input and calculation. Preserve
+raw generated strings, including invalid candidates, unless a separately
+justified product/scientific change requires different behavior.
+
+Compare complete ordered outputs against pinned calculations. Investigate
+unexplained discrepancies against intended science; neither existing code nor
+reference outputs are infallible. Find references before changing numerical
+behavior. Missing references for a proposed numerical change block qualification.
+Define any numerical tolerances before evaluating results; string/order
+comparisons remain exact.
+
+2. Prepared input and persistent model ownership
+------------------------------------------------
+Each model has its own persistent child. Its contribution loads the model once
+and retains partial initialization for cleanup. Successive requests reuse that
+model without carrying stale request state.
+
+Preparation creates and retains encoded model input inside the child. Generation
+consumes that exact preparation once, without retokenization or reinterpretation.
+Retaining token strings alone is insufficient. Verify token IDs, special tokens,
+padding, type and shape at the preparation/generation boundary. Device transfer
+and neural encoder computation belong where their scientific/resource needs
+justify them.
+
+Abandoned preparation is disposed. Consumed, cross-analysis or old-allocation
+state cannot authorize generation. Exercise distinct requests A -> B -> A,
+including intervening rejected and abandoned preparations. Compare against
+references and confirm model reuse, not merely matching outputs.
+
+3. One execution authority and authorized effects
+-------------------------------------------------
+Contribution operations call the scientific implementation directly. SDK
+ownership replaces the custom scientific protocol and duplicated operation,
+state, result and child-lifecycle machinery. Do not wrap the old worker client
+inside a contribution.
+
+Declare scientific operations once and select the execution backend at startup
+without changing the service workflow. Qualify process execution first. Claim
+thread support only after testing its shared resource grants, global state and
+stopping limits; a blocked scientific thread cannot be retired independently
+of its enclosing process.
+
+The service adapter retains acknowledged request identity, current execution
+permission, public result construction and delivery handoff. It correlates the
+Attempt with its allocation, analysis, operations and verified assets. Recheck
+permission after awaits, immediately before scientific submission, using the
+original deadline.
+
+Retain the original Submission before sending. Lost replies, cancellation and
+cleanup never authorize automatic scientific replay, restart or replacement.
+Unsupported nonzero scientific retry settings fail explicitly. Revoke permission
+or expire the deadline during interpretation/preparation and prove that no
+subsequent generation starts.
+
+Common behavior has one appropriate owner; HF/CHF scientific differences remain
+explicit. Public inputs and model inputs may have distinct representations.
+An ordinary scientific change must not require a new execution state machine
+or duplicate authorities for the same rule.
+
+4. Truthful outcomes and complete handoffs
+-----------------------------------------
+Distinguish correctable input rejection, confirmed scientific failure, completed
+science followed by reporting failure, unknown completion, actual worker death
+and deliberate stopping. A missing public failure mapping does not make a known
+calculation outcome unknown. Publish only reviewed safe outcomes; ordinary
+exceptions must not manufacture crashes.
+
+Transfer exact result data and necessary evidence into service ownership before
+releasing the child result. Service possession, child-result release, durable
+delivery acknowledgement and API acceptance remain distinct. Existing shared
+delivery owns durable enqueue/publication; no parallel provider outbox is needed.
+
+After the adapter possesses the complete report, before shared-delivery enqueue,
+terminate the child and demonstrate delivery of that exact report. Separately
+lose a delivery acknowledgement without repeating science or claiming acceptance.
+
+Partial startup, cancellation, receiver failure, result-release failure and
+independent cleanup failures retain their original owners and causes. Native
+termination, scratch release and successful scientific close are separate facts.
+Expired observations do not restart cleanup or establish success. Unresolved
+resources remain unavailable. Analysis capacity becomes reusable only after its
+required settlement is confirmed. Settling an analysis does not establish model
+health: continued use after a fault requires an explicit scientific health
+decision. A retired allocation cannot be reused. Define stop, escalation and
+shutdown budgets without promising that all cleanup succeeds.
+
+5. Independent offerings within explicit budgets
+------------------------------------------------
+Offering-local failure withdraws the affected offering while the healthy sibling
+continues within defined service, observation and withdrawal deadlines. Readiness
+and announcements reflect actual available offerings. Shared API, identity,
+provider-process and host failures retain their wider scope.
+
+Define the enclosing resource budget for both resident models, concurrent work,
+transient state and cleanup. The checked-in baseline grants each runner 8 CPUs,
+32 GiB memory with no additional swap allowance and 256 PIDs; the adapter has
+1 CPU, 256 MiB and 64 PIDs. These separate limits are neither a shared aggregate
+ceiling nor proof of sufficient capacity. New children must not silently
+multiply capacity.
+
+Choose acceptable delays before qualification. SDK synchronous open/submit/stop
+exchanges can each block the shared event loop for two seconds. In both
+directions, exercise worker death, a live unresponsive child and pending cleanup;
+measure healthy sibling completion and control delays against the chosen budgets.
+Eventual completion alone is insufficient. Observe actual enforced limits.
+
+6. Coherent installed code and deliberate worker grants
+-------------------------------------------------------
+Parent and children use the same identified installed SDK candidate and coherent
+provider code. Record source revisions, wheel/image digests, verified model assets
+and configuration. Version 0.6.19 alone does not identify the scientific SDK
+candidate. Parent metadata imports do not eagerly load the scientific model stack.
+
+Preserve networkless science, read-only checkpoint/source access, bounded writable
+storage and separation from API credentials and sibling checkpoint resources.
+Inspect actual environment, mounts and descriptors and test denied accesses for
+the claimed restrictions. Process hosting is not an additional security sandbox;
+the worker inherits its supervisor environment.
+
+Make the lifetime lease's close-on-exec policy explicit. Before relying on
+replacement safety, an installed exec probe must prove unrelated executed
+processes cannot retain the lease and delay retirement. This does not establish
+general descendant containment or authorize automatic replacement.
+
+Specify which scientific/error evidence may cross the private channel and which
+may be published or logged. Inject private diagnostic text to verify those rules.
+Parent redaction cannot protect a channel that itself forbids the raw material.
+Disabling campaign privacy tests does not waive focused disclosure checks.
+
+Qualification evidence
+-----------------------
+Exercise the actual local service with both real checkpoints across all four
+family/input routes. Use deterministic fault injection through real adapters for
+permission, correlation and handoff checks. Process/channel failure, native
+retirement, responsiveness and sibling-availability claims require the installed
+process host and actual service entry point; fake execution cannot prove them.
+
+Measure the largest supported scientific inputs, results and failure evidence
+using the selected SDK's actual encoding and limits, including record/frame
+overhead. Do not silently narrow supported inputs to fit. Exercise boundaries
+and oversized results/evidence. Output encoding failure after calculation must
+preserve known scientific completion and must not trigger recalculation.
+
+Use maintained container commands with DOCKER_CONTEXT=science and
+WHEELHOUSE=/home/ra/Downloads/wheelhouse on the Make command line. SDK campaign
+commands additionally use PRIVACY_TESTS=0. Repository checks remain enabled,
+deferred and excluded from this task's acceptance; avoid aggregates that run them.
+
+Record commands, tested artifacts/configuration, observations, results, failures,
+skips and unproved properties against each criterion. Unchosen resource/response
+thresholds and missing references remain qualification blockers. Adoption
+qualification does not establish complete merge or release readiness.
+
+benchmark/20261015T065506.188575Z-4331147244aa supplies pinned calculation
+references for both families. Its synthetic cases have no reference molecular
+structures: they support calculation parity, not chemical accuracy or universal
+equivalence. Missing chemical ground truth alone does not block this SDK port.
+
+Prove request-history independence under the qualified numerical profile. The
+benchmark's seed resets do not by themselves justify adding reset machinery to
+the production eval/beam-search path. Investigate discrepancies before changing
+numerical behavior. Qualify only the devices/platforms actually exercised.
