@@ -103,10 +103,9 @@ def run(options) -> None:
                 materialize=materialize, device=options.device), synchronize)
     emit("load", model_load_and_transfer_seconds=duration)
     for case_id, model_input in cases:
-        runtime.validate(model_input)
-        # Count the actual maintained tokenizer output, outside the timed generation.
-        token_count = len(runtime._tokenize(model_input))
-        emit("case", case=case_id, input_tokens=token_count)
+        prepared = runtime.prepare(model_input)
+        emit("case", case=case_id, input_tokens=prepared.token_count)
+        del prepared
     if options.device == "cuda":
         torch.cuda.reset_peak_memory_stats()
     first_generation = True
@@ -118,7 +117,9 @@ def run(options) -> None:
                 torch.manual_seed(policy.seed)
                 if options.device == "cuda":
                     torch.cuda.reset_peak_memory_stats()
-                candidates, duration = measured(lambda: runtime.generate(model_input), synchronize)
+                candidates, duration = measured(
+                    lambda: runtime.generate(runtime.prepare(model_input)), synchronize,
+                )
                 emit("measurement", case=case_id, phase=phase, repetition=repetition,
                      elapsed_seconds=duration, first_generation=first_generation,
                      process_peak_rss_bytes=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024,

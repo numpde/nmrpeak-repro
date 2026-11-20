@@ -9,6 +9,7 @@ import socket
 import time
 
 from families.nmrpeak.runner_worker import serve_loaded_nmrpeak_runtime
+from families.nmrpeak.runner_runtime import PreparedNmrpeakInput
 from nmrpeak_provider.hf_binding import HfRunnerInput
 from nmrpeak_provider.hf_runner_protocol import HF_RUNNER_CODEC, HF_RUNNER_CONTRACT_ID
 from nmrpeak_provider.chf_runner_protocol import CHF_RUNNER_CODEC
@@ -34,11 +35,12 @@ class Runtime:
     def __init__(self, mode, connection):
         self.mode, self.connection = mode, connection
 
-    def validate(self, model_input):
+    def prepare(self, model_input):
         if self.mode == "validation_crash":
             os._exit(17)
+        return PreparedNmrpeakInput(1, model_input)
 
-    def generate(self, model_input):
+    def generate(self, prepared):
         if self.mode == "crash":
             os._exit(17)
         if self.mode == "reported_failure":

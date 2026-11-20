@@ -5,7 +5,7 @@ import unittest
 import weakref
 
 from families.nmrpeak.runner_worker import serve_loaded_nmrpeak_runtime
-from families.nmrpeak.runner_runtime import NmrpeakRuntimeInputRejected
+from families.nmrpeak.runner_runtime import NmrpeakRuntimeInputRejected, PreparedNmrpeakInput
 from nmrpeak_provider.chf_runner_protocol import CHF_RUNNER_CODEC
 from nmrpeak_provider.hf_binding import HfRunnerInput
 from nmrpeak_provider.hf_runner_protocol import HF_RUNNER_CODEC, HF_RUNNER_CONTRACT_ID
@@ -30,11 +30,16 @@ class TrackedInput:
 
 
 class InputReleasingRuntime:
-    def validate(self, model_input):
-        pass
+    def __init__(self):
+        self.encoded_inputs = []
 
-    def generate(self, model_input):
-        return ["CCO"]
+    def prepare(self, model_input):
+        encoded = TrackedInput(["CCO"])
+        self.encoded_inputs.append(weakref.ref(encoded))
+        return PreparedNmrpeakInput(1, encoded)
+
+    def generate(self, prepared):
+        return prepared.source_tokens.value
 
 
 class WorkerQuiescenceTests(unittest.TestCase):
@@ -47,7 +52,7 @@ class WorkerQuiescenceTests(unittest.TestCase):
             return value
 
         class RejectedRuntime(InputReleasingRuntime):
-            def validate(self, model_input):
+            def prepare(self, model_input):
                 raise NmrpeakRuntimeInputRejected(RunnerRejectionReason.TOKEN_LIMIT_EXCEEDED, 512)
 
         codec = replace(CHF_RUNNER_CODEC, model_input_type=TrackedInput, parse_model_input=parse_input)
@@ -79,6 +84,7 @@ class WorkerQuiescenceTests(unittest.TestCase):
                     return value
 
                 observed_codec = replace(codec, model_input_type=TrackedInput, parse_model_input=parse_input)
+                runtime = InputReleasingRuntime()
                 second = replace(
                     CORRELATION,
                     correlation_id="request:" + "7" * 32,
@@ -94,13 +100,14 @@ class WorkerQuiescenceTests(unittest.TestCase):
                     b"".join(codec.encode(command) for command in commands),
                     codec,
                     lambda: self.assertTrue(
-                        decoded_inputs and all(value() is None for value in decoded_inputs),
-                        "Result publication still retains an earlier request's input",
+                        decoded_inputs and runtime.encoded_inputs
+                        and all(value() is None for value in decoded_inputs + runtime.encoded_inputs),
+                        "Result publication still retains decoded or encoded input",
                     ),
                 )
 
                 self.assertEqual(
-                    serve_loaded_nmrpeak_runtime(connection, InputReleasingRuntime(), ready, observed_codec),
+                    serve_loaded_nmrpeak_runtime(connection, runtime, ready, observed_codec),
                     0,
                 )
                 self.assertEqual(

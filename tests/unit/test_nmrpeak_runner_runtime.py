@@ -34,7 +34,7 @@ class NmrpeakRunnerRuntimeTests(unittest.TestCase):
             object(), RecordingDictionary(), model, HF_DECODE_POLICY, device="cuda"
         )
         with patch.dict(sys.modules, {"torch": torch, "unicore.data": data}):
-            stack.generate(("one",))
+            stack.generate(stack.encode(("one",)))
         self.assertEqual(
             model.generate_calls[0][0]["spec"]["src_tokens"], ("source", "cuda:0")
         )
@@ -83,9 +83,13 @@ class NmrpeakRunnerRuntimeTests(unittest.TestCase):
             HF_DECODE_POLICY,
         )
 
-        NmrpeakRuntime(stack, lambda document: document).validate(
-            {"molecular_formula": "Cl"}
-        )
+        data = ModuleType("unicore.data")
+        data.data_utils = SimpleNamespace(collate_tokens=RecordingCollate())
+        with patch.dict(sys.modules, {"torch": RecordingTensorOperations(), "unicore.data": data}):
+            prepared = NmrpeakRuntime(stack, lambda document: document).prepare(
+                {"molecular_formula": "Cl"}
+            )
+        self.assertEqual(prepared.token_count, 1)
 
         stack = LoadedNmrpeakStack(
             RecordingTokenizer(("formula_unk",)),
@@ -94,7 +98,7 @@ class NmrpeakRunnerRuntimeTests(unittest.TestCase):
             HF_DECODE_POLICY,
         )
         with self.assertRaises(NmrpeakRuntimeInputRejected) as raised:
-            NmrpeakRuntime(stack, lambda document: document).validate(
+            NmrpeakRuntime(stack, lambda document: document).prepare(
                 {"molecular_formula": "Xx"}
             )
         self.assertEqual(
@@ -104,7 +108,7 @@ class NmrpeakRunnerRuntimeTests(unittest.TestCase):
         self.assertIs(
             raised.exception.reason, RunnerRejectionReason.DICTIONARY_TOKEN_MISSING
         )
-        self.assertFalse(hasattr(dictionary, "tokens"))
+        self.assertEqual(dictionary.tokens, ("formula_ele_Cl",))
         self.assertEqual(model.generate_calls, [])
 
     def test_loaded_stack_builds_the_pinned_sample_and_decode_call(self) -> None:
@@ -125,7 +129,9 @@ class NmrpeakRunnerRuntimeTests(unittest.TestCase):
             sys.modules,
             {"torch": torch, "unicore.data": unicore_data},
         ):
-            generated = stack.generate(("one", "two"))
+            source_tokens = stack.encode(("one", "two"))
+            self.assertEqual(model.generate_calls, [])
+            generated = stack.generate(source_tokens)
 
         self.assertEqual(generated, ["CC", "O", "CC"])
         self.assertEqual(torch.from_numpy_values, [(11, 12)])

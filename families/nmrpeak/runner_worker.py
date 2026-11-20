@@ -24,7 +24,7 @@ from nmrpeak_provider.runner_protocol import (
     ValidatedFrame,
 )
 
-from .runner_runtime import NmrpeakRuntimeInputRejected
+from .runner_runtime import NmrpeakRuntimeInputRejected, PreparedNmrpeakInput
 
 
 _LOG = logging.getLogger("nmrpeak_runner.worker")
@@ -36,9 +36,9 @@ ModelInput = TypeVar("ModelInput", bound=RunnerModelInput)
 class LoadedNmrpeakRuntime(Protocol, Generic[ModelInput]):
     """The checkpoint-backed behavior required by one runner protocol loop."""
 
-    def validate(self, model_input: ModelInput) -> None: ...
+    def prepare(self, model_input: ModelInput) -> PreparedNmrpeakInput: ...
 
-    def generate(self, model_input: ModelInput) -> JsonValue: ...
+    def generate(self, prepared: PreparedNmrpeakInput) -> JsonValue: ...
 
 
 class WorkerConnection(Protocol):
@@ -64,7 +64,7 @@ def serve_loaded_nmrpeak_runtime(
         ready.boot_generation,
         ready.release_sha256,
     )
-    pending: ValidateFrame[ModelInput] | None = None
+    pending: tuple[AttemptCorrelation, PreparedNmrpeakInput] | None = None
     while True:
         command = codec.receive(connection)
         if type(command) is ValidateFrame:
@@ -74,7 +74,7 @@ def serve_loaded_nmrpeak_runtime(
                 )
             _LOG.info("Validating input; attempt=%s", command.correlation.attempt_ref)
             try:
-                runtime.validate(command.model_input)
+                pending = (command.correlation, runtime.prepare(command.model_input))
             except NmrpeakRuntimeInputRejected as rejection:
                 _LOG.info(
                     'Runner validation rejected; attempt=%s reason=%s',
@@ -89,23 +89,20 @@ def serve_loaded_nmrpeak_runtime(
                 _report_failure(connection, codec, command.correlation, "validate", error)
                 raise
             else:
-                pending = command
                 response = codec.encode(ValidatedFrame(command.correlation))
-            if pending is None:
-                # Leave the caught rejection's traceback and decoded input
-                # behind before its reply permits another Attempt to reuse us.
-                command = None
+            # Only encoded preparation remains in custody, not the decoded input.
+            command = None
             connection.sendall(response)
             continue
         if type(command) is GenerateFrame:
-            if pending is None or command.correlation != pending.correlation:
+            if pending is None or command.correlation != pending[0]:
                 raise RunnerProtocolError(
                     "Cannot generate NMRPeak candidates: no matching input is validated"
                 )
             _LOG.info("Model generation began; attempt=%s", command.correlation.attempt_ref)
             started_at = time.monotonic()
             try:
-                candidates = runtime.generate(pending.model_input)
+                candidates = runtime.generate(pending[1])
                 response = codec.encode(ResultFrame(command.correlation, candidates))
             except BaseException as error:
                 _report_failure(connection, codec, command.correlation, "generate", error)

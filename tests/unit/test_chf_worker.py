@@ -12,7 +12,7 @@ from threading import Thread
 import unittest
 from unittest.mock import patch
 
-from families.nmrpeak.runner_runtime import NmrpeakRuntimeInputRejected
+from families.nmrpeak.runner_runtime import NmrpeakRuntimeInputRejected, PreparedNmrpeakInput
 from families.nmrpeak.runner_worker import serve_loaded_nmrpeak_runtime
 from nmrpeak_provider.canonical_json import JsonValue
 from nmrpeak_provider.chf_binding import (
@@ -252,7 +252,7 @@ class RecordingRuntime:
         self.validated: list[ChfRunnerInput] = []
         self.generated: list[ChfRunnerInput] = []
 
-    def validate(self, model_input: ChfRunnerInput) -> None:
+    def prepare(self, model_input: ChfRunnerInput) -> PreparedNmrpeakInput:
         self.validated.append(model_input)
         if self.validation_failure is not None:
             raise self.validation_failure
@@ -262,8 +262,10 @@ class RecordingRuntime:
                 RunnerRejectionReason.TOKEN_LIMIT_EXCEEDED, 512
             )
 
-    def generate(self, model_input: ChfRunnerInput) -> JsonValue:
-        self.generated.append(model_input)
+        return PreparedNmrpeakInput(1, model_input)
+
+    def generate(self, prepared: PreparedNmrpeakInput) -> JsonValue:
+        self.generated.append(prepared.source_tokens)
         if self.generation_failure is not None:
             raise self.generation_failure
         return self.candidates

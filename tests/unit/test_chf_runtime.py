@@ -38,11 +38,24 @@ MODEL_INPUT = ChfRunnerInput(
 
 
 class ChfRuntimeTests(unittest.TestCase):
+    def test_generation_uses_the_encoded_preparation_without_tokenizing_again(self) -> None:
+        stack = RecordingStack(tokens=("formula", "proton", "carbon"))
+        runtime = runtime_module.NmrpeakChfRuntime(stack)
+
+        prepared = runtime.prepare(MODEL_INPUT)
+        stack.tokens = ("different",)
+        self.assertEqual(runtime.generate(prepared), ["CCO"])
+
+        self.assertEqual(prepared.token_count, 3)
+        self.assertEqual(len(stack.documents), 1)
+        self.assertEqual(stack.encoded, [("formula", "proton", "carbon")])
+        self.assertEqual(stack.generated, [stack.source])
+
     def test_validation_admits_511_tokens_without_executing_the_model(self) -> None:
         stack = RecordingStack(tokens=("token",) * 511)
         runtime = runtime_module.NmrpeakChfRuntime(stack)
 
-        runtime.validate(MODEL_INPUT)
+        runtime.prepare(MODEL_INPUT)
 
         self.assertEqual(len(stack.documents), 1)
         self.assertEqual(stack.generated, [])
@@ -54,7 +67,7 @@ class ChfRuntimeTests(unittest.TestCase):
                     RecordingStack(tokens=("token",) * token_count)
                 )
                 with self.assertRaises(NmrpeakRuntimeInputRejected) as raised:
-                    runtime.validate(MODEL_INPUT)
+                    runtime.prepare(MODEL_INPUT)
                 self.assertIs(
                     raised.exception.reason,
                     RunnerRejectionReason.TOKENIZER_EMPTY_OUTPUT
@@ -76,14 +89,20 @@ class RecordingStack:
         self.tokens = tokens
         self.candidates = ["CCO"] if candidates is None else candidates
         self.documents: list[dict[str, object]] = []
-        self.generated: list[tuple[str, ...]] = []
+        self.encoded: list[tuple[str, ...]] = []
+        self.source = object()
+        self.generated: list[object] = []
 
     def tokenize(self, document: dict[str, object]) -> tuple[str, ...]:
         self.documents.append(document)
         return self.tokens
 
-    def generate(self, tokens: tuple[str, ...]) -> list[str]:
-        self.generated.append(tokens)
+    def encode(self, tokens: tuple[str, ...]) -> object:
+        self.encoded.append(tokens)
+        return self.source
+
+    def generate(self, source_tokens: object) -> list[str]:
+        self.generated.append(source_tokens)
         return self.candidates
 
 

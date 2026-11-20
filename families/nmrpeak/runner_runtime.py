@@ -50,7 +50,17 @@ class NmrpeakInferenceStack(Protocol):
 
     def tokenize(self, document: dict[str, object]) -> tuple[str, ...]: ...
 
-    def generate(self, tokens: tuple[str, ...]) -> JsonValue: ...
+    def encode(self, tokens: tuple[str, ...]) -> object: ...
+
+    def generate(self, source_tokens: object) -> JsonValue: ...
+
+
+@dataclass(slots=True)
+class PreparedNmrpeakInput:
+    """Child-local encoded source, including special tokens and model padding."""
+
+    token_count: int
+    source_tokens: object
 
 
 class NmrpeakRuntime:
@@ -64,8 +74,8 @@ class NmrpeakRuntime:
         self._stack = stack
         self._materialize = materialize
 
-    def validate(self, model_input: object) -> None:
-        tokens = self._tokenize(model_input)
+    def prepare(self, model_input: object) -> PreparedNmrpeakInput:
+        tokens = self._stack.tokenize(self._materialize(model_input))
         if not tokens:
             raise NmrpeakRuntimeInputRejected(
                 RunnerRejectionReason.TOKENIZER_EMPTY_OUTPUT
@@ -75,11 +85,10 @@ class NmrpeakRuntime:
                 RunnerRejectionReason.TOKEN_LIMIT_EXCEEDED, len(tokens)
             )
 
-    def generate(self, model_input: object) -> JsonValue:
-        return self._stack.generate(self._tokenize(model_input))
+        return PreparedNmrpeakInput(len(tokens), self._stack.encode(tokens))
 
-    def _tokenize(self, model_input: object) -> tuple[str, ...]:
-        return self._stack.tokenize(self._materialize(model_input))
+    def generate(self, prepared: PreparedNmrpeakInput) -> JsonValue:
+        return self._stack.generate(prepared.source_tokens)
 
 
 class LoadedNmrpeakStack:
@@ -111,7 +120,7 @@ class LoadedNmrpeakStack:
             )
         return model_tokens
 
-    def generate(self, tokens: tuple[str, ...]) -> JsonValue:
+    def encode(self, tokens: tuple[str, ...]) -> object:
         import torch
         from unicore.data import data_utils
 
@@ -131,7 +140,10 @@ class LoadedNmrpeakStack:
         )
         if self._device == "cuda":
             source = source.to("cuda:0")
-        sample = {"spec": {"src_tokens": source}}
+        return source
+
+    def generate(self, source_tokens: object) -> JsonValue:
+        sample = {"spec": {"src_tokens": source_tokens}}
         generated, _scores, _targets = self._model.generate_(
             sample,
             max_len=self._decode_policy.maximum_generated_tokens,
