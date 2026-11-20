@@ -92,5 +92,7 @@ class ProviderStartupTests(unittest.TestCase):
             target = provider_config.api_input_target(str(original))
             target.parent.mkdir()
             target.symlink_to(original)
-            with self.assertRaises(StartupFileRejected):
-                provider_startup.read_captured_api_input(str(original), maximum_bytes=1024, secret=True)
+            with self.assertRaises(StartupFileRejected) as caught:
+                provider_startup.read_captured_api_input(str(target), maximum_bytes=1024, secret=True)
+            self.assertIsInstance(caught.exception.cause, LocalInputSnapshotError)
+            self.assertEqual(original.read_bytes(), b"private")

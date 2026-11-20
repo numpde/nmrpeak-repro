@@ -6,13 +6,15 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from nmrpeak_provider.input_interpreter import InputInterpreter
+from nmrpeak_provider.canonical_json import canonical_json_bytes
+from nmrpeak_provider.product_input import parse_job_input
 from nmrpeak_provider.interpretation_capability import _value_schema_for
 from nmrpeak_provider.interpreter import InterpreterUnavailable, InterpreterUnavailableReason
 from nmrpeak_provider.interpreter_policy import InterpreterPolicy
 from nmrpeak_provider.lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE
 from nmrpeak_provider.runner_session import RunnerInputRejected, ValidatedRunnerRequest
 from nmrpeak_provider.runner_protocol import RunnerRejectionReason, runner_rejection_diagnostic
-from tests.fakes.interpreter_values import HF_VALUE, VALUE
+from tests.fakes.interpreter_values import HF_VALUE, VALUE, SOURCE
 from tests.unit.test_shared_interpreter_adapter import Factory, reply
 
 
@@ -52,10 +54,11 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
         for lane, value in ((HF_LIFECYCLE_LANE, HF_VALUE), (CHF_LIFECYCLE_LANE, VALUE)):
             with self.subTest(lane=lane.offering):
                 factory = ScriptedFactory("model", reply("submit_interpretation", {"value": value}))
-                result, admitted, validate = await self.run_interpreter(lane, (factory,))
+                result, admitted, validate = await self.run_interpreter(lane, (factory,), source=SOURCE)
                 self.assertIs(result, admitted)
                 validate.assert_awaited_once()
-                self.assertEqual(validate.await_args.args[0].wire_document()["molecular_formula"], "C2H6O")
+                direct = lane.bind_runner_input(parse_job_input(canonical_json_bytes(value), lane.offering))
+                self.assertEqual(validate.await_args.args[0], direct)
 
     async def test_invalid_candidate_can_be_repaired_without_skipping_product_parser(self):
         invalid = {**HF_VALUE, "model_input": {**HF_VALUE["model_input"], "formula": ""}}
