@@ -92,7 +92,7 @@ class NmrpeakRuntime:
 
 
 class LoadedNmrpeakStack:
-    """Own the family tokenizer and model calls for one protocol request."""
+    """Retain loaded components, including those acquired before a load fails."""
 
     def __init__(
         self,
@@ -106,10 +106,79 @@ class LoadedNmrpeakStack:
         self._tokenizer = tokenizer
         self._dictionary = dictionary
         self._model = model
+        self._mol_dictionary = None
         self._decode_policy = decode_policy
         if device not in {"cpu", "cuda"}:
             raise ValueError(f"Cannot select NMRPeak device {device!r}; choose cpu or cuda")
         self._device = device
+
+    def load(
+        self,
+        checkpoint: BinaryIO,
+        *,
+        tokenizer_mode: TokenizerMode,
+        dictionary_path: Path = DICTIONARY_PATH,
+        bart_config_path: Path = BART_CONFIG_PATH,
+    ) -> None:
+        """Populate an owned empty stack; retain the model before loading weights."""
+
+        import torch
+        from nmrpeak.data import TokenizedNmrDataset
+        from nmrpeak.models.spec_trans_mol import SpecTransMolModel
+        from transformers import BartConfig
+        from unicore.data import Dictionary
+
+        configuration = BartConfig.from_json_file(str(bart_config_path))
+        arguments = Namespace(
+            arch="spec_trans_mol_bart_base",
+            configuration=configuration,
+            seed=self._decode_policy.seed,
+            share_embedding=True,
+            shift_length=2795,
+        )
+        self._dictionary = Dictionary.load(str(dictionary_path))
+        self._mol_dictionary = Dictionary.load(str(dictionary_path))
+        self._dictionary.add_symbol("[MASK]", is_special=True)
+        self._mol_dictionary.add_symbol("[MASK]", is_special=True)
+        self._model = SpecTransMolModel(arguments, self._dictionary, self._mol_dictionary)
+        self._model.load_state_dict(
+            torch.load(checkpoint, map_location="cpu", weights_only=False)["model"],
+            strict=True,
+        )
+        if self._device == "cpu":
+            self._model.cpu()
+        else:
+            if not torch.cuda.is_available():
+                raise RuntimeError("Cannot load NMRPeak on CUDA; PyTorch reports no available GPU")
+            self._model.to("cuda:0")
+        self._model.eval()
+        if any(parameter.device.type != self._device for parameter in self._model.parameters()) or any(
+            buffer.device.type != self._device for buffer in self._model.buffers()
+        ):
+            raise RuntimeError(f"Loaded NMRPeak model has tensors outside the selected {self._device} device")
+        self._tokenizer = TokenizedNmrDataset(
+            (),
+            use_cnmr=tokenizer_mode.use_cnmr,
+            use_hnmr=tokenizer_mode.use_hnmr,
+            use_h_nh=tokenizer_mode.use_h_nh,
+            use_h_jvalue=tokenizer_mode.use_h_jvalue,
+            use_h_category=tokenizer_mode.use_h_category,
+            use_range_shift=False,
+            use_formula=tokenizer_mode.use_formula,
+            use_spec_end_token=True,
+        )
+
+    def close(self) -> None:
+        """Drop this owner's component references after work and states settle.
+
+        PyTorch has no model close operation. This releases owned references;
+        it does not claim allocator caches or references in failure evidence vanish.
+        """
+
+        self._tokenizer = None
+        self._model = None
+        self._dictionary = None
+        self._mol_dictionary = None
 
     def tokenize(self, document: dict[str, object]) -> tuple[str, ...]:
         tokens = self._tokenizer.tokenize_item(document)
@@ -169,54 +238,11 @@ def load_nmrpeak_runtime(
     if device not in {"cpu", "cuda"}:
         raise ValueError(f"Cannot load NMRPeak on {device!r}; choose cpu or cuda")
 
-    import torch
-    from nmrpeak.data import TokenizedNmrDataset
-    from nmrpeak.models.spec_trans_mol import SpecTransMolModel
-    from transformers import BartConfig
-    from unicore.data import Dictionary
-
-    configuration = BartConfig.from_json_file(str(bart_config_path))
-    arguments = Namespace(
-        arch="spec_trans_mol_bart_base",
-        configuration=configuration,
-        seed=decode_policy.seed,
-        share_embedding=True,
-        shift_length=2795,
-    )
-    spec_dictionary = Dictionary.load(str(dictionary_path))
-    mol_dictionary = Dictionary.load(str(dictionary_path))
-    spec_dictionary.add_symbol("[MASK]", is_special=True)
-    mol_dictionary.add_symbol("[MASK]", is_special=True)
-    model = SpecTransMolModel(arguments, spec_dictionary, mol_dictionary)
-    checkpoint_state = torch.load(
+    stack = LoadedNmrpeakStack(None, None, None, decode_policy, device=device)
+    stack.load(
         checkpoint,
-        map_location="cpu",
-        weights_only=False,
+        tokenizer_mode=tokenizer_mode,
+        dictionary_path=dictionary_path,
+        bart_config_path=bart_config_path,
     )
-    model.load_state_dict(checkpoint_state["model"], strict=True)
-    if device == "cpu":
-        model.cpu()
-    else:
-        if not torch.cuda.is_available():
-            raise RuntimeError("Cannot load NMRPeak on CUDA; PyTorch reports no available GPU")
-        model.to("cuda:0")
-    model.eval()
-    if any(parameter.device.type != device for parameter in model.parameters()) or any(
-        buffer.device.type != device for buffer in model.buffers()
-    ):
-        raise RuntimeError(f"Loaded NMRPeak model has tensors outside the selected {device} device")
-    tokenizer = TokenizedNmrDataset(
-        (),
-        use_cnmr=tokenizer_mode.use_cnmr,
-        use_hnmr=tokenizer_mode.use_hnmr,
-        use_h_nh=tokenizer_mode.use_h_nh,
-        use_h_jvalue=tokenizer_mode.use_h_jvalue,
-        use_h_category=tokenizer_mode.use_h_category,
-        use_range_shift=False,
-        use_formula=tokenizer_mode.use_formula,
-        use_spec_end_token=True,
-    )
-    return NmrpeakRuntime(
-        LoadedNmrpeakStack(tokenizer, spec_dictionary, model, decode_policy, device=device),
-        materialize,
-    )
+    return NmrpeakRuntime(stack, materialize)

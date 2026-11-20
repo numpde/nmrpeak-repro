@@ -7,7 +7,8 @@ from pathlib import Path
 import sys
 from types import ModuleType, SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+import weakref
 
 from families.nmrpeak.runner_runtime import (
     LoadedNmrpeakStack,
@@ -24,6 +25,92 @@ from nmrpeak_provider.runner_protocol import (
 
 
 class NmrpeakRunnerRuntimeTests(unittest.TestCase):
+    def test_first_dictionary_stays_owned_when_second_dictionary_load_fails(self) -> None:
+        modules = FakeLoadModules()
+        failure = RuntimeError("second dictionary")
+
+        def load_dictionary(path):
+            if modules.dictionaries:
+                raise failure
+            return modules._dictionary(path)
+
+        modules.modules["unicore.data"].Dictionary.load = load_dictionary
+        stack = LoadedNmrpeakStack(None, None, None, HF_DECODE_POLICY)
+        with patch.dict(sys.modules, modules.modules), self.assertRaises(RuntimeError) as caught:
+            stack.load(BytesIO(b"checkpoint"), tokenizer_mode=TokenizerMode(False, True, True, True, True, True))
+        self.assertIs(caught.exception, failure)
+        dictionary = weakref.ref(modules.dictionaries[0])
+        modules.dictionaries.clear()
+        self.assertIsNotNone(dictionary())
+        stack.close()
+        self.assertIsNone(dictionary())
+
+    def test_close_releases_every_component_after_successful_loading(self) -> None:
+        modules = FakeLoadModules()
+        stack = LoadedNmrpeakStack(None, None, None, HF_DECODE_POLICY)
+        with patch.dict(sys.modules, modules.modules):
+            stack.load(BytesIO(b"checkpoint"), tokenizer_mode=TokenizerMode(False, True, True, True, True, True))
+        components = tuple(weakref.ref(value) for value in (
+            stack._tokenizer, modules.model, *modules.dictionaries,
+        ))
+        modules.model = None
+        modules.dictionaries.clear()
+        modules.model_dictionaries = ()
+        self.assertTrue(all(reference() is not None for reference in components))
+        stack.close()
+        self.assertTrue(all(reference() is None for reference in components))
+
+    def test_close_does_not_claim_to_release_model_retained_by_failure_traceback(self) -> None:
+        modules = FakeLoadModules()
+        failure = RuntimeError("weights")
+
+        def fail_weights(model, state, *, strict):
+            raise failure
+
+        stack = LoadedNmrpeakStack(None, None, None, HF_DECODE_POLICY)
+        model = weakref.ref(modules.model)
+        with patch.dict(sys.modules, modules.modules), patch.object(FakeLoadedModel, "load_state_dict", fail_weights):
+            try:
+                stack.load(BytesIO(b"checkpoint"), tokenizer_mode=TokenizerMode(False, True, True, True, True, True))
+            except RuntimeError as caught:
+                self.assertIs(caught, failure)
+            else:
+                self.fail("weight loading unexpectedly succeeded")
+        modules.model = None
+        stack.close()
+        self.assertIsNotNone(model())
+        failure.__traceback__ = None
+        self.assertIsNone(model())
+
+    def test_owned_stack_releases_partial_model_after_each_late_initialization_failure(self) -> None:
+        for stage in ("checkpoint", "weights", "device", "tokenizer"):
+            with self.subTest(stage=stage):
+                modules = FakeLoadModules()
+                failure = RuntimeError(stage)
+                fail = Mock(side_effect=failure)
+                if stage == "checkpoint":
+                    modules.modules["torch"].load = fail
+                elif stage == "weights":
+                    modules.model.load_state_dict = fail
+                elif stage == "device":
+                    modules.model.cpu = fail
+                else:
+                    modules.modules["nmrpeak.data"].TokenizedNmrDataset = fail
+                model = weakref.ref(modules.model)
+                stack = LoadedNmrpeakStack(None, None, None, HF_DECODE_POLICY)
+
+                with patch.dict(sys.modules, modules.modules), self.assertRaises(RuntimeError) as caught:
+                    stack.load(BytesIO(b"checkpoint"), tokenizer_mode=TokenizerMode(False, True, True, True, True, True))
+                self.assertIs(caught.exception, failure)
+                modules.model = None
+                self.assertIsNotNone(model())
+                stack.close()
+                self.assertIsNone(model())
+
+    def test_empty_stack_can_be_closed_before_initialization(self) -> None:
+        stack = LoadedNmrpeakStack(None, None, None, HF_DECODE_POLICY)
+        stack.close()
+
     def test_cuda_generation_places_encoder_input_on_the_model_device(self) -> None:
         torch = RecordingTensorOperations()
         source = SimpleNamespace(to=lambda device: ("source", device))
@@ -394,7 +481,7 @@ class FakeLoadModules:
 
     def _tokenizer(self, *arguments: object, **options: object) -> object:
         self.tokenizer_calls.append((arguments, options))
-        return object()
+        return RecordingTokenizer(())
 
 
 if __name__ == "__main__":
