@@ -78,10 +78,10 @@ provenance-{commands,inspect,cleanup}.json and provenance-{client,hf,chf}.log.
 The simultaneous-residency probe uses an explicit bounded test profile:
 4 CPUs/12 GiB/no extra swap/256 PIDs per model, 1 CPU/256 MiB/64 PIDs parent;
 configured totals 9 CPUs, 24.25 GiB, 576 PIDs. Engine reports 12 CPUs and
-65,102,831,616 memory bytes. Docker inspection records these configured limits,
-with engine totals retained in engine-info.json from
+65,102,831,616 memory bytes. Engine totals are retained in engine-info.json from
 docker --context science info --format '{"cpu_count":{{.NCPU}},"memory_bytes":{{.MemTotal}}}'.
-networkless/read-only roots, own checkpoint and distinct session mounts. This
+Docker inspection records the configured limits, networkless/read-only roots,
+own checkpoint and distinct session mounts. This
 is not independent kernel-cgroup enforcement, a shared aggregate ceiling,
 throughput or service-responsiveness proof. Four-thread provenance probing
 performs no generation and does not qualify that numerical execution profile.
