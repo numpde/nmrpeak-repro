@@ -16,6 +16,7 @@ nmrpeak_provider/attempt_journal_store.py
 nmrpeak_provider/canonical_json.py
 nmrpeak_provider/chf_binding.py
 nmrpeak_provider/chf_runner_protocol.py
+nmrpeak_provider/chf_science.py
 nmrpeak_provider/deployment_runtime.py
 nmrpeak_provider/diagnostic_text.py
 nmrpeak_provider/failure_contract.py
@@ -46,6 +47,7 @@ nmrpeak_provider/native_launcher.py
 nmrpeak_provider/native_policy.py
 nmrpeak_provider/network_failure.py
 nmrpeak_provider/nmrpeak_binding.py
+nmrpeak_provider/nmrpeak_science.py
 nmrpeak_provider/openai_chat_interpreter.py
 nmrpeak_provider/owner_session_endpoint.py
 nmrpeak_provider/policies/chf_preparation_failures.toml

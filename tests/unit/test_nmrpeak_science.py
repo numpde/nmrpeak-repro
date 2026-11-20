@@ -1,4 +1,4 @@
-"""Exercise the real HF declaration's state ports with a small scientific stack."""
+"""Exercise both real declarations' shared state ports with a small scientific stack."""
 
 import unittest
 import weakref
@@ -14,7 +14,10 @@ from provider_core.scientific import AssetAccess, NoAssets
 
 from families.nmrpeak.runner_runtime import NmrpeakRuntime, NmrpeakRuntimeInputRejected
 from nmrpeak_provider.hf_binding import HfRunnerInput
-from nmrpeak_provider.hf_science import HfContribution, GeneratedCandidates, PreparationReport
+from nmrpeak_provider.hf_science import HfContribution
+from nmrpeak_provider.chf_binding import ChfRunnerInput, ChfRunnerCarbonPeak
+from nmrpeak_provider.chf_science import ChfContribution
+from nmrpeak_provider.nmrpeak_science import NmrpeakContribution, GeneratedCandidates, PreparationReport
 from nmrpeak_provider.runner_protocol import RunnerRejectionReason
 from tests.unit.test_nmrpeak_runner_runtime import FakeLoadModules
 
@@ -43,7 +46,7 @@ class Stack:
         return ["C", "invalid candidate", "C"]
 
 
-class HfScienceTests(unittest.IsolatedAsyncioTestCase):
+class NmrpeakScienceTests(unittest.IsolatedAsyncioTestCase):
     def test_failed_initialization_remains_owned_by_the_contribution(self):
         contribution = HfContribution(checkpoint_ref="verified descriptor supplied by fixture")
         modules = FakeLoadModules()
@@ -81,12 +84,18 @@ class HfScienceTests(unittest.IsolatedAsyncioTestCase):
         value = call.decode_result(await operation.read_result(result))
         await settle_cleanup(operation.release_result(result))
         state = None
-        if method is HfContribution.prepare:
-            state = await HfContribution.prepared.reference(call, operation)
+        if call.description.state_outputs:
+            state = await NmrpeakContribution.prepared.reference(call, operation)
         return value, state
 
     async def test_sdk_consumes_exact_encoded_source_and_preserves_raw_candidates(self):
-        contribution = HfContribution(checkpoint_ref="unused by injected initialization")
+        await self.exercise_state_ports(HfContribution, HfRunnerInput("C", ()))
+
+    async def test_chf_uses_the_same_consumption_and_disposal_boundary(self):
+        await self.exercise_state_ports(ChfContribution, ChfRunnerInput("C", (), (ChfRunnerCarbonPeak("58.1"),)))
+
+    async def exercise_state_ports(self, contribution_type, model_input):
+        contribution = contribution_type(checkpoint_ref="unused by injected initialization")
         stack = Stack()
 
         def initialize(owner, *, assets: AssetAccess) -> None:
@@ -96,27 +105,27 @@ class HfScienceTests(unittest.IsolatedAsyncioTestCase):
             input_bytes=65536, result_bytes=65536, state_values=2, progress_records=1,
             initialization_seconds=5, retirement_seconds=5,
         ) as host:
-            with patch.object(HfContribution, "initialize", initialize):
+            with patch.object(contribution_type, "initialize", initialize):
                 hosted = host.adopt(contribution=contribution, requirements=frozenset())
                 await host.initialize(allocation=hosted.allocation)
             analysis = host.open_analysis(allocations=frozenset({hosted.allocation}))
             try:
                 report, prepared = await self.call(
-                    analysis, hosted, HfContribution.prepare,
-                    scientific_input=HfRunnerInput("C", ()), states={},
+                    analysis, hosted, contribution_type.prepare,
+                    scientific_input=model_input, states={},
                 )
                 self.assertEqual(report, PreparationReport(token_count=1))
                 self.assertIsNotNone(stack.source())
                 result, _ = await self.call(
-                    analysis, hosted, HfContribution.generate,
-                    scientific_input=NoInput(), states={HfContribution.candidate: prepared},
+                    analysis, hosted, contribution_type.generate,
+                    scientific_input=NoInput(), states={NmrpeakContribution.candidate: prepared},
                 )
                 self.assertEqual(result, GeneratedCandidates(("C", "invalid candidate", "C")))
                 self.assertEqual(stack.generations, [stack.source_id])
                 self.assertEqual(stack.tokenizations, 1)
                 refused = await self.call(
-                    analysis, hosted, HfContribution.generate,
-                    scientific_input=NoInput(), states={HfContribution.candidate: prepared},
+                    analysis, hosted, contribution_type.generate,
+                    scientific_input=NoInput(), states={NmrpeakContribution.candidate: prepared},
                 )
                 self.assertIsInstance(refused, NotAdmitted)
                 self.assertEqual(len(stack.generations), 1)
@@ -127,8 +136,8 @@ class HfScienceTests(unittest.IsolatedAsyncioTestCase):
             abandoned = host.open_analysis(allocations=frozenset({hosted.allocation}))
             try:
                 await self.call(
-                    abandoned, hosted, HfContribution.prepare,
-                    scientific_input=HfRunnerInput("C", ()), states={},
+                    abandoned, hosted, contribution_type.prepare,
+                    scientific_input=model_input, states={},
                 )
                 self.assertIsNotNone(stack.source())
             finally:
