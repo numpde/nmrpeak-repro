@@ -75,7 +75,7 @@ class ProviderStartupTests(unittest.TestCase):
             path = str(Path(directory) / "original-credential.json")
             Path(path).write_bytes(b"original is available but not a grant")
             with self.assertRaises(StartupFileRejected):
-                provider_startup.read_captured_api_input(path, maximum_bytes=1024, label="API credential", secret=True)
+                provider_startup.read_captured_api_input(path, maximum_bytes=1024, secret=True)
             self.assertEqual(Path(path).read_bytes(), b"original is available but not a grant")
 
     def test_sdk_rejects_credential_principal_mismatch(self):
@@ -93,4 +93,4 @@ class ProviderStartupTests(unittest.TestCase):
             target.parent.mkdir()
             target.symlink_to(original)
             with self.assertRaises(StartupFileRejected):
-                provider_startup.read_captured_api_input(str(original), maximum_bytes=1024, label="API credential", secret=True)
+                provider_startup.read_captured_api_input(str(original), maximum_bytes=1024, secret=True)

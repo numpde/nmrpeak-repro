@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 from provider_core.delivery_client import DeliveryClient, DeliveryEndpoint
 from provider_core.delivery_ipc import DeliveryInbox
 from provider_core.delivery_store import DeliveryQueue, QueueLimits
-from provider_core.hello import AnalysisOffering
+from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.canonical_json import canonical_json_bytes

@@ -173,10 +173,18 @@ class InterpretationSession:
                                   value_schema=interpretation_capability._value_schema_for(lane),
                                   report_description=interpretation_capability._REPORT_DESCRIPTION)
         services = self._configured.services
-        self._shared = Interpreter(services,
-                                   timeout_seconds=self._configured.policy.interpretation_timeout_seconds,
-                                   context_bytes=min(service.context_bytes for service in services),
-                                   secrets=self.diagnostic_secrets)
+        self._shared = Interpreter(
+            services,
+            interpretation_budget_seconds=self._configured.policy.interpretation_timeout_seconds,
+            reject_combined_messages_and_tools_over_bytes=min(service.context_bytes for service in services),
+            end_model_visit_after_turns=12,
+            end_model_visit_after_rejections=3,
+            total_http_attempts_per_turn=2,
+            connection_timeout_seconds=10,
+            retain_history_up_to_bytes=1024 * 1024,
+            retain_history_up_to_records=48,
+            secrets=self.diagnostic_secrets,
+        )
 
         async def dispatch(name, arguments, *, not_after):
             try:

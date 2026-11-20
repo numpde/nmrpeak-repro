@@ -21,10 +21,10 @@ from provider_core.shared_delivery_ipc import SharedDeliveryInbox, SharedDeliver
 from provider_core.delivery_store import DeliveryFull, DeliveryOutcome, DeliveryQueue, QueueLimits
 from provider_core.analysis import AnalysisOutcomeUnresolved, ObservedWorkerCrash, PreparedAnalysis
 from provider_core.attempt_record import TerminalOperation
-from provider_core.attempt_request import fail_body, start_body
+from provider_core.adapters.nmr.v1.attempt_request import fail_body, start_body
 from provider_core.controller import ControllerFailed
 from provider_core.execution import AttemptExecutor, ExecutionFailed, ExecutionRefused, ExecutionStopRequested, ObservationGapExpired
-from provider_core.hello import AnalysisOffering
+from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 from provider_core.producer_checkpoint import SuppressedCheckpoint
 from provider_core.ownership import AttemptClaims, LiveAttemptLimits
 

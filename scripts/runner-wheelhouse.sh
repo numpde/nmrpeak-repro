@@ -68,10 +68,10 @@ chmod 0644 -- "$scratch"/*.lock "$scratch/native-source.txt"
 native_source="$("$python" -c '
 import re, sys
 text = open(sys.argv[1], encoding="utf-8").read()
-urls = re.findall(r"https://github\.com/numpde/nmr-provider-tools/releases/download/[^/\s]+/[^\s]+\.whl", text)
+urls = re.findall(r"(?:https://github\.com/numpde/nmr-provider-tools/releases/download/[^/\s]+/|file:///wheelhouse/)[^\s]+\.whl", text)
 hashes = re.findall(r"--hash=sha256:([0-9a-f]{64})", text)
 if len(urls) != 1 or len(hashes) != 1:
-    raise SystemExit("The committed provider source must identify one released wheel and SHA-256.")
+    raise SystemExit("Cannot acquire SDK wheels: the committed source must identify one released or local wheel and SHA-256.")
 print(urls[0] + "#sha256=" + hashes[0])
 ' "$scratch/native-source.txt")"
 
@@ -179,6 +179,9 @@ check_offline_selection initial
 if (( offline_complete )); then
     acquisition_message="All locked NMRPeak $target wheels are already available in $wheelhouse; no acquisition is needed."
     return 0
+fi
+if [[ "$target" != benchmark-cu128 && "$native_source" == file:* ]]; then
+    fail 'Cannot acquire this local SDK candidate online: provide its hash-pinned wheel and complete locked dependencies in WHEELHOUSE; offline selection failed.'
 fi
 printf '%s\n' 'Offline selection was not established; continuing with the requested acquisition.' >&2
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$repo_root" "$python" -m repository_checks.wheelhouse_tool_asset check "$wheelhouse" ||

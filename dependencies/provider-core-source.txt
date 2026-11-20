@@ -1,2 +1,4 @@
-provider-core @ https://github.com/numpde/nmr-provider-tools/releases/download/v0.6.19/provider_core-0.6.19-py3-none-any.whl \
-    --hash=sha256:cd4b58d353218dd5b895bd404f213c156e3813e19ad187d10eb52d632a00a761
+# Local SDK candidate built with make package/build from 11af0c2c52902c34f298557dff94fd92a729b7c0.
+# Build record SHA-256: d4efb821b8d305c3d01eb027452d275189272fe7878c44aee500fef1b629de62
+provider-core @ file:///wheelhouse/provider_core-0.6.20-py3-none-any.whl \
+    --hash=sha256:9b679c4cddf9e9cf3bb51f5a1f3eb17accbeddabb9d73475471d43be956eee49

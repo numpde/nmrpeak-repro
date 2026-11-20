@@ -36,10 +36,10 @@ def report(source: Path, pool: Path, expected: list[str], profile: str) -> bytes
             if hashlib.sha256(content).hexdigest() != digest:
                 raise ValueError(f"Image lock changed before wheel selection: {name}")
             if name == "dependencies/provider-core-source.txt":
-                content, count = re.subn(rb"https://github\.com/numpde/nmr-provider-tools/releases/download/[^/]+/",
+                content, count = re.subn(rb"(?:https://github\.com/numpde/nmr-provider-tools/releases/download/[^/]+/|file:///wheelhouse/)",
                                          pool.as_uri().encode() + b"/", content)
                 if count != 1:
-                    raise ValueError("Provider source lock must contain exactly one released SDK URL.")
+                    raise ValueError("Cannot select SDK wheels: the source lock must identify one released URL or local /wheelhouse candidate.")
             elif profile in ("scientific", "benchmark"):
                 channel = b"cpu" if profile == "scientific" else b"cu128"
                 content, count = re.subn(rb"https://download\.pytorch\.org/whl/" + channel + rb"/",

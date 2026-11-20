@@ -12,9 +12,9 @@ from unittest.mock import AsyncMock, Mock
 
 from provider_core.analysis import AnalysisFailure, AnalysisSuccess, PreparedAnalysis
 from provider_core.attempt_record import RecoveryScope, StartPending, acknowledge_start
-from provider_core.attempt_request import start_body
-from provider_core.attempt_response import AttemptAdmission
-from provider_core.job_input import FeedInputFacts, VerifiedJobInput
+from provider_core.adapters.nmr.v1.attempt_request import start_body
+from provider_core.validation.upstream.nmr.v1.attempt_response import AttemptAdmission
+from provider_core.validation.upstream.nmr.v1.job_input import FeedInputFacts, VerifiedJobInput
 
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.canonical_json import canonical_json_bytes

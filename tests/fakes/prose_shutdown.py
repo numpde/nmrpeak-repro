@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from provider_core.attempt_record import TerminalOperation
-from provider_core.attempt_request import read_complete_body
+from provider_core.validation.upstream.nmr.v1.attempt_request import read_complete_body
 from provider_core.delivery_client import DeliveryEndpoint
 from provider_core.controller import ControllerFailed
 from provider_core.diagnostics import failure_evidence

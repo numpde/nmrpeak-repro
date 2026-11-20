@@ -11,7 +11,7 @@ from tests.fakes.retained_journal import journal_directory, terminal_pending, pe
 from nmrpeak_provider.attempt_journal import TerminalOperation
 from nmrpeak_provider.journal_archive import archive_closed as archive_closed_async
 from provider_core.api import ProviderAPI
-from provider_core.signing import SigningIdentity
+from provider_core.adapters.nmr.v1.signing import SigningIdentity
 from provider_core.transport import HttpResponse
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 

@@ -10,7 +10,7 @@ from provider_core.api import ProviderAPI
 from provider_core.delivery_client import DeliveryEndpoint
 from provider_core.shared_delivery_client import SharedDeliveryClient
 from provider_core.diagnostics import failure_evidence
-from provider_core.hello import AnalysisOffering
+from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 
 from .provider_diagnostics import describe_nmrpeak_failure
 

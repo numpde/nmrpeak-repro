@@ -45,7 +45,8 @@ def read_startup_input(path, *, maximum_bytes, label, secret=False):
         raise StartupFileRejected(f"Cannot read {label}: {reason}.", cause=cause) from None
 
 
-def read_captured_api_input(path, *, maximum_bytes, label, secret=False):
+def read_captured_api_input(path, *, maximum_bytes, secret=False):
+    label = "captured API credential" if secret else "captured API trust input"
     target = Path(path)
     if target.parent != provider_config.API_INPUT_ROOT or re.fullmatch(r"[0-9a-f]{64}", target.name) is None:
         raise StartupFileRejected(f"Cannot read {label}: the API input is not a captured grant.")
