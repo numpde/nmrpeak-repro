@@ -1,0 +1,107 @@
+HF and CHF: shared installed scientific operations
+==================================================
+
+Scope: 8dc2a07d81eda55c4debd5cc984c04e12966637a adds CHF and moves shared
+operation/resource ownership into NmrpeakContribution. Concrete HF/CHF inputs,
+tokenizer modes, decode policies and model composition remain explicit.
+Generation, produced state, CONSUME admission, disposal and close have one owner.
+Service entrypoints still use the legacy worker; service migration remains open.
+
+SDK source 11af0c2c52902c34f298557dff94fd92a729b7c0, version 0.6.20,
+wheel SHA-256 9b679c4cddf9e9cf3bb51f5a1f3eb17accbeddabb9d73475471d43be956eee49.
+Build record and checkpoint identities remain as in notes 015-016.
+
+Installed images and source inputs
+-----------------------------------
+Parent image sha256:f12c98245959f5c987abf493c129e5bc6ecdb1fde2788640721599ce55a86181
+Parent input sha256:e179923c46d780ae0ac65c3499747db4d1e4d8e00ec88b53a998484ae6999ce2
+HF image sha256:07a6dad8c7a32197b73e922082f541d474a75193527f6f34f9dda119dddee0f9
+HF input sha256:583d32def3faa27fe2939488bfbbff1a5515816d9fb8ff0c5c2202c4843a7a05
+CHF image sha256:e61afbcc160d52338363092336bccda8358550c07ee9660b032c6d5197b26a0c
+CHF input sha256:b0527407b29876874c9f422164cb0e43d0d18f1b31c23b3ddbcf26425423133d
+HF checkpoint sha256:abab0ff1e6787edfdf268312fba7605f090596c60335307b101357915b77d4a6
+CHF checkpoint sha256:375ecd6db031300d2f301a0eb7042c3f42cbd527b17d110e3f0a3d47eecc3a02
+
+Evidence root /tmp/nmrpeak-chf-contribution-evidence contains scripts, commands,
+logs, receipts, verifier and artifacts.sha256. All three installed SDK source
+maps match all 138 wheel Python files. Source/readback membership matches all
+69 parent files and 24 files in each runner. Metadata imports load no families,
+models, Torch, NMRPeak, Unicore or Transformers modules. SDK's generated
+_type_requirements.py comes from its pinned vendored package source; do not
+describe all wheel files as direct SDK Git-source copies.
+
+Maintained commands
+---------------------
+make test/unit test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+/tmp/nmrpeak-chf-contribution-tests.log: 493 unit total, 492 passed, one named-user
+ACL-support skip; all 53 integration tests passed.
+
+make runner/image/build RUNNER=nmrpeak_hf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+make runner/image/build RUNNER=nmrpeak_chf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+make provider/image/build DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Build logs /tmp/nmrpeak-chf-contribution-{hf,chf,provider}-build.log: successful.
+
+Real calculations and state provenance
+---------------------------------------
+bash /tmp/nmrpeak-chf-contribution-evidence/commands.sh hf
+bash /tmp/nmrpeak-chf-contribution-evidence/commands.sh chf
+Executed sequentially; hf-1.log and chf-1.log, combined exit 0. Each installed
+SDK process host/worker loads its real model once and executes small -> medium
+-> rejected 512-token preparation -> abandoned 511-token preparation -> small.
+All six complete ordered outputs exactly match pinned baseline-cpu calculations
+from benchmark/20261015T065506.188575Z-4331147244aa. Cases/reference files are
+byte-identical archive copies. No seed resets or candidate filtering were added.
+
+Each child checks actual dictionary IDs, BOS/EOS, right padding, CPU int64 type,
+shape and tensor identity at generation. No generation re-tokenizes/re-encodes.
+Each has three generations, four state disposals, model reference release,
+native exit zero and empty scratch. Max preparation is [1,520], 4160 tensor
+bytes, not a measurement of SDK-encoded payload fit. Generation profile uses
+eight Torch threads and each container's 8 CPU/32 GiB/256 PID baseline grant.
+
+python3 -B /tmp/nmrpeak-chf-contribution-evidence/provenance-run.py
+provenance-run-1.log, exit 0. Actual installed parent connects both real model
+children in separate containers. Live HF state presented to CHF and live CHF
+state presented to HF are refused. A closed HF analysis's state is refused by
+a new analysis on the same allocation. Retired HF state is refused by live CHF
+and by its original closed analysis; reopening retired HF is refused.
+The latter probes do not isolate retirement from every other provenance check
+or demonstrate rejection by a fresh HF allocation. Same-allocation analyses
+are sequential; this is not two simultaneously live analyses on one allocation.
+
+Both workers record one model load, one preparation disposal and zero generation
+entries. Both native retirement receipts record exit zero and scratch release.
+Campaign-owned containers and temporary roots are removed without cleanup errors.
+Sources: provenance-{client,worker,supervisor,run}.py. Receipts/logs:
+provenance-{commands,inspect,cleanup}.json and provenance-{client,hf,chf}.log.
+
+The simultaneous-residency probe uses an explicit bounded test profile:
+4 CPUs/12 GiB/no extra swap/256 PIDs per model, 1 CPU/256 MiB/64 PIDs parent;
+configured totals 9 CPUs, 24.25 GiB, 576 PIDs. Engine reports 12 CPUs and
+65,102,831,616 memory bytes. Docker inspection records these configured limits,
+with engine totals retained in engine-info.json from
+docker --context science info --format '{"cpu_count":{{.NCPU}},"memory_bytes":{{.MemTotal}}}'.
+networkless/read-only roots, own checkpoint and distinct session mounts. This
+is not independent kernel-cgroup enforcement, a shared aggregate ceiling,
+throughput or service-responsiveness proof. Four-thread provenance probing
+performs no generation and does not qualify that numerical execution profile.
+
+Limits and next obligations
+----------------------------
+All final split reviews found no remaining actionable contribution-slice defect.
+An initial scientific deduction identified missing provenance probes; those
+probes above were added and independently checked. Scores do not extend the
+scope of these facts. Shared operations are qualified; the actual service is not.
+
+Remaining work includes SDK service/backend wiring and removal of custom
+scientific framing/ownership; structured/prose routes; permission and request
+identity; known-fault/reporting-failure/death/unknown/stopping distinctions;
+result/delivery handoffs; cancelled/lost/terminated work and cleanup failures;
+service health decisions, offering withdrawal and sibling availability within
+chosen aggregate/response budgets; actual grants, denied accesses, lease exec
+safety and disclosure; largest SDK-encoded input/result/evidence fit.
+SDK campaign baseline failures in note 015 remain open. CPU alone was exercised;
+synthetic calculation parity does not establish chemical ground truth.
+
+Repository checks stay enabled, deferred and excluded. No push/live deployment.
+Local /tmp evidence is not a durable release archive.
