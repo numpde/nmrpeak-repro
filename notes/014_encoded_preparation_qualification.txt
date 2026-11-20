@@ -9,7 +9,7 @@ Maintained container checks
 ---------------------------
     make test/unit test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
 
-481 unit tests passed with one skip: the real host ACL qualification requires
+481 unit tests ran: 480 passed and one was skipped. The real host ACL check requires
 a filesystem with named-user ACL support. All 52 integration tests passed.
 Log: /tmp/nmrpeak-encoded-preparation-final.log.
 
