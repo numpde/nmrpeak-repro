@@ -1,0 +1,109 @@
+Scientific execution path cleanup
+=================================
+
+Source: fcd65b1471e72eeb62d0b175a62da84b60796ed4.
+
+Current HF/CHF execution has one scientific owner: SDK Contribution operations,
+retained child-local state, submissions, result custody and process ownership.
+The provider custom runner session, framed protocol/codecs, family worker loop,
+model worker entrypoints and exclusively dependent fake/transport tests are
+removed. Active scientific/service tests no longer import their fixtures.
+No replacement worker abstraction or execution registry is introduced.
+
+The 511-token limit, closed rejection values, exact diagnostics and historical
+reported-count domain now belong to input_rejection.py. Tokenization, tensor
+encoding, model execution and candidate order/raw strings are unchanged. Archived
+checkpoint release IDs retain their original values through scientific_contract.
+The benchmark image contract now expects the actual SDK process-worker entrypoint.
+Parent, runner and benchmark build inputs include the retained scientific module
+and exclude the deleted paths.
+
+Validation
+----------
+make test/unit test/integration DOCKER_CONTEXT=science \
+    WHEELHOUSE=/home/ra/Downloads/wheelhouse
+
+Source snapshot:
+sha256:6250509c02e310e47536b6c0f18032ce47a7b44d3d624e3ee60e54cc34712d30
+Unit: 482 tests total, one skipped (host named-user ACL support unavailable).
+Integration: 51 tests, OK.
+Log: /tmp/nmrpeak-cleanup-unit-integration.log
+Expected pip rejection output inside negative tests is not a failing suite.
+
+Clean-source build commands:
+make provider/image/build DOCKER_CONTEXT=science \
+    WHEELHOUSE=/home/ra/Downloads/wheelhouse
+make runner/image/build RUNNER=nmrpeak_hf_v1 TARGET=cpu-x86_64 \
+    NETWORK_INTERFACE=system DOCKER_CONTEXT=science \
+    WHEELHOUSE=/home/ra/Downloads/wheelhouse
+make runner/image/build RUNNER=nmrpeak_chf_v1 TARGET=cpu-x86_64 \
+    NETWORK_INTERFACE=system DOCKER_CONTEXT=science \
+    WHEELHOUSE=/home/ra/Downloads/wheelhouse
+make benchmark/image/build NETWORK_INTERFACE=system DOCKER_CONTEXT=science \
+    WHEELHOUSE=/home/ra/Downloads/wheelhouse
+
+The benchmark target also rebuilds both CPU runner images before building its
+benchmark-cu128 image and checking host image selection. This is packaging
+validation, not CUDA numerical qualification or a new benchmark calculation.
+All four build commands completed with exit 0. Benchmark host image selection
+also succeeded against the corrected SDK entrypoint contract.
+Logs: /tmp/nmrpeak-cleanup-{parent,hf,chf,benchmark}-build.log
+
+Installed-probe image manifest digests:
+parent sha256:445d50eb80a22375e303292e7685f430d24ac6cf65d3b1f671975bb30f93580f
+HF     sha256:fac7ef1e7acc0214bc468e415cc4a8beb01aea3938d940c4696bb46c961f3243
+CHF    sha256:68df6691806f81f7159be4967446f89dc78efc9d3a94ba397ae6d3f408338c1c
+Benchmark build result:
+       sha256:7da91b39f66850c03e5e8741972720cf3af093c1f1f227203e855fe6f7648752
+
+The benchmark command's repeated runner builds produced additional manifest
+identities (HF cbce5da0..., CHF 3319cd1d...), recorded fully in its log. The
+installed import probes below refer to the explicit first-build digests above;
+they do not rely on a mutable tag or claim those manifests are interchangeable.
+
+Installed import probes: python3 /tmp/nmrpeak-cleanup-installed-imports.py
+Results: /tmp/nmrpeak-cleanup-installed-imports.json
+All three probes passed with no checkpoints, network or host source mounts.
+They import the installed parent/scientific modules, verify deleted provider
+modules are absent and record the installed SDK wheel origin. Parent metadata
+imports leave torch, transformers, unicore and nmrpeak unloaded.
+These probes do not establish general worker access restrictions.
+
+SDK source: 384faf4639f4d68c53845b22f637b8e1eefc78cd.
+Wheel: provider_core-0.6.20-1g384faf46-py3-none-any.whl
+SHA256: 594f71b20a16344ad4013e31c1c5a96b72664303a2c2dfb7d363573dc5672eb6
+All three installed probes report this exact wheel hash. SDK implementation and
+pins did not change; the existing SDK campaigns were not duplicated.
+
+Remaining qualification limits
+------------------------------
+The earlier real-model service runs and encoded-preparation witness remain
+identified prior-revision evidence. No new calculation/service fault campaign is
+claimed for fcd65b1. Current build/import checks do not qualify payload boundaries,
+worker descriptor/environment/access restrictions or private-evidence disclosure.
+
+Result consumption can still wait for settlement before reaching allocation
+retirement escalation. Root shutdown also observes offering retirement serially;
+an unresolved first retirement can prevent requesting the sibling retirement.
+Both are unfinished bounded-shutdown obligations. The prior installed kill runs
+remain failed normal-scientific-shutdown experiments, despite healthy-sibling
+results and native containment. Native death/scratch release cannot establish
+successful scientific close.
+
+The historical live success helper still requires archived contract IDs when
+constructing expected provenance. Its previous literal behavior is preserved;
+it cannot qualify current Contribution result provenance. A focused follow-up
+must select the current expected contract without accepting either identity
+indiscriminately or rewriting immutable release records.
+
+Structured/prose output equality does not directly prove identical encoded
+tensors. Full installed live-operation/pending-cleanup and handoff fault cases,
+largest supported payloads remain unqualified. No new long-reference coverage
+is claimed for this slice.
+Existing SDK state/no-replay/lease proofs should be reused where applicable,
+rather than replaced by provider copies of the same mechanisms.
+
+Repository checks remain enabled, deferred and excluded. No push or deployment.
+
+Raw artifact digest index: /tmp/nmrpeak-cleanup-artifacts.json
+SHA256: 66c0ef75255f19ca9586a5aa26b5c912e6eb50682bc974d944df15df3753314c
