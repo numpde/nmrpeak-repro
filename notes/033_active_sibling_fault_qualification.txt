@@ -96,3 +96,61 @@ integration pass recorded in note 032.
 Live unresponsive-child and pending-original-cleanup timing cases remain open.
 These results do not establish broad diagnostic privacy, arbitrary fault matrices,
 thread execution, production-profile performance or complete migration readiness.
+
+Lost observation reply: adapter root correction
+------------------------------------------------
+A process stopped with SIGSTOP cannot answer the SDK observe RPC. Unlike a
+blocked scientific executor whose worker control loop remains live, its two-
+second channel exchange fails before the calculation allowance expires. The
+adapter previously withdrew the offering but propagated RemoteScienceError.
+The service's retained-unknown branch instead requires AnalysisOutcomeUnresolved;
+this mismatch could stop the provider globally despite no known scientific
+failure. Resource retirement cannot resolve that scientific uncertainty.
+
+The existing process-backed unconfirmed-generation integration scenario now has
+a variant that confirms SIGSTOP of the original worker through a pidfd and
+process state T. Its 30-second calculation allowance isolates reply loss from
+the separate calculation-deadline case. Both directions initially failed the
+required unresolved classification in
+/tmp/nmrpeak-unresponsive-channel-red-integration.log: 52 tests run, two failing
+subtests, both observing RemoteScienceError instead. The retained-claim,
+no-scientific-replay, sibling completion and shutdown assertions were preserved.
+
+The owning adapter now catches this SDK communication failure specifically,
+withdraws the affected offering and consults its original operation's retained
+zero-wait observation. Confirmed not-started and known calculation outcomes keep
+their existing reporting paths. Only an absent confirmed outcome becomes
+AnalysisOutcomeUnresolved, with the original communication error as cause.
+Actual unexpected worker exit still requires the native original-exit fact;
+deliberate stopping does not manufacture a crash. Other exceptions and
+cancellation retain their existing behavior. No controller/SDK change or new
+failure taxonomy was introduced.
+
+A paired process-backed test stops a worker during encoding after scientific
+success has been observed. It requires result_reporting_failed, retained
+science.outcome=succeeded, unavailable model and one generation. Its first unit
+run failed a test synchronization assertion: preparation success could satisfy
+the initial predicate before generation encoding began. The corrected predicate
+waits for both the encoding marker and the known-success observation before
+SIGSTOP; it does not change production behavior or weaken the outcome check.
+That failed log remains /tmp/nmrpeak-unresponsive-channel-fixed-unit.log.
+
+Commands:
+  make test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Final logs: /tmp/nmrpeak-unresponsive-channel-fixed-integration.log, 52 tests OK;
+/tmp/nmrpeak-unresponsive-channel-final-unit.log, 495 tests OK with one existing
+skip. These are real SDK process/composition tests with checkpoint-free science.
+They do not yet qualify the installed actual-service live-unresponsive case,
+its causal sibling timing or pending-cleanup behavior with both real checkpoints.
+The earlier 8e1664f installed images do not contain this adapter correction.
+
+Selected repository check (outside migration acceptance)
+--------------------------------------------------------
+Before the adapter correction, the SDK checkout's maintained selected-file
+report was refreshed on analysis_session.py and scientific_execution.py:
+  make -C /home/ra/repos/nmr-provider-tools --no-print-directory tests/repository/quality/report DOCKER_CONTEXT=science PRIVACY_TESTS=0 TEST_PATTERN=test_validation_guard_posture.py CHECK_SOURCE_ROOT=/home/ra/repos/nmrpeak-repro CHECK_SOURCE_FILES='nmrpeak_provider/analysis_session.py nmrpeak_provider/scientific_execution.py'
+Artifacts: /tmp/nmrpeak-retirement-selected-guards.html and .stderr. Eight tests
+passed, zero findings/errors. The report identifies checker source as
+v0.6.20-109-g7a57f583-dirty; this separate current-checkout check changes neither
+the installed runtime pin nor prior repository-check acceptance exclusions.

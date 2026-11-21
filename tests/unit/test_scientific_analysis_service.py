@@ -3,6 +3,8 @@
 import asyncio
 import errno
 import json
+import os
+import signal
 import time
 import unittest
 from types import SimpleNamespace
@@ -11,7 +13,7 @@ from unittest.mock import patch
 
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess
 from provider_core.attempt_record import MAX_EVIDENCE_BYTES
-from provider_core.hosting import CleanupObservation, Failure, ResultConsumption, ResultState, settle_cleanup
+from provider_core.hosting import CleanupObservation, Failure, Outcome, ResultConsumption, ResultState, settle_cleanup
 
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.canonical_json import canonical_json_bytes
@@ -150,6 +152,40 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
             (witness / "release_generate").touch()
             await owner.retire()
         self.assertTrue(offering.retirement_confirmed)
+
+    async def test_lost_process_reply_after_success_preserves_known_completion_without_recalculation(self):
+        configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane(
+            "hf", generate_seconds=30, markers=("block_encoding",),
+        ))
+        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+        acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
+        prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+        executing = asyncio.create_task(owner.execute(prepared, report_condition=phase_reporter()))
+        descriptor = None
+        try:
+            async with asyncio.timeout(2):
+                while (not (witness / "encoding_entered").exists() or owner._observation is None
+                       or owner._observation.outcome is not Outcome.SUCCEEDED):
+                    await asyncio.sleep(0.005)
+            descriptor = os.pidfd_open(offering.host.process_id)
+            signal.pidfd_send_signal(descriptor, signal.SIGSTOP)
+            outcome = await asyncio.wait_for(asyncio.shield(executing), 4)
+            self.assertIsInstance(outcome, AnalysisFailure)
+            self.assertEqual(outcome.code, "result_reporting_failed")
+            self.assertEqual(json.loads(outcome.evidence.content)["science"]["outcome"], "succeeded")
+            self.assertFalse(offering.available)
+            self.assertEqual((witness / "generated").read_text().splitlines(), ["generated"])
+        finally:
+            (witness / "release_encoding").touch()
+            if descriptor is not None:
+                try:
+                    signal.pidfd_send_signal(descriptor, signal.SIGCONT)
+                except ProcessLookupError:
+                    pass
+                finally:
+                    os.close(descriptor)
+            await asyncio.gather(executing, return_exceptions=True)
+            await owner.retire()
 
     async def test_overdue_result_release_retires_allocation_and_keeps_original_failure(self):
         configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("hf"))

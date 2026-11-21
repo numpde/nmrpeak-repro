@@ -2,11 +2,13 @@
 
 import asyncio
 import json
+import os
 from base64 import b64decode
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import replace
 from pathlib import Path
 import tempfile
+import signal
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -775,10 +777,16 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
     async def test_unconfirmed_generation_does_not_hide_shared_delivery_retirement_failure(self):
         await self._unconfirmed_generation(0, shared_cleanup_failure=True)
 
-    async def _unconfirmed_generation(self, index, *, shared_cleanup_failure):
+    async def test_unresponsive_process_channel_retains_attempt_while_sibling_completes(self):
+        for index in (0, 1):
+            with self.subTest(unresponsive_lane=index):
+                await self._unconfirmed_generation(index, shared_cleanup_failure=False, stopped_worker=True)
+
+    async def _unconfirmed_generation(self, index, *, shared_cleanup_failure, stopped_worker=False):
         service = await self._idle_process()
         failed, healthy = service.lanes[index], service.lanes[1 - index]
-        failed.offering.deadlines = replace(failed.offering.deadlines, generate_seconds=0.05)
+        failed.offering.deadlines = replace(failed.offering.deadlines,
+                                           generate_seconds=30 if stopped_worker else 0.05)
         channel = failed.offering.witness
         (channel / "block_generate").touch()
         backend = service.api._transport.api
@@ -803,7 +811,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
                     (channel / "release_generate").touch()
 
         async def wait_until(predicate):
-            async with asyncio.timeout(5):
+            async with asyncio.timeout(22 if stopped_worker else 5):
                 while not predicate():
                     if original.done():
                         await original
@@ -811,10 +819,18 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
                     await asyncio.sleep(0.01)
 
         original = None
+        descriptor = None
         try:
             with patch.object(NmrpeakAnalysisSession, "_wait_for_science", observe_original):
                 original = asyncio.create_task(service.run(on_ready=Mock(), on_unready=Mock()))
                 await wait_for_call(channel, "generated")
+                if stopped_worker:
+                    pid = failed.offering.host.process_id
+                    descriptor = os.pidfd_open(pid)
+                    signal.pidfd_send_signal(descriptor, signal.SIGSTOP)
+                    async with asyncio.timeout(1):
+                        while Path(f"/proc/{pid}/stat").read_text().rsplit(')', 1)[1].split()[0] != 'T':
+                            await asyncio.sleep(0.001)
                 controller = failed.controller
                 if shared_cleanup_failure:
                     controller.operation.delivery.retire = AsyncMock(side_effect=cleanup_failure)
@@ -848,6 +864,13 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
         finally:
             service.request_stop()
             (channel / "release_generate").touch()
+            if descriptor is not None:
+                try:
+                    signal.pidfd_send_signal(descriptor, signal.SIGCONT)
+                except ProcessLookupError:
+                    pass
+                finally:
+                    os.close(descriptor)
             try:
                 if original is not None and not original.done():
                     await asyncio.wait_for(original, 5)

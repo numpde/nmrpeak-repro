@@ -16,6 +16,7 @@ from provider_core.contribution_errors import ScientificRejection
 from provider_core.diagnostics import failure_evidence_json
 from provider_core.hosting import DispatchState, NotAdmitted, Outcome, ResultConsumption, ResultState, StartDeadlineExpired, settle_cleanup
 from provider_core.interpreter import ModelWindowExpired
+from provider_core.process_wire import RemoteScienceError
 from provider_core.submission import Submission
 from provider_core.task_boundary import contain_task_exit
 
@@ -145,6 +146,17 @@ class NmrpeakAnalysisSession:
         except AnalysisOutcomeUnresolved:
             # Local escalation already owns retirement; it cannot prove a crash.
             raise
+        except RemoteScienceError as cause:
+            self.offering.withdraw(cause)
+            # Re-observation consults SDK-owned facts without replaying work.
+            # A channel fault cannot erase an already confirmed outcome.
+            self._observation = await submission.operation.observe(after=None, wait_seconds=0)
+            if not _scientific_method_did_not_start(self._observation) and self._observation.outcome is None:
+                if not self._observation.stop_requested:
+                    await self._observe_worker_exit(cause)
+                raise AnalysisOutcomeUnresolved(
+                    "Scientific observation was lost before completion was confirmed; retain the original submission"
+                ) from cause
         except BaseException as cause:
             self.offering.withdraw(cause)
             if isinstance(cause, Exception):
