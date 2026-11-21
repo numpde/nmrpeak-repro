@@ -208,18 +208,19 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
             offering.contribution_type = CheckpointFreeChf
             offering.constructor = "tests.fakes.scientific_contribution:construct_chf"
             await offering.start()
-            with self.assertRaises(Exception) as caught:
-                await offering.retire()
-            self.assertIn("fixture scientific close failed", json.dumps(failure_evidence(caught.exception, secrets=())))
+            await offering.retire()
+            diagnostics = [failure_evidence(failure.cause, secrets=())
+                           for failure in offering.retirement_observation.failures]
+            self.assertIn("fixture scientific close failed", json.dumps(diagnostics))
             self.assertTrue(offering.retirement_requested)
-            self.assertFalse(offering.retirement_confirmed)
+            self.assertTrue(offering.retirement_confirmed)
             self.assertFalse(offering.available)
             self.assertTrue(offering.host.session.retirement.scratch_released)
             self.assertEqual(list(scratch.iterdir()), [])
             with self.assertRaises(RuntimeError):
                 offering.open_analysis()
 
-    async def test_blocked_scientific_close_requires_native_kill_without_claiming_settlement(self):
+    async def test_blocked_scientific_close_requires_native_kill_without_claiming_successful_close(self):
         with process_owner("hf") as (endpoint, scratch, witness, generation, _):
             (witness / "block_close").touch()
             (witness / "ignore_term").touch()
@@ -246,10 +247,11 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
                 (witness / "release_close").touch()
                 await asyncio.gather(retiring, return_exceptions=True)
                 raise
-            with self.assertRaises(Exception) as caught:
-                await retiring
-            self.assertIn("TimeoutError", json.dumps(failure_evidence(caught.exception, secrets=())))
-            self.assertFalse(offering.retirement_confirmed)
+            await retiring
+            diagnostics = [failure_evidence(failure.cause, secrets=())
+                           for failure in offering.retirement_observation.failures]
+            self.assertIn("TimeoutError", json.dumps(diagnostics))
+            self.assertTrue(offering.retirement_confirmed)
             with self.assertRaises(RuntimeError):
                 offering.open_analysis()
             self.assertTrue((witness / "close_entered").exists())

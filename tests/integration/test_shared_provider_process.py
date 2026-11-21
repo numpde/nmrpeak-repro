@@ -349,79 +349,74 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
                 },
             }],
         }}]}
-        checks_finished = False
-        with self.assertRaises(ExceptionGroup) as retirement_failure:
-            async with scientific_lane("hf", markers=("crash_prepare",)) as (_, runner, _, _):
-                async with self._interpreter_executor_fixture(
-                        script=[reply(completion)], runner=runner) as (
-                            service, controller, pending, _, server, queue, accepted):
-                    submit = controller.delivery.submit
-                    submissions = 0
-                    handoff_acked = asyncio.Event()
-                    other_lane = service.lanes[1]
-                    service.api._transport.api.inputs['job:other'] = (
-                        other_lane.generation.generation.analysis_kind_ref, canonical_json_bytes(VALUE))
+        async with scientific_lane("hf", markers=("crash_prepare",)) as (_, runner, _, _):
+            async with self._interpreter_executor_fixture(
+                    script=[reply(completion)], runner=runner) as (
+                        service, controller, pending, _, server, queue, accepted):
+                submit = controller.delivery.submit
+                submissions = 0
+                handoff_acked = asyncio.Event()
+                other_lane = service.lanes[1]
+                service.api._transport.api.inputs['job:other'] = (
+                    other_lane.generation.generation.analysis_kind_ref, canonical_json_bytes(VALUE))
 
-                    async def pressured_submit(outcome):
-                        nonlocal submissions
-                        submissions += 1
-                        if submissions == 1:
-                            raise DeliveryFull('Fixture report capacity is temporarily full')
-                        acknowledgement = await submit(outcome)
-                        handoff_acked.set()
-                        return acknowledgement
+                async def pressured_submit(outcome):
+                    nonlocal submissions
+                    submissions += 1
+                    if submissions == 1:
+                        raise DeliveryFull('Fixture report capacity is temporarily full')
+                    acknowledgement = await submit(outcome)
+                    handoff_acked.set()
+                    return acknowledgement
 
-                    with patch.object(Interpreter, "retire", held_retire), \
-                         patch.object(NmrpeakAnalysisSession, "_observe", watched_science), \
-                         patch.object(controller.delivery, "submit", pressured_submit):
-                        original = asyncio.create_task(controller.run(pending))
-                        try:
-                            await asyncio.wait_for(cleanup_entered.wait(), 3)
-                            await asyncio.wait_for(accepted.wait(), 3)
-                            await asyncio.wait_for(handoff_acked.wait(), 3)
-                            self.assertGreaterEqual(submissions, 2)
-                            self.assertTrue(service._admission_paused.is_set())
-                            service._clear_delivery_pressure()
-                            self.assertFalse(service._admission_paused.is_set())
-                            other = await service._select(other_lane)
-                            self.assertEqual(other[0].input.job_ref, 'job:other')
-                            self.assertIn(controller, service._claims.live_owners())
-                            executor = controller.operation
-                            self.assertIs(type(executor), AttemptExecutor)
-                            self.assertEqual(len(captured_crashes), 1)
-                            self.assertIs(type(captured_crashes[0]), ObservedWorkerCrash)
-                            self.assertIs(executor.observed_crash, captured_crashes[0])
-                            self.assertIs(executor.observed_crash.runner, runner.host.session)
-                            self.assertIs(executor.observed_crash.native_exit, runner.host.session.original_exit)
-                            self.assertEqual(runner.host.session.original_exit.returncode, 17)
-                            self.assertFalse(executor.retirement_confirmed)
-                            self.assertFalse(executor.work_settled)
-                            self.assertFalse(executor.shutdown_ready)
-                            self.assertEqual(len(server.requests), 1)
-                            reports = queue.inventory(controller.scope.api_origin, controller.scope.provider_ref)
-                            self.assertEqual(len(reports), 1)
-                            item = queue.next_pending(controller.scope.api_origin, controller.scope.provider_ref)
-                            self.assertEqual(json.loads(item.body)["failure_code"], "worker_crashed")
-                            # The bounded observation may fail while its exact
-                            # cleanup child remains held; delivery already won.
-                            with self.assertRaises(ControllerFailed):
-                                await asyncio.wait_for(asyncio.shield(original), 2)
-                            cleanup_release.set()
-                            with self.assertRaises(ControllerFailed):
-                                await controller.settle()
-                            self.assertFalse(executor.work_settled)
-                            self.assertFalse(executor.shutdown_ready)
-                            self.assertFalse(runner.retirement_confirmed)
-                            self.assertEqual(len(queue.inventory(controller.scope.api_origin,
-                                                                 controller.scope.provider_ref)), 1)
-                        finally:
-                            cleanup_release.set()
-                            await asyncio.gather(original, return_exceptions=True)
-                    checks_finished = True
-        self.assertTrue(checks_finished)
-        self.assertIsNone(retirement_failure.exception.subgroup(AssertionError))
-        self.assertIsNotNone(retirement_failure.exception.subgroup(
-            lambda error: "Scientific worker exited" in str(error) and not isinstance(error, BaseExceptionGroup)))
+                with patch.object(Interpreter, "retire", held_retire), \
+                     patch.object(NmrpeakAnalysisSession, "_observe", watched_science), \
+                     patch.object(controller.delivery, "submit", pressured_submit):
+                    original = asyncio.create_task(controller.run(pending))
+                    try:
+                        await asyncio.wait_for(cleanup_entered.wait(), 3)
+                        await asyncio.wait_for(accepted.wait(), 3)
+                        await asyncio.wait_for(handoff_acked.wait(), 3)
+                        self.assertGreaterEqual(submissions, 2)
+                        self.assertTrue(service._admission_paused.is_set())
+                        service._clear_delivery_pressure()
+                        self.assertFalse(service._admission_paused.is_set())
+                        other = await service._select(other_lane)
+                        self.assertEqual(other[0].input.job_ref, 'job:other')
+                        self.assertIn(controller, service._claims.live_owners())
+                        executor = controller.operation
+                        self.assertIs(type(executor), AttemptExecutor)
+                        self.assertEqual(len(captured_crashes), 1)
+                        self.assertIs(type(captured_crashes[0]), ObservedWorkerCrash)
+                        self.assertIs(executor.observed_crash, captured_crashes[0])
+                        self.assertIs(executor.observed_crash.runner, runner.host.session)
+                        self.assertIs(executor.observed_crash.native_exit, runner.host.session.original_exit)
+                        self.assertEqual(runner.host.session.original_exit.returncode, 17)
+                        self.assertFalse(executor.retirement_confirmed)
+                        self.assertFalse(executor.work_settled)
+                        self.assertFalse(executor.shutdown_ready)
+                        self.assertEqual(len(server.requests), 1)
+                        reports = queue.inventory(controller.scope.api_origin, controller.scope.provider_ref)
+                        self.assertEqual(len(reports), 1)
+                        item = queue.next_pending(controller.scope.api_origin, controller.scope.provider_ref)
+                        self.assertEqual(json.loads(item.body)["failure_code"], "worker_crashed")
+                        # The bounded observation may fail while its exact
+                        # cleanup child remains held; delivery already won.
+                        with self.assertRaises(ControllerFailed):
+                            await asyncio.wait_for(asyncio.shield(original), 2)
+                        cleanup_release.set()
+                        await controller.settle()
+                        self.assertTrue(executor.work_settled)
+                        self.assertTrue(executor.shutdown_ready)
+                        self.assertTrue(runner.retirement_confirmed)
+                        self.assertTrue(any(failure.phase == "worker"
+                                            for failure in runner.retirement_observation.failures))
+                        self.assertEqual(runner.host.session.retirement.returncode, 17)
+                        self.assertEqual(len(queue.inventory(controller.scope.api_origin,
+                                                             controller.scope.provider_ref)), 1)
+                    finally:
+                        cleanup_release.set()
+                        await asyncio.gather(original, return_exceptions=True)
 
     async def test_api_read_recovers_on_original_attempt_before_gap(self):
         await self._api_outage(expires=False)

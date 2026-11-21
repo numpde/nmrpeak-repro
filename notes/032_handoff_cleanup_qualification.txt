@@ -62,3 +62,50 @@ regressions remain required after that fix. Current additional qualifier checks
 for receipt-level absence, byte-for-byte delivered content, and a preselected
 10-second offering-withdrawal deadline have not yet been exercised successfully.
 Repository checks remain enabled, deferred and excluded from acceptance.
+
+Provider resource/failure distinction
+--------------------------------------
+The provider fix keeps the SDK cleanup join and its cancellation guarantees.
+ScientificOffering retains the original control's observation even when the
+helper raises ordinary cleanup history. Only settled=true with actual SDK
+failure evidence permits that ordinary exception to become offering-local.
+Unsettled, absent-evidence, cancellation and process-control paths still raise.
+The original SDK observation keeps native failures; withdrawal remains monotone,
+and retired allocations cannot be reopened. No SDK/controller change is needed.
+
+The analysis adapter applies this rule inside science retirement only. Once the
+whole scientific allocation is confirmed retired, original per-analysis
+stop/release/receiver/close causes remain in retirement_failure while the session
+may complete its resource contract. Independent interpreter retirement still
+must join and still propagates its failures. Cancellation/fatal BaseExceptions
+are not reclassified. Fixed safe notices contain only reviewed identity/count
+metadata; diagnostic prose remains on the retained owners.
+
+Existing process-backed regressions now distinguish confirmed native resource
+retirement from failed or blocked scientific close. They retain the exact parent
+receiver/release exception identity and verify no allocation reuse. The existing
+crash/handoff/held-interpreter integration case still proves delivery before the
+held owner's cleanup; after releasing that owner it now requires confirmed
+settlement, preserved crash diagnostics and one queue entry. Its obsolete outer
+expected-failure wrapper and checks_finished bookkeeping were removed.
+
+Commands:
+  make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Final logs: /tmp/nmrpeak-settled-retirement-qualified-unit.log (494 OK, one
+existing skip), /tmp/nmrpeak-settled-retirement-qualified-integration.log (51 OK).
+Earlier logs preserve one obsolete late-receiver and one obsolete post-release
+integration expectation, corrected to inspect retained causes plus settlement.
+These passing lanes do not yet qualify the new installed fault scenario.
+
+After inspecting the first failed campaign, its persistent journal was copied
+and exact stopped containers/project-labelled test volumes were removed. Receipt:
+/tmp/nmrpeak-handoff-hf-first/post-inspection-containment.json. No scientific-close
+success was inferred. The provider's gate was in tmpfs and unavailable after
+container stop; the held-stage status remains in the saved command log. The
+failed run's hashes were refreshed while preserving its earlier manifest.
+
+The final integration follow-up specifically checks that the SDK retirement
+observation retains a worker-phase failure and original native return code 17
+after confirmed settlement. Log:
+/tmp/nmrpeak-settled-retirement-final-integration.log, 51 tests OK.

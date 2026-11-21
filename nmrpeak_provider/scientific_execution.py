@@ -1,6 +1,7 @@
 """Compose SDK scientific ownership with one admitted service offering."""
 
 import asyncio
+import logging
 import os
 import stat
 import time
@@ -17,6 +18,8 @@ from .product_result import HF_RESULT_IDENTITY
 from .provider_config import require_qualified_scientific_backend
 from .scientific_contract import require_current_scientific_contract
 
+_LOG = logging.getLogger(__name__)
+
 
 class ScientificOffering:
     """Retain a model allocation and the service's explicit health decision."""
@@ -31,7 +34,7 @@ class ScientificOffering:
         self.hosted = None
         self.withdrawal_cause = None
         self._retirement = None
-        self._retired = None
+        self.retirement_observation = None
 
     async def start(self):
         require_current_scientific_contract(self.result_facts)
@@ -50,7 +53,8 @@ class ScientificOffering:
 
     @property
     def retirement_confirmed(self):
-        return self._retired is not None and self._retired.settled
+        """Native resources are gone; historical scientific-close faults may remain."""
+        return self.retirement_observation is not None and self.retirement_observation.settled
 
     def withdraw(self, cause):
         """Faults conservatively withdraw this allocation; they never replace it."""
@@ -84,8 +88,21 @@ class ScientificOffering:
         return self._retirement
 
     async def retire(self):
-        """Observe the original SDK retirement; overdue or failed is not settled."""
-        self._retired = await settle_cleanup(self.request_retirement())
+        """Confirm resource release independently of the original cleanup failures."""
+        if self.retirement_confirmed:
+            return
+        control = self.request_retirement()
+        try:
+            self.retirement_observation = await settle_cleanup(control)
+        except Exception as cause:
+            # The SDK join preserves interruption semantics. Its failure
+            # projection must not erase the independent terminal resource fact.
+            self.retirement_observation = await control.observe(after=None, wait_seconds=0)
+            if not self.retirement_observation.settled or not self.retirement_observation.failures:
+                raise
+            self.withdraw(cause)
+            _LOG.warning("Scientific allocation retired with historical cleanup failures; runner_ref=%s; failure_count=%d",
+                         self.result_facts.identity.runner_ref, len(self.retirement_observation.failures))
 
 
 async def prepare_scientific_offering(socket_path, generation, deadlines):

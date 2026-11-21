@@ -185,10 +185,10 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(released.wait(), 1)
         finally:
             released.set()
-            with self.assertRaises(BaseExceptionGroup) as caught:
-                await retiring
-        self.assertIs(caught.exception.exceptions[0], failure)
+            await retiring
+        self.assertIs(owner.retirement_failure.exceptions[0], failure)
         self.assertTrue(offering.retirement_requested)
+        self.assertTrue(offering.retirement_confirmed)
         self.assertFalse(offering.available)
         self.assertIs(type(offering.withdrawal_cause), TimeoutError)
         self.assertEqual((witness / "generated").read_text().splitlines(), ["generated"])
@@ -284,12 +284,10 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
                     await asyncio.gather(executing, return_exceptions=True)
                     if retiring is not None:
                         await asyncio.gather(retiring, return_exceptions=True)
+                    await owner.retire()
                     if receiver_fails:
-                        with self.assertRaises(BaseExceptionGroup) as caught:
-                            await owner.retire()
-                        self.assertIs(caught.exception.exceptions[0], failure)
-                    else:
-                        await owner.retire()
+                        self.assertIs(owner.retirement_failure.exceptions[0], failure)
+                        self.assertTrue(offering.retirement_confirmed)
             with self.assertRaises(ValueError):
                 await consumer.operation.read_result(consumer.result)
             self.assertEqual((witness / "generated").read_text().splitlines(), ["generated"])

@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import asdict
 from functools import partial
 from hashlib import sha256
+import logging
 import time
 
 from provider_core.analysis import (
@@ -29,6 +30,8 @@ from .product_result import RESULT_SCHEMA_ID, canonical_result_bytes
 from .run_generation import run_generation_fingerprint
 from .text_provenance import ProviderDiagnosticText
 
+_LOG = logging.getLogger(__name__)
+
 
 class NmrpeakAnalysisSession:
     """Own one acknowledged Attempt while its offering retains the loaded model."""
@@ -49,6 +52,8 @@ class NmrpeakAnalysisSession:
         self._candidate_digest = None
         self._received_report = None
         self._retirement = None
+        # Native retirement can settle resources while these original causes remain.
+        self.retirement_failure = None
 
     @property
     def diagnostic_failure(self):
@@ -460,6 +465,12 @@ class NmrpeakAnalysisSession:
                 await self.offering.retire()
             except BaseException as cause:
                 failures.append(cause)
+            if self.offering.retirement_confirmed and all(isinstance(cause, Exception) for cause in failures):
+                if failures:
+                    self.retirement_failure = BaseExceptionGroup("Scientific cleanup failed before native retirement", failures)
+                    _LOG.warning("Scientific cleanup failed before confirmed native retirement; execution_attempt_ref=%s; failure_count=%d",
+                                 self._acknowledged.admission.execution_attempt_ref, len(failures))
+                return
         if failures:
             raise BaseExceptionGroup("Scientific report and resource settlement failed", failures)
 
