@@ -1,9 +1,23 @@
-Scientific migration: existing test groups and remaining work
-==============================================================
+Scientific migration: existing groups and frozen remaining tests
+================================================================
 
 Recorded against committed state a018e99. The pending-cleanup/disclosure
 extension in the working tree is a draft and has not been run or qualified.
 Counts below identify recorded runs, not coverage or completion scores.
+
+Scope lock: explicit user instruction
+--------------------------------------
+The remaining new-test set is frozen to F1 and F2 below. Do not expand it later.
+No additional test case, parameter combination, fault mode, regression test,
+fixture campaign or test target may be implemented without explicit user
+authorization to change this set. Do not bypass the limit by calling new tests
+an investigation, a rerun, packaging, or infrastructure work.
+
+If another test idea or uncovered risk occurs later, record it in the deferred
+ideas section of this note, with its reason, and DO NOT IMPLEMENT IT. A finding
+does not authorize another test. Correcting implementation or test defects to
+complete F1/F2, deleting redundant tests, and rerunning existing affected tests
+are allowed; adding coverage beyond the fixed claims is not.
 
 Existing provider test groups
 ------------------------------
@@ -103,23 +117,46 @@ Use DOCKER_CONTEXT=science and WHEELHOUSE=/home/ra/Downloads/wheelhouse on Make'
 command line. SDK campaigns additionally use PRIVACY_TESTS=0. Do not use the
 aggregate make test for this acceptance: it includes deferred repository checks.
 
-Tests still intended to implement or finish
--------------------------------------------
-One combined installed-service group is in progress, in both family directions:
-   - Raise a controlled scientific error during the second generation.
-   - Hold the original SDK scientific close callback with its control loop live.
-   - Admit healthy sibling work only after close entry; require its first exact
-     reference result and control responses while the original cleanup is pending.
-   - Release that same cleanup after a verified healthy delivery receipt, then
-     finish the remaining healthy history and prove native/scratch settlement.
-   - Inject artificial private scientific diagnostic text. Check the decoded
-     private-channel fact and the actual public failure/log disclosure boundaries.
-This targets scientific failure, pending cleanup and consumer disclosure in one
-real-service scenario. Later healthy jobs are not credited as occurring during
-pending cleanup if the barrier was already released. The draft is not a pass.
+Frozen tests still to finish
+-----------------------------
+F1. HF scientific failure and pending cleanup; CHF serves the healthy work.
+    Existing lane selection: SCIENTIFIC_ACTIVE_FAULT=hf-cleanup.
+F2. CHF scientific failure and pending cleanup; HF serves the healthy work.
+    Existing lane selection: SCIENTIFIC_ACTIVE_FAULT=chf-cleanup.
 
-If that case exposes a provider defect, add only the smallest regression needed
-to retain its correction. No new generic SDK lifecycle/redaction suite is planned.
+These are two directions of one combined installed-service scenario, not a new
+matrix. Both use the real checkpoints and identified installed candidate, the
+existing normal baseline, and unchanged 4-CPU/12-GiB runner ceilings. Their fixed
+claims and acceptance checks are:
+
+1. Target A matches its pinned reference. Target B raises a controlled scientific
+   error with an artificial private diagnostic. It retains its original Attempt,
+   one generation submission and the reviewed scientific_failed public outcome.
+2. The original SDK allocation retirement invokes the real scientific close
+   callback. That callback is held with its control loop live. The original
+   cleanup control is demonstrably unsettled; no synthetic provider sleep stands
+   in for pending scientific cleanup.
+3. Healthy work is admitted only after close entry. The healthy first structured
+   reference A completes correctly while cleanup is still pending. Its verified
+   local durable-delivery receipt precedes release of the close barrier.
+4. The same close callback completes after release. The remaining healthy B/A
+   finish on the original healthy worker. Jobs after release are not credited as
+   completing during pending cleanup. No science is replayed or worker replaced.
+5. Healthy Attempt-read gap stays within four seconds; per-route overhead stays
+   within ten seconds of the baseline. The affected offering withdraws within
+   ten seconds and native retirement fits the selected 31-second allowance.
+   Native/scratch settlement, scientific close and calculation outcome remain
+   separate facts; a later stop does not manufacture an unexpected worker crash.
+6. The artificial private text is observed through SDK-decoded private failure
+   evidence. It is absent from the actual public failure message and the provider,
+   HF-runner and CHF-runner logs. No real API credential is sent into science.
+7. The provider exits zero with no scientific workers/scratch remaining, and only
+   exact owned test resources are removed. Local durable acceptance is proved;
+   central API acceptance is not claimed.
+
+The current draft implements this intended scenario but is UNRUN and unqualified.
+Fixes needed to make these two cases satisfy these claims stay within this set.
+There is no standing authorization for an additional regression if a fix is needed.
 
 No additional structured/prose token-parity test is currently justified. Existing
 proof composes equal route-bound runner inputs, the deterministic common tokenizer,
@@ -128,8 +165,26 @@ All 27 Python paths in the two runner manifests are unchanged between the witnes
 source 76df3b4 and current runtime source 80129d6; the SDK wheel is the same.
 The witness and service have different resource/thread profiles, so this is not
 a performance-equivalence claim. Keep the scripted-prose/synthetic-reference
-limits explicit. Maintaining the saved witness as a repeatable repository command
-would be workflow work on the existing test, not a reason to invent another test.
+limits explicit. A new repository command for that saved witness is not in the
+frozen set and must not be implemented under a workflow-work exception.
+
+Deferred ideas: record only, do not implement
+----------------------------------------------
+- Idle-worker death/readiness: recorded question about whether the selected SDK
+  surfaces an idle native death to availability without another request. Provider
+  availability currently depends on its withdrawal/retirement state. A dedicated
+  idle-death test is outside F1/F2; no new case or fault mode is authorized.
+- Extreme finite proton shifts: recorded risk that centroid addition may overflow
+  the Decimal context outside the input-rejection mapping. The expected result
+  depends on scientific-domain/reference adjudication. No new centroid
+  regression or numeric-domain test is authorized by this note.
+- Maintaining the saved installed tensor/lease witness behind a repository test
+  target could improve repeatability, but is outside the frozen set. Do not add
+  another token-parity, lease, or generic SDK-boundary suite.
+
+Append later test ideas here only. Their presence is a record of a limit or
+proposal, not approval to implement. Existing evidence may leave a requirement
+unproved; report that honestly rather than expanding or weakening this set.
 
 SDK-owned coverage and stopping rule
 -------------------------------------
