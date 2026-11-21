@@ -23,13 +23,13 @@ from tests.fakes.shared_api import SharedApi
 from tests.unit.test_runtime_config_v2 import RUNTIME
 
 
-def runner(name, events, *, connect_failure=None, retire_failure=None):
+def runner(name, events, *, start_failure=None, retire_failure=None):
     owner = SimpleNamespace(retirement_confirmed=False)
 
-    async def connect():
-        events.append(name + ":connect")
-        if connect_failure is not None:
-            raise connect_failure
+    async def start():
+        events.append(name + ":start")
+        if start_failure is not None:
+            raise start_failure
 
     async def retire():
         events.append(name + ":retire")
@@ -37,7 +37,7 @@ def runner(name, events, *, connect_failure=None, retire_failure=None):
             raise retire_failure
         owner.retirement_confirmed = True
 
-    owner.connect, owner.retire = connect, retire
+    owner.start, owner.retire = start, retire
     return owner
 
 
@@ -170,7 +170,7 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
 
     async def _serve(self, hf, chf, *, service=None, handlers=None):
         policy = decode_provider_runtime_config(RUNTIME).policy
-        lane = SimpleNamespace(result_facts=object(), runner_codec=object())
+        lane = SimpleNamespace(result_facts=object())
         frozen = SimpleNamespace(runtime=SimpleNamespace(hf=lane, chf=lane))
         process = service or SimpleNamespace(run=AsyncMock(), request_stop=Mock(), shutdown_ready=True)
         handlers = {} if handlers is None else handlers
@@ -180,7 +180,7 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
             handlers[number] = handler
             return previous
 
-        with patch.object(provider_main, "prepare_runner_session", side_effect=[hf, chf]), \
+        with patch.object(provider_main, "prepare_scientific_offering", side_effect=[hf, chf]), \
                 patch.object(provider_main, "ProviderProcess", return_value=process), \
                 patch.object(provider_main.signal, "signal", side_effect=install):
             await provider_main._serve(
@@ -194,11 +194,11 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
         events, handlers = [], {}
         hf, chf = runner("hf", events), runner("chf", events)
 
-        async def interrupted_connect():
+        async def interrupted_start():
             handlers[signal.SIGTERM](signal.SIGTERM, None)
             await asyncio.sleep(0)
 
-        hf.connect = interrupted_connect
+        hf.start = interrupted_start
         service = await asyncio.create_task(self._serve(hf, chf, handlers=handlers))
         service.run.assert_not_awaited()
         self.assertTrue(hf.retirement_confirmed)
@@ -222,11 +222,11 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
     async def test_partial_startup_retires_both_original_owners_before_raising(self):
         events = []
         failure = RuntimeError("CHF READY failed")
-        hf, chf = runner("hf", events), runner("chf", events, connect_failure=failure)
+        hf, chf = runner("hf", events), runner("chf", events, start_failure=failure)
         with self.assertRaises(RuntimeError) as caught:
             await self._serve(hf, chf)
         self.assertIs(caught.exception, failure)
-        self.assertEqual(events, ["hf:connect", "chf:connect", "hf:retire", "chf:retire"])
+        self.assertEqual(events, ["hf:start", "chf:start", "hf:retire", "chf:retire"])
         self.assertTrue(hf.retirement_confirmed and chf.retirement_confirmed)
 
     async def test_independent_retirement_failure_cannot_hide_primary_or_skip_sibling(self):
@@ -234,7 +234,7 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
         primary = RuntimeError("CHF admission failed")
         cleanup = BaseExceptionGroup("HF retirement failed", [SystemExit(7)])
         hf = runner("hf", events, retire_failure=cleanup)
-        chf = runner("chf", events, connect_failure=primary)
+        chf = runner("chf", events, start_failure=primary)
         with self.assertRaises(BaseExceptionGroup) as caught:
             await self._serve(hf, chf)
         self.assertEqual(caught.exception.exceptions, (primary, cleanup))

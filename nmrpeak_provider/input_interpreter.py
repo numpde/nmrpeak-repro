@@ -12,6 +12,7 @@ import unicodedata
 from .diagnostic_text import diagnostic_text
 from provider_core.conversation import ToolFinished, independent_interruption_failure
 from provider_core.chat_errors import ChatFailed
+from provider_core.contribution_errors import ScientificRejection
 from provider_core.diagnostics import failure_evidence
 from provider_core.transport import HttpResponse
 from provider_core.task_boundary import contain_task_exit
@@ -22,7 +23,6 @@ from provider_core.interpreter import (
 
 from .interpreter import (
     InterpreterCandidateConstructionRejected,
-    InterpretationCandidateRejected,
     InterpreterProtocolError,
     InterpreterUnavailable,
     InterpreterUnavailableReason,
@@ -52,10 +52,6 @@ from .provider_events import (
     InterpreterRoute,
     bounded_exception_type,
     render_provider_event,
-)
-from .runner_session import (
-    RunnerInputRejected,
-    ValidatedRunnerRequest,
 )
 from .text_provenance import UserProvidedText
 
@@ -192,15 +188,12 @@ class InterpretationSession:
                 runner_input = lane.bind_runner_input(candidate)
                 if asyncio.get_running_loop().time() >= not_after:
                     raise ModelWindowExpired()
-                outcome = await validate_input(runner_input)
+                outcome = await validate_input(runner_input, start_not_after=not_after)
             except ReportedInputProblem as report:
                 raise ModelReportedInterpretationProblem(
                     model_summary="A previous model could not produce a source-faithful interpretation."
                 ) from report
-            except InterpreterProtocolError as rejection:
-                raise _ScientificRejection(rejection) from rejection
-            if type(outcome) is RunnerInputRejected:
-                rejection = InterpretationCandidateRejected(outcome.message, outcome.token_count)
+            except (InterpreterProtocolError, ScientificRejection) as rejection:
                 raise _ScientificRejection(rejection) from rejection
             return ToolFinished(outcome)
 
@@ -242,8 +235,8 @@ class InterpretationSession:
                 entry = {"visit": visit, "turn": turn, "kind": type(original).__name__}
                 if isinstance(original, InterpreterCandidateConstructionRejected):
                     entry.update(reason=original.issue.reason.value, pointer=original.issue.pointer)
-                elif isinstance(original, InterpretationCandidateRejected):
-                    entry.update(reason="runner_input_rejected", token_count=original.token_count)
+                elif isinstance(original, ScientificRejection):
+                    entry.update(reason=original.code)
                 facts.append(entry)
             if facts:
                 unavailable.add_note(json.dumps({"corrections": facts}, ensure_ascii=True))

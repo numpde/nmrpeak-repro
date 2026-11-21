@@ -41,7 +41,7 @@ class ProviderAnnouncement:
 @dataclass(slots=True)
 class _LaneOwner:
     generation: object
-    runner: object
+    offering: object
     controller: AttemptController | None = None
     cursor: str | None = None
 
@@ -49,17 +49,17 @@ class _LaneOwner:
 class ProviderProcess:
     """Keep loaded science owners while SDK controllers own each live Attempt."""
 
-    def __init__(self, *, runtime, hf_session, chf_session, interpreter,
+    def __init__(self, *, runtime, hf_offering, chf_offering, interpreter,
                  new_api, new_delivery, policy, announcement):
         if type(policy) is not ProviderProcessPolicy:
             raise TypeError("Provider process requires admitted timing policy")
         self.policy, self.announcement, self.interpreter = policy, announcement, interpreter
         self._new_api, self._new_delivery = new_api, new_delivery
         self.api, self.hello_api, self.delivery = new_api(), new_api(), new_delivery()
-        self.lanes = (_LaneOwner(runtime.hf, hf_session), _LaneOwner(runtime.chf, chf_session))
+        self.lanes = (_LaneOwner(runtime.hf, hf_offering), _LaneOwner(runtime.chf, chf_offering))
         for lane in self.lanes:
-            if lane.runner.result_facts != lane.generation.result_facts:
-                raise ValueError("Provider lane and loaded runner belong to different generations")
+            if lane.offering.result_facts != lane.generation.result_facts:
+                raise ValueError("Provider lane and scientific offering belong to different generations")
         provider_ref = runtime.hf.generation.provider_ref
         if (runtime.chf.generation.provider_ref != provider_ref
                 or self.delivery.endpoint.provider_ref != provider_ref
@@ -73,6 +73,7 @@ class ProviderProcess:
         self._stop = asyncio.Event()
         self._scientific_stopping = asyncio.Event()
         self._state = "new"
+        self._shutdown_not_after = None
         self.diagnostic_failure = None
 
     def _controllers(self):
@@ -130,7 +131,7 @@ class ProviderProcess:
                 await self._pause(max(self.policy.feed_interval_seconds, self._discovery_not_before - monotonic()))
                 continue
             pending, instructions = selected
-            session = NmrpeakAnalysisSession(lane.generation, lane.runner, self.interpreter)
+            session = NmrpeakAnalysisSession(lane.generation, lane.offering, self.interpreter)
             lane.controller = self._controller(lane, session, pending, instructions)
             try:
                 result = await lane.controller.run(pending)
@@ -144,7 +145,7 @@ class ProviderProcess:
             else:
                 if type(result) is DeliveryAcceptedCheckpoint:
                     self._delivery_waiters.discard(lane.controller)
-                if lane.runner.retired:
+                if lane.offering.retirement_requested:
                     raise RuntimeError("The loaded NMR lane retired; retain its owners before replacing it")
             finally:
                 if session.diagnostic_failure is not None:
@@ -272,6 +273,8 @@ class ProviderProcess:
         return True
 
     async def _drain(self):
+        if self._shutdown_not_after is None:
+            self._shutdown_not_after = monotonic() + self.policy.shutdown_drain_seconds
         controllers = self._controllers()
         blocked = set()
         failures = []
@@ -301,7 +304,9 @@ class ProviderProcess:
                         failures.append(cause)
                     except BaseException as cause:
                         self._notice("Original Attempt cleanup or report remains owned", cause)
-                        if disposition_attempted:
+                        if (disposition_attempted
+                                or (type(cause) is ControllerFailed and cause.cleanup_failures)
+                                or monotonic() >= self._shutdown_not_after):
                             blocked.add(controller)
                             failures.append(cause)
             if any(not controller.shutdown_ready and controller not in blocked for controller in controllers):

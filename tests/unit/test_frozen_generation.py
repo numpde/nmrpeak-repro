@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from dataclasses import replace
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from nmrpeak_provider.chf_runner_protocol import (
-    CHF_RUNNER_CODEC,
-    CHF_RUNNER_CONTRACT_ID,
-)
+from nmrpeak_provider.scientific_contract import CHF_SCIENTIFIC_CONTRACT_ID
 from nmrpeak_provider.frozen_generation import (
     FrozenFile,
     frozen_generation_id,
@@ -19,7 +17,7 @@ from nmrpeak_provider.frozen_generation import (
     render_frozen_generation_manifest,
 )
 from nmrpeak_provider.generation_runtime import GenerationLane, GenerationRuntime
-from nmrpeak_provider.hf_runner_protocol import HF_RUNNER_CODEC, HF_RUNNER_CONTRACT_ID
+from nmrpeak_provider.scientific_contract import HF_SCIENTIFIC_CONTRACT_ID
 from nmrpeak_provider.lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE
 from nmrpeak_provider.product_result import (
     CHF_RESULT_IDENTITY,
@@ -31,13 +29,13 @@ from nmrpeak_provider.run_generation import CreatedAtWindow, RunGenerationIdenti
 
 HF_FACTS = ProviderResultFacts(
     HF_RESULT_IDENTITY,
-    HF_RUNNER_CONTRACT_ID,
+    HF_SCIENTIFIC_CONTRACT_ID,
     "sha256:" + "2" * 64,
     "sha256:" + "3" * 64,
 )
 CHF_FACTS = ProviderResultFacts(
     CHF_RESULT_IDENTITY,
-    CHF_RUNNER_CONTRACT_ID,
+    CHF_SCIENTIFIC_CONTRACT_ID,
     "sha256:" + "4" * 64,
     "sha256:" + "5" * 64,
 )
@@ -52,6 +50,26 @@ FILES = (
 
 
 class FrozenGenerationTests(unittest.TestCase):
+    def test_archived_contract_roundtrip_preserves_identity_but_cannot_execute(self):
+        from nmrpeak_provider.scientific_contract import (
+            HF_ARCHIVED_RUNNER_CONTRACT_ID, CHF_ARCHIVED_RUNNER_CONTRACT_ID,
+            require_current_scientific_contract,
+        )
+        current = runtime()
+        archived = replace(current,
+            hf=replace(current.hf, result_facts=replace(current.hf.result_facts,
+                       runner_contract_id=HF_ARCHIVED_RUNNER_CONTRACT_ID)),
+            chf=replace(current.chf, result_facts=replace(current.chf.result_facts,
+                        runner_contract_id=CHF_ARCHIVED_RUNNER_CONTRACT_ID)),
+        )
+        manifest = render_frozen_generation_manifest(archived, FILES)
+        with materialized_generation(manifest, FILES) as root:
+            loaded = load_frozen_generation(root, expected_frozen_generation_id=frozen_generation_id(manifest))
+        self.assertEqual(render_frozen_generation_manifest(loaded.runtime, loaded.files), manifest)
+        for lane in (loaded.runtime.hf, loaded.runtime.chf):
+            with self.assertRaisesRegex(ValueError, "historical"):
+                require_current_scientific_contract(lane.result_facts)
+
     def test_canonical_identity_contains_runtime_facts_but_not_deployment_state(self) -> None:
         manifest = render_frozen_generation_manifest(runtime(), FILES)
 
@@ -76,7 +94,7 @@ class FrozenGenerationTests(unittest.TestCase):
         self.assertEqual(frozen.files, FILES)
         self.assertEqual(
             frozen.runtime.hf.generation.generation_id,
-            "nmrpeak-hf-2026-08-24",
+            "nmrpeak-hf-scientific-2026-11-21",
         )
         self.assertEqual(frozen.runtime.hf.result_facts, HF_FACTS)
         self.assertEqual(frozen.runtime.chf.result_facts, CHF_FACTS)
@@ -91,7 +109,7 @@ class FrozenGenerationTests(unittest.TestCase):
         with materialized_generation(manifest, FILES) as root:
             (root / "manifest.json").write_bytes(
                 manifest.replace(
-                    b"nmrpeak-hf-2026-08-24",
+                    b"nmrpeak-hf-scientific-2026-11-21",
                     b"nmrpeak-hf-2026-08-25",
                 )
             )
@@ -142,15 +160,13 @@ def runtime() -> GenerationRuntime:
         "sha256:" + "1" * 64,
         GenerationLane(
             HF_LIFECYCLE_LANE,
-            generation("mol_from_1h_peaks", "nmrpeak-hf-2026-08-24"),
+            generation("mol_from_1h_peaks", "nmrpeak-hf-scientific-2026-11-21"),
             HF_FACTS,
-            HF_RUNNER_CODEC,
         ),
         GenerationLane(
             CHF_LIFECYCLE_LANE,
-            generation("mol_from_1h_13c_formula", "nmrpeak-chf-2026-08-24"),
+            generation("mol_from_1h_13c_formula", "nmrpeak-chf-scientific-2026-11-21"),
             CHF_FACTS,
-            CHF_RUNNER_CODEC,
         ),
     )
 

@@ -127,7 +127,7 @@ _HF_ENTRYPOINT = (
     '-m',
     'nmrpeak_provider.native_launcher',
     'nmrpeak_hf_v1',
-    'models.nmrpeak_hf_v1.runner.worker',
+    'provider_core.process_worker',
 )
 _CHF_ENTRYPOINT = (
     '/usr/local/bin/python3.12',
@@ -135,7 +135,7 @@ _CHF_ENTRYPOINT = (
     '-m',
     'nmrpeak_provider.native_launcher',
     'nmrpeak_chf_v1',
-    'models.nmrpeak_chf_v1.runner.worker',
+    'provider_core.process_worker',
 )
 
 
@@ -3178,7 +3178,7 @@ def _local_images(docker: Path, input_ids: dict[str, str]) -> dict[str, LocalIma
                 ("io.numpde.nmrpeak.runner.ref", "nmrpeak_hf_v1"),
                 (
                     "io.numpde.nmrpeak.runner.contract-id",
-                    "nmrpeak.runner_session.hf.v1",
+                    "nmrpeak.contribution.hf.v1",
                 ),
                 ("io.numpde.nmrpeak.runner.target", "cpu-x86_64"),
             ),
@@ -3191,7 +3191,7 @@ def _local_images(docker: Path, input_ids: dict[str, str]) -> dict[str, LocalIma
                 ("io.numpde.nmrpeak.runner.ref", "nmrpeak_chf_v1"),
                 (
                     "io.numpde.nmrpeak.runner.contract-id",
-                    "nmrpeak.runner_session.chf.v1",
+                    "nmrpeak.contribution.chf.v1",
                 ),
                 ("io.numpde.nmrpeak.runner.target", "cpu-x86_64"),
             ),

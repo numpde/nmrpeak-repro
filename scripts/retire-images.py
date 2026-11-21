@@ -163,9 +163,9 @@ def select_images(images, protected, inputs, test_key, now):
                 continue
             if labels.get("io.numpde.nmrpeak.provider.contract-id") == "nmr.provider.http.v1":
                 repository = "numpde/nmrpeak-provider"
-            elif labels.get("io.numpde.nmrpeak.runner.ref") == "nmrpeak_hf_v1" and labels.get("io.numpde.nmrpeak.runner.contract-id") == "nmrpeak.runner_session.hf.v1" and labels.get("io.numpde.nmrpeak.runner.target") == "cpu-x86_64":
+            elif labels.get("io.numpde.nmrpeak.runner.ref") == "nmrpeak_hf_v1" and labels.get("io.numpde.nmrpeak.runner.contract-id") in ("nmrpeak.runner_session.hf.v1", "nmrpeak.contribution.hf.v1") and labels.get("io.numpde.nmrpeak.runner.target") == "cpu-x86_64":
                 repository = "numpde/nmrpeak-hf-runner"
-            elif labels.get("io.numpde.nmrpeak.runner.ref") == "nmrpeak_chf_v1" and labels.get("io.numpde.nmrpeak.runner.contract-id") == "nmrpeak.runner_session.chf.v1" and labels.get("io.numpde.nmrpeak.runner.target") == "cpu-x86_64":
+            elif labels.get("io.numpde.nmrpeak.runner.ref") == "nmrpeak_chf_v1" and labels.get("io.numpde.nmrpeak.runner.contract-id") in ("nmrpeak.runner_session.chf.v1", "nmrpeak.contribution.chf.v1") and labels.get("io.numpde.nmrpeak.runner.target") == "cpu-x86_64":
                 repository = "numpde/nmrpeak-chf-runner"
             else:
                 continue

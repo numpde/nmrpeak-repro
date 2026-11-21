@@ -1,44 +1,54 @@
-"""Supply NMR scientific preparation and results to the shared Attempt owner."""
+"""Bind service Attempts to SDK science and receive reports before result release."""
 
 import asyncio
+from dataclasses import asdict
 from functools import partial
 from hashlib import sha256
-import json
+import time
 
 from provider_core.analysis import (
-    AnalysisFailure, AnalysisSuccess, ObservedWorkerCrash, PreparedAnalysis,
+    AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess, ObservedWorkerCrash, PreparedAnalysis,
 )
 from provider_core.attempt_record import ProtectedEvidence
+from provider_core.contribution import NoInput
+from provider_core.contribution_errors import ScientificRejection
+from provider_core.diagnostics import failure_evidence
+from provider_core.hosting import DispatchState, NotAdmitted, Outcome, ResultConsumption, ResultState, StartDeadlineExpired, settle_cleanup
+from provider_core.interpreter import ModelWindowExpired
+from provider_core.submission import Submission
 from provider_core.task_boundary import contain_task_exit
 
 from .canonical_json import canonical_json_bytes
-from .diagnostic_text import exception_diagnostic
+from .diagnostic_text import diagnostic_text
 from .failure_contract import ClassifiedPreparationFailure, FailureContractError
-from .input_issue_message import (
-    render_direct_runner_rejection, render_source_issue,
-)
+from .input_issue_message import render_candidate_token_rejection, render_direct_scientific_rejection, render_source_issue
+from .nmrpeak_science import NmrpeakContribution
 from .preparation_failure_policy import FailureKind
 from .product_input import InputRejected, is_structured_source, parse_job_input
 from .product_result import RESULT_SCHEMA_ID, canonical_result_bytes
 from .run_generation import run_generation_fingerprint
-from .runner_session import NativeWorkerExited, RunnerInputRejected
 from .text_provenance import ProviderDiagnosticText
 
 
 class NmrpeakAnalysisSession:
-    """Own one Attempt's capability while its lane retains the loaded worker."""
+    """Own one acknowledged Attempt while its offering retains the loaded model."""
 
-    def __init__(self, generation, runner, interpreter):
-        if runner.result_facts != generation.result_facts:
-            raise ValueError("Cannot bind analysis: runner and generation facts differ")
-        self.generation, self.runner, self.interpreter = generation, runner, interpreter
+    def __init__(self, generation, offering, interpreter):
+        if offering.result_facts != generation.result_facts:
+            raise ValueError("Cannot bind analysis: offering and generation facts differ")
+        self.generation, self.offering, self.interpreter = generation, offering, interpreter
         self._acknowledged = self._prepared = self._request = None
         self._phase = "new"
         self._closed = False
         self._interpretation = interpreter.new_session()
+        self._analysis = None
+        self._submissions = []
+        self._consumers = []
+        self._observation = None
+        self._native_observation_failure = None
         self._candidate_digest = None
+        self._received_report = None
         self._retirement = None
-        self._retirement_observed = False
 
     @property
     def diagnostic_failure(self):
@@ -61,41 +71,185 @@ class NmrpeakAnalysisSession:
                 parsed = parse_job_input(instructions.specification_bytes, lane.offering,
                                          diagnostic_secrets=self.interpreter.diagnostic_secrets)
                 validated = await self._validate_input(lane.bind_runner_input(parsed), report_condition=report_condition)
-                if type(validated) is RunnerInputRejected:
-                    return self._failure(FailureKind.DIRECT_RUNNER_REJECTED,
-                                         render_direct_runner_rejection(validated.token_count),
-                                         reason=validated.reason.value)
             else:
-                validated = await self._prepare_prose(instructions.specification_bytes, report_condition)
-                if type(validated) is AnalysisFailure:
-                    return validated
+                validated = await self._interpretation.validate_freeform_input_async(
+                    source=instructions.specification_bytes, lane=lane,
+                    validate_input=partial(self._validate_input, report_condition=report_condition),
+                    execution_attempt_ref=acknowledged.admission.execution_attempt_ref,
+                )
         except InputRejected as rejection:
             return self._failure(FailureKind.DIRECT_SOURCE_ISSUE,
                                  render_source_issue(rejection.issue, structured=structured),
                                  reason=rejection.reason.value, pointer=rejection.issue.pointer)
+        except ScientificRejection as rejection:
+            if rejection.code != "token_limit_exceeded":
+                raise
+            return self._failure(FailureKind.DIRECT_RUNNER_REJECTED,
+                                 render_direct_scientific_rejection(), reason=rejection.code)
+        if type(validated) is AnalysisFailure:
+            return validated
         self._request = validated
         self._prepared = PreparedAnalysis(self._evidence("prepared", candidate_sha256=self._candidate_digest))
         self._phase = "prepared"
         return self._prepared
 
-    async def _prepare_prose(self, source, report_condition):
-        return await self._interpretation.validate_freeform_input_async(
-            source=source, lane=self.generation.lane,
-            validate_input=partial(self._validate_input, report_condition=report_condition),
-            execution_attempt_ref=self._acknowledged.admission.execution_attempt_ref,
+    def _submit(self, method, scientific_input, states, report_condition, *, start_not_after=None):
+        if self._closed:
+            raise ValueError("Cannot begin science: this Attempt session is retiring")
+        report_condition.require_execution()
+        policy = self.offering.operation_policy(self._phase)
+        start_deadline = time.monotonic() + policy.queue_stop_request_seconds
+        if start_not_after is not None:
+            start_deadline = min(start_deadline, start_not_after)
+        if self._analysis is None:
+            try:
+                self._analysis = self.offering.open_analysis()
+            except BaseException as cause:
+                self.offering.withdraw(cause)
+                raise
+        call = self.offering.call(method)
+        submission = Submission.from_call(
+            analysis_executor=self._analysis, call_binding=call, scientific_input=scientific_input,
+            states=states, reservation_ref=self._analysis.reservation(allocation=self.offering.hosted.allocation),
+            operation_policy=policy, start_not_after=start_deadline,
         )
+        self._observation = None
+        self._native_observation_failure = None
+        self._received_report = None
+        self._submissions.append(submission)
+        report_condition.require_execution()
+        try:
+            operation = submission.submit()
+        except StartDeadlineExpired as cause:
+            if start_not_after is not None:
+                raise ModelWindowExpired() from cause
+            return self._not_started("Scientific work did not start before its original operation start deadline.")
+        except BaseException as cause:
+            self.offering.withdraw(cause)
+            raise
+        if isinstance(operation, NotAdmitted):
+            self._observation = operation
+            return self._not_started("Scientific work was not admitted. No calculation was started by this submission.")
+        return call, submission
 
-    async def _validate_input(self, model_input, *, report_condition):
-        digest = "sha256:" + sha256(canonical_json_bytes(model_input.wire_document())).hexdigest()
-        acknowledged = self._acknowledged
-        validated = await self._call_science(partial(
-            self.runner.validate, execution_attempt_ref=acknowledged.admission.execution_attempt_ref,
-            provider_attempt_key=json.loads(acknowledged.start.body)["provider_attempt_key"],
-            model_input=model_input,
-        ), report_condition)
-        if type(validated) is not RunnerInputRejected:
-            self._candidate_digest = digest
-        return validated
+    async def _observe(self, submission):
+        try:
+            self._observation = await self._wait_for_science(submission.operation)
+        except asyncio.CancelledError:
+            raise
+        except AnalysisOutcomeUnresolved:
+            # Local escalation already owns retirement; it cannot prove a crash.
+            raise
+        except BaseException as cause:
+            self.offering.withdraw(cause)
+            if isinstance(cause, Exception):
+                await self._observe_worker_exit(cause)
+            raise
+        if _scientific_method_did_not_start(self._observation):
+            return self._observation
+        if self._observation.outcome is None:
+            cause = AnalysisOutcomeUnresolved(
+                "Scientific work was stopped without a confirmed calculation result"
+                if self._observation.stop_requested else
+                "Scientific completion is unknown; retain the original submission"
+            )
+            self.offering.withdraw(cause)
+            if not self._observation.stop_requested:
+                await self._observe_worker_exit(cause)
+            raise cause
+        return self._observation
+
+    async def _wait_for_science(self, operation):
+        """Escalate an original SDK stop request that science cannot honor."""
+        stop_not_after = None
+        self._observation = await operation.observe(after=None, wait_seconds=0)
+        while not self._observation.finished:
+            remaining = 1
+            if self._observation.allowance_expired:
+                if stop_not_after is None:
+                    stop_not_after = time.monotonic() + self.offering.deadlines.close_seconds
+                remaining = min(remaining, stop_not_after - time.monotonic())
+                if remaining <= 0:
+                    cause = AnalysisOutcomeUnresolved(
+                        "Scientific work did not settle after its stop allowance; "
+                        "the original allocation is retiring and calculation completion is unknown"
+                    )
+                    self.offering.withdraw(cause)
+                    self.offering.request_retirement()
+                    raise cause
+            self._observation = await operation.observe(
+                after=self._observation.revision, wait_seconds=remaining,
+            )
+        return self._observation
+
+    async def _observe_worker_exit(self, cause):
+        host = self.offering.host
+        native = getattr(host, "native", None)
+        if native is None:
+            return
+        try:
+            await native.observe_retirement(wait_seconds=min(4, self.offering.deadlines.retire_seconds / 2))
+        except Exception as observation_failure:
+            self._native_observation_failure = observation_failure
+        if host.session.original_exit is not None:
+            raise ObservedWorkerCrash.from_session(
+                self._acknowledged, phase=self._phase, owner=self, runner=host.session,
+                evidence=self._evidence("native_exit"), cause=cause,
+            ) from cause
+
+    async def _validate_input(self, model_input, *, report_condition, start_not_after=None):
+        admitted = self._submit(
+            self.offering.contribution_type.prepare, model_input, {}, report_condition, start_not_after=start_not_after,
+        )
+        if type(admitted) is AnalysisFailure:
+            return admitted
+        call, submission = admitted
+        observed = await self._observe(submission)
+        if _scientific_method_did_not_start(observed):
+            if (start_not_after is not None and len(observed.failures) == 1
+                    and observed.failures[0].phase == "start"
+                    and isinstance(observed.failures[0].cause, StartDeadlineExpired)):
+                raise ModelWindowExpired() from observed.failures[0].cause
+            return self._not_started("Scientific preparation did not start. Generation did not start.")
+        if observed.outcome is Outcome.REJECTED:
+            if (len(observed.failures) == 1
+                    and isinstance(observed.failures[0].cause, ScientificRejection)
+                    and observed.failures[0].cause.code == "token_limit_exceeded"):
+                raise ScientificRejection("token_limit_exceeded", render_candidate_token_rejection()) from observed.failures[0].cause
+            return self._scientific_failure("scientific_rejected", "Scientific preparation was refused. Generation did not start.")
+        if observed.outcome is Outcome.FAILED:
+            return self._scientific_failure("scientific_failed", "Scientific preparation failed. Generation did not start.")
+        if observed.result_state is not ResultState.AVAILABLE:
+            return self._scientific_failure(
+                "result_reporting_failed", "Scientific preparation completed, but its report is unavailable. Generation did not start.",
+            )
+        prepared = None
+
+        async def receive(payload):
+            nonlocal prepared
+            call.decode_result(payload)
+            prepared = await NmrpeakContribution.prepared.reference(call, submission.operation)
+            self._candidate_digest = "sha256:" + sha256(submission.invocation.payload).hexdigest()
+
+        consumer = await self._receive(submission, observed, receive)
+        if type(consumer) is AnalysisFailure:
+            return consumer
+        # The preparation report is now service-owned; its state has a separate
+        # SDK lifetime. Release this report before reserving generation capacity.
+        try:
+            await consumer.consume()
+        except asyncio.CancelledError:
+            raise
+        except Exception as cause:
+            return self._scientific_failure(
+                "result_reporting_failed",
+                "Scientific preparation completed, but its result could not be settled. Generation did not start.",
+                cause=cause,
+            )
+        except BaseException as cause:
+            self.offering.withdraw(cause)
+            raise
+        return prepared
 
     async def execute(self, prepared, *, report_condition):
         if self._closed or self._phase != "prepared" or prepared is not self._prepared:
@@ -103,27 +257,92 @@ class NmrpeakAnalysisSession:
         request = self._request
         self._prepared = self._request = None
         self._phase = "running"
-        generated = await self._call_science(partial(self.runner.generate, request), report_condition)
-        result = canonical_result_bytes(self.runner.candidates_for_attempt(
-            generated, execution_attempt_ref=self._acknowledged.admission.execution_attempt_ref,
-            provider_attempt_key=json.loads(self._acknowledged.start.body)["provider_attempt_key"],
-        ), self.runner.result_facts)
-        evidence = self._evidence("result", candidate_sha256=self._candidate_digest,
-                                  result_sha256="sha256:" + sha256(result).hexdigest())
-        self._phase = "finished"
-        return AnalysisSuccess(RESULT_SCHEMA_ID, result, evidence)
+        admitted = self._submit(
+            NmrpeakContribution.generate, NoInput(), {NmrpeakContribution.candidate: request}, report_condition,
+        )
+        if type(admitted) is AnalysisFailure:
+            return admitted
+        call, submission = admitted
+        observed = await self._observe(submission)
+        if _scientific_method_did_not_start(observed):
+            return self._not_started("The model calculation did not start. No candidate result is available.")
+        if observed.outcome is Outcome.FAILED:
+            return self._scientific_failure("scientific_failed", "The model calculation failed. No candidate result is available.")
+        if observed.outcome is Outcome.REJECTED:
+            return self._scientific_failure("scientific_rejected", "The model calculation was refused. No candidate result is available.")
+        if observed.result_state is not ResultState.AVAILABLE:
+            return self._scientific_failure(
+                "result_reporting_failed", "The model calculation completed, but its result could not be reported.",
+            )
+        outcome = None
 
-    async def _call_science(self, operation, report_condition):
-        if self._closed:
-            raise ValueError("Cannot begin scientific work: this Attempt session is retiring")
-        report_condition.require_execution()
+        async def receive(payload):
+            nonlocal outcome
+            generated = call.decode_result(payload)
+            result = canonical_result_bytes(list(generated.smiles), self.offering.result_facts)
+            outcome = AnalysisSuccess(RESULT_SCHEMA_ID, result, self._evidence(
+                "result", candidate_sha256=self._candidate_digest,
+                result_sha256="sha256:" + sha256(result).hexdigest(),
+            ))
+            self._phase = "finished"
+
+        transferred = await self._receive(submission, observed, receive)
+        if type(transferred) is AnalysisFailure:
+            return transferred
+        # AttemptExecutor must capture this complete report before retirement
+        # can encounter child-result release failure. Do not release it here.
+        return outcome
+
+    async def _receive(self, submission, observed, receive):
+        accepted_failure = None
+
+        async def accept(payload):
+            nonlocal accepted_failure
+            self._received_report = payload
+            try:
+                await receive(payload)
+            except Exception as cause:
+                # Acceptance means possession of the exact bytes and necessary
+                # failure evidence, not successful public report construction.
+                accepted_failure = self._reporting_failure(cause)
+
         try:
-            return await self.runner.join_science(operation())
-        except NativeWorkerExited as cause:
-            raise ObservedWorkerCrash.from_session(
-                self._acknowledged, phase=self._phase, owner=self, runner=cause.native,
-                evidence=self._evidence("native_exit", cause=exception_diagnostic(cause)), cause=cause,
-            ) from cause
+            consumer = ResultConsumption(operation=submission.operation, result=observed.require_result(), receive=accept)
+            self._consumers.append(consumer)
+            await consumer.wait_for_acceptance()
+        except asyncio.CancelledError:
+            raise
+        except BaseException as cause:
+            self.offering.withdraw(cause)
+            if isinstance(cause, Exception):
+                return self._reporting_failure(cause)
+            raise
+        return accepted_failure if accepted_failure is not None else consumer
+
+    def _reporting_failure(self, cause):
+        message = (
+            "Scientific preparation completed, but its report could not be transferred or used. Generation did not start."
+            if self._phase == "preparing" else
+            "The model calculation completed, but its result could not be transferred or reported."
+        )
+        return self._scientific_failure("result_reporting_failed", message, cause=cause)
+
+    def _not_started(self, message):
+        if (self._observation is not None
+                and (isinstance(self._observation, NotAdmitted) or not _permits_model_reuse(self._observation))):
+            self.offering.withdraw(self._observation)
+        evidence = self._evidence("scientific_not_started")
+        self._phase = "finished"
+        return AnalysisFailure("scientific_not_started", message, evidence)
+
+    def _scientific_failure(self, code, message, *, cause=None):
+        self.offering.withdraw(cause if cause is not None else self._observation)
+        facts = {}
+        if cause is not None:
+            facts["reporting_failure"] = failure_evidence(cause, secrets=self.interpreter.diagnostic_secrets)
+        evidence = self._evidence("scientific_failure", **facts)
+        self._phase = "finished"
+        return AnalysisFailure(code, message, evidence)
 
     def _failure(self, kind, message, **facts):
         published = self.generation.lane.failure_policy.resolve(
@@ -135,6 +354,30 @@ class NmrpeakAnalysisSession:
                                self._evidence("preparation_failure", kind=kind.value, **facts))
 
     def _evidence(self, stage, **facts):
+        if self._submissions:
+            submission = self._submissions[-1]
+            facts["reservation"] = asdict(submission.invocation.reservation)
+            if submission.operation is not None:
+                facts["operation"] = asdict(submission.operation.reference)
+        if isinstance(self._observation, NotAdmitted):
+            facts["admission_refusal"] = {
+                "code": self._observation.code.value,
+                "reason": diagnostic_text(self._observation.message, secrets=self.interpreter.diagnostic_secrets),
+            }
+        elif self._observation is not None:
+            observed = self._observation
+            facts["science"] = {
+                "outcome": observed.outcome.value if observed.outcome is not None else None,
+                "result_state": observed.result_state.value,
+                "failures": [failure_evidence(failure.cause, secrets=self.interpreter.diagnostic_secrets)
+                             for failure in observed.failures],
+            }
+        if self._native_observation_failure is not None:
+            facts["native_observation"] = failure_evidence(
+                self._native_observation_failure, secrets=self.interpreter.diagnostic_secrets,
+            )
+        if self._received_report is not None:
+            facts["scientific_report_sha256"] = "sha256:" + sha256(self._received_report).hexdigest()
         return ProtectedEvidence("nmrpeak.analysis_evidence.v1", canonical_json_bytes({
             "stage": stage,
             "execution_attempt_ref": self._acknowledged.admission.execution_attempt_ref,
@@ -144,37 +387,115 @@ class NmrpeakAnalysisSession:
         }))
 
     async def retire(self):
-        """Retain one original retirement task across caller interruption."""
         self._closed = True
-        if self._retirement is None or (self._retirement_observed and self._retirement.done()
-                                        and (self._retirement.cancelled() or self._retirement.exception() is not None)):
-            self._retirement = asyncio.create_task(self._retire_owners())
-            self._retirement_observed = False
-        retirement = self._retirement
-        cancellation_count = asyncio.current_task().cancelling()
-        try:
-            await asyncio.shield(retirement)
-        except asyncio.CancelledError:
-            if retirement.cancelled() and asyncio.current_task().cancelling() == cancellation_count:
-                self._retirement_observed = True
-            raise
-        except BaseException:
-            self._retirement_observed = True
-            raise
-        self._retirement_observed = True
+        if self._retirement is None:
+            self._retirement = asyncio.create_task(contain_task_exit(self._retire_owners))
+        await asyncio.shield(self._retirement)
 
-    async def _retire_owners(self):
-        owners = [contain_task_exit(self._interpretation.retire)]
-        if not self.runner.quiescent:
-            owners.append(contain_task_exit(self.runner.retire))
-        results = await asyncio.gather(*owners, return_exceptions=True)
-        failures = [result for result in results if isinstance(result, BaseException)]
-        if not failures:
+    async def _retire_interpretation(self):
+        failures = []
+        for observe in (self._interpretation.retire, self._interpretation.join):
             try:
-                await self._interpretation.join()
+                await observe()
             except BaseException as cause:
-                failures.append(cause)
+                if all(cause is not earlier for earlier in failures):
+                    failures.append(cause)
         if len(failures) == 1:
             raise failures[0]
         if failures:
-            raise BaseExceptionGroup("Interpreter and scientific retirement failed independently", failures)
+            raise BaseExceptionGroup("Interpreter retirement and task observation failed independently", failures)
+
+    async def _retire_science(self):
+        failures = []
+        if self._analysis is not None:
+            try:
+                self._analysis.request_stop()
+            except BaseException as cause:
+                failures.append(cause)
+                self.offering.withdraw(cause)
+                self.offering.request_retirement()
+        for consumer in self._consumers:
+            try:
+                if self.offering.retirement_requested:
+                    # SDK allocation retirement owns remaining result disposal.
+                    # The receiver must still finish before its owners can close.
+                    await consumer.wait_for_acceptance()
+                else:
+                    await consumer.settle()
+            except BaseException as cause:
+                failures.append(cause)
+                self.offering.withdraw(cause)
+                self.offering.request_retirement()
+        if self.offering.withdrawal_cause is not None:
+            self.offering.request_retirement()
+        if self._analysis is not None:
+            try:
+                control = self._analysis.close()
+                observed = await control.observe(after=None, wait_seconds=0)
+                while not observed.settled and not observed.failures:
+                    if observed.allowance_expired:
+                        self.offering.withdraw(TimeoutError("Scientific analysis cleanup remains overdue; the model allocation must retire"))
+                        self.offering.request_retirement()
+                    observed = await control.observe(after=observed.revision, wait_seconds=1)
+                await settle_cleanup(control)
+                await self._review_model_health()
+            except BaseException as cause:
+                failures.append(cause)
+                self.offering.withdraw(cause)
+                self.offering.request_retirement()
+        if self.offering.retirement_requested:
+            try:
+                await self.offering.retire()
+            except BaseException as cause:
+                failures.append(cause)
+        if failures:
+            raise BaseExceptionGroup("Scientific report and resource settlement failed", failures)
+
+    async def _review_model_health(self):
+        """Successful cleanup does not erase faults from interrupted observations."""
+        if self.offering.withdrawal_cause is not None:
+            return
+        for submission in self._submissions:
+            if submission.operation is not None:
+                observed = await submission.operation.observe(after=None, wait_seconds=0)
+                if not _permits_model_reuse(observed):
+                    self.offering.withdraw(observed)
+                    self.offering.request_retirement()
+                    return
+
+    async def _retire_owners(self):
+        results = await asyncio.gather(
+            contain_task_exit(self._retire_interpretation), contain_task_exit(self._retire_science),
+            return_exceptions=True,
+        )
+        failures = [result for result in results if isinstance(result, BaseException)]
+        if len(failures) == 1:
+            raise failures[0]
+        if failures:
+            raise BaseExceptionGroup("Interpretation and science retirement failed independently", failures)
+
+
+def _permits_model_reuse(observed):
+    if not observed.finished:
+        return False
+    if observed.outcome is Outcome.SUCCEEDED:
+        return not observed.failures and observed.result_state is not ResultState.ENCODING_FAILED
+    if len(observed.failures) != 1:
+        return False
+    failure = observed.failures[0]
+    if observed.outcome is Outcome.REJECTED:
+        return (failure.phase == "calculation" and isinstance(failure.cause, ScientificRejection)
+                and failure.cause.code == "token_limit_exceeded")
+    return (_scientific_method_did_not_start(observed) and failure.phase == "start"
+            and (isinstance(failure.cause, StartDeadlineExpired)
+                 or (observed.stop_requested and type(failure.cause) is PermissionError)))
+
+
+def _scientific_method_did_not_start(observed):
+    """SDK dispatch includes initialization before the scientific method enters."""
+    if not observed.finished:
+        return False
+    if observed.dispatch is DispatchState.NOT_STARTED:
+        return True
+    return (observed.outcome is None and len(observed.failures) == 1
+            and observed.failures[0].phase in {"start", "instance_initialization", "analysis_initialization", "decoding"})

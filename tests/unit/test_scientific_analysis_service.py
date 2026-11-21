@@ -1,0 +1,94 @@
+"""Exercise the service adapter against real SDK ownership, without checkpoints."""
+
+import asyncio
+import json
+import time
+import unittest
+
+from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess
+
+from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
+from nmrpeak_provider.canonical_json import canonical_json_bytes
+from nmrpeak_provider.product_result import canonical_result_bytes
+from tests.fakes.interpreter_values import HF_VALUE, VALUE
+from tests.fakes.scientific_service import scientific_lane
+from tests.unit.test_analysis_session import admission, interpreter, phase_reporter
+
+
+class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_live_blocked_calculation_escalates_original_allocation_after_stop_grace(self):
+        configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane(
+            "hf", generate_seconds=0.05, close_seconds=0.1, markers=("block_generate",),
+        ))
+        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+        acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
+        try:
+            prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+            started = time.monotonic()
+            with self.assertRaises(AnalysisOutcomeUnresolved) as caught:
+                await asyncio.wait_for(owner.execute(prepared, report_condition=phase_reporter()), 2)
+            self.assertLess(time.monotonic() - started, 2)
+            self.assertIs(offering.withdrawal_cause, caught.exception)
+            self.assertTrue(offering.retirement_requested)
+            self.assertTrue(owner._observation.stop_requested)
+            self.assertFalse(owner._observation.finished)
+            self.assertEqual(len(owner._submissions), 2)
+            self.assertEqual((witness / "generated").read_text().splitlines(), ["generated"])
+        finally:
+            # The wait has already escalated; releasing fixture science permits
+            # its original retirement to finish without a second calculation.
+            (witness / "release_generate").touch()
+            await owner.retire()
+        self.assertTrue(offering.retirement_confirmed)
+
+    async def test_empty_raw_hypotheses_are_delivered_without_filtering_or_placeholders(self):
+        configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("hf"))
+        (witness / "empty_result").touch()
+        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+        acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
+        try:
+            prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+            outcome = await owner.execute(prepared, report_condition=phase_reporter())
+            self.assertIsInstance(outcome, AnalysisSuccess)
+            self.assertEqual(json.loads(outcome.content)["candidates"], [
+                {"generated_smiles": ""}, {"generated_smiles": "CCO"}, {"generated_smiles": ""},
+            ])
+        finally:
+            await owner.retire()
+
+    async def test_both_service_routes_reuse_sdk_model_and_own_complete_report_before_release(self):
+        for name, document in (("hf", HF_VALUE), ("chf", VALUE)):
+            with self.subTest(name=name):
+                configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane(name))
+                for _ in range(2):
+                    owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+                    acknowledged, instructions = admission(configured, canonical_json_bytes(document))
+                    try:
+                        prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+                        outcome = await owner.execute(prepared, report_condition=phase_reporter())
+                        self.assertIsInstance(outcome, AnalysisSuccess)
+                        self.assertEqual(outcome.content, canonical_result_bytes(["CCO"], configured.result_facts))
+                        self.assertIsNone(owner._consumers[-1].release)
+                    finally:
+                        await owner.retire()
+                    self.assertTrue(offering.available)
+                self.assertEqual((witness / "loads").read_text().splitlines(), ["loaded"])
+                self.assertEqual((witness / "generated").read_text().splitlines(), ["generated", "generated"])
+
+    async def test_complete_but_invalid_scientific_report_is_reporting_failure_without_recalculation(self):
+        configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("hf"))
+        (witness / "invalid_result").touch()
+        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+        acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
+        try:
+            prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+            outcome = await owner.execute(prepared, report_condition=phase_reporter())
+            self.assertIsInstance(outcome, AnalysisFailure)
+            self.assertEqual(outcome.code, "result_reporting_failed")
+            self.assertIn("calculation completed", outcome.message)
+            self.assertNotIn("\x00", outcome.message)
+            self.assertFalse(offering.available)
+            self.assertIsNone(owner._consumers[-1].release)
+        finally:
+            await owner.retire()
+        self.assertEqual((witness / "generated").read_text().splitlines(), ["generated"])

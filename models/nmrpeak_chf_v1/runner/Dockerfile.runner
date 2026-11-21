@@ -103,7 +103,7 @@ RUN python -B /tmp/nmrpeak_source.py \
         'from pathlib import Path; from nmrpeak_source import verify_bart_config; verify_bart_config(Path("/tmp/image-inputs"))' \
     && PYTHONPATH=/opt/nmrpeak:/opt/unicore python -B -c \
         'import nmrpeak; import unicore; from nmrpeak.data import TokenizedNmrDataset; from nmrpeak.models.spec_trans_mol import SpecTransMolModel' \
-    && PYTHONPATH=/opt/nmrpeak:/opt/unicore python -B -m models.nmrpeak_chf_v1.runner.worker --help >/dev/null \
+    && PROVIDER_CORE_IN_CONTAINER=1 PYTHONPATH=/opt/nmrpeak:/opt/unicore python -B -m provider_core.process_worker --help >/dev/null \
     && rm -r /tmp/image-inputs /tmp/nmrpeak_source.py \
     && test -z "$(find /opt/nmrpeak /opt/unicore -xdev ! -type d ! -type f -print -quit)" \
     && find /opt/nmrpeak /opt/unicore -xdev -type d -exec chmod 0555 {} + \
@@ -116,7 +116,7 @@ RUN printf '%s\n' "$SOURCE_REVISION" | grep -Eq '^[0-9a-f]{40}$' \
 LABEL org.opencontainers.image.revision="$SOURCE_REVISION"
 LABEL io.numpde.nmrpeak.image.input-id="$IMAGE_INPUT_ID"
 LABEL io.numpde.nmrpeak.runner.ref="nmrpeak_chf_v1"
-LABEL io.numpde.nmrpeak.runner.contract-id="nmrpeak.runner_session.chf.v1"
+LABEL io.numpde.nmrpeak.runner.contract-id="nmrpeak.contribution.chf.v1"
 LABEL io.numpde.nmrpeak.runner.target="cpu-x86_64"
 
 ENV PROVIDER_CORE_IN_CONTAINER=1 \
@@ -135,4 +135,4 @@ ENV PROVIDER_CORE_IN_CONTAINER=1 \
     XDG_CACHE_HOME=/tmp/cache
 
 USER 65532:65532
-ENTRYPOINT ["/usr/local/bin/python3.12", "-P", "-m", "nmrpeak_provider.native_launcher", "nmrpeak_chf_v1", "models.nmrpeak_chf_v1.runner.worker"]
+ENTRYPOINT ["/usr/local/bin/python3.12", "-P", "-m", "nmrpeak_provider.native_launcher", "nmrpeak_chf_v1", "provider_core.process_worker"]

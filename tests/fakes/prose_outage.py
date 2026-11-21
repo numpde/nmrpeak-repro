@@ -1,7 +1,7 @@
 """Run the real NMRPeak loop through an unavailable prose interpretation service.
 
-The HTTPS peer is real. Scientific work uses the maintained runner frame codec
-and local delivery acknowledges custody only; this fixture does not simulate a
+The HTTPS peer is real. Scientific work uses installed SDK process hosting;
+local delivery acknowledges custody only; this fixture does not simulate a
 central Jobs API publication receipt or claim native worker continuity.
 """
 
@@ -27,11 +27,10 @@ from nmrpeak_provider.interpreter import InterpreterUnavailable, InterpreterUnav
 from nmrpeak_provider.openai_chat_interpreter import OpenAIChatEndpointSpec
 from nmrpeak_provider.provider_config import ObservationPolicy, ProviderProcessPolicy
 from nmrpeak_provider.provider_process import ProviderAnnouncement, ProviderProcess
-from nmrpeak_provider.runner_protocol import GenerateFrame, ValidateFrame
 from tests.fakes.interpreter_values import HF_VALUE
 from tests.fakes.model_http import LoopbackHTTP, reply
 from tests.fakes.shared_api import SharedApi
-from tests.unit.test_analysis_session import scientific_lane
+from tests.unit.test_analysis_session import scientific_lane, calls
 
 
 class ObservedProseService(ProseService):
@@ -173,7 +172,7 @@ class ProseOutageCase(unittest.IsolatedAsyncioTestCase):
         endpoint = DeliveryEndpoint(self.jobs_api.origin, self.jobs_api.provider_ref, Path(directory) / "unused.sock")
         self.provider = ProviderProcess(
             runtime=GenerationRuntime("sha256:" + "1" * 64, hf, chf),
-            hf_session=hf_runner, chf_session=chf_runner, interpreter=configured,
+            hf_offering=hf_runner, chf_offering=chf_runner, interpreter=configured,
             new_api=self.jobs_api.new_api,
             new_delivery=lambda: LocalOutageDelivery(endpoint, self.reports, self.report_changed),
             policy=ProviderProcessPolicy(
@@ -269,7 +268,7 @@ class ProseOutageCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(["job:prose-0"], list(self.jobs_api.started), msg=self.evidence())
         self.assertEqual([], self.reports, msg=self.evidence())
         for _, channel in self.science:
-            self.assertEqual([], channel.received_frames, msg=self.evidence())
+            self.assertEqual([], calls(channel, "prepared"), msg=self.evidence())
         self.assertTrue(all(entry["model"] == "local-prose-test-model"
                             for entry in self.prose_server.received), msg=self.evidence())
         self.assert_reports_match_original_science(held_jobs=("job:prose-0",))
@@ -281,14 +280,14 @@ class ProseOutageCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(Counter(starts), Counter(self.jobs_api.started.keys()), msg=self.evidence())
         self.assertEqual(Counter(starts), Counter(item.job_ref for item in self.reports) + Counter(held_jobs),
                          msg=self.evidence())
-        completed = Counter(item.execution_attempt_ref for item in self.reports
+        completed = Counter(self.jobs_api.inputs[item.job_ref][0] for item in self.reports
                             if item.operation is TerminalOperation.COMPLETE)
-        validations = Counter(frame.correlation.attempt_ref for _, channel in self.science
-                              for frame in channel.received_frames if type(frame) is ValidateFrame)
-        generations = Counter(frame.correlation.attempt_ref for _, channel in self.science
-                              for frame in channel.received_frames if type(frame) is GenerateFrame)
+        validations = Counter({owner.generation.lane.offering.analysis_kind_ref: len(calls(witness, "prepared"))
+                               for owner, witness in self.science})
+        generations = Counter({owner.generation.lane.offering.analysis_kind_ref: len(calls(witness, "generated"))
+                               for owner, witness in self.science})
         self.assertEqual(completed, validations, msg=self.evidence())
         self.assertEqual(completed, generations, msg=self.evidence())
         for runner, _ in self.science:
-            self.assertTrue(runner.quiescent)
-            self.assertFalse(runner.retired)
+            self.assertTrue(runner.available)
+            self.assertFalse(runner.retirement_requested)

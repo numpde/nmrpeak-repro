@@ -32,11 +32,13 @@ async def fatal_science_probe():
         runtime = GenerationRuntime("sha256:" + "1" * 64, hf, chf)
         api = SharedApi({"job:hf": (hf.generation.analysis_kind_ref, canonical_json_bytes(HF_VALUE))})
 
-        def fatal_generation(_frame):
-            events.append("fatal_science_entered")
-            raise SystemExit("Scientific operation terminated unexpectedly")
+        execute = NmrpeakAnalysisSession.execute
 
-        hf_channel._accept_generate = fatal_generation
+        async def fatal_generation(owner, *args, **kwargs):
+            await execute(owner, *args, **kwargs)
+            events.append("fatal_science_entered")
+            raise SystemExit("Scientific adapter terminated unexpectedly")
+
         original_retire = NmrpeakAnalysisSession.retire
 
         async def retire(owner):
@@ -54,7 +56,7 @@ async def fatal_science_probe():
                                   binding_status=lambda _endpoint: {"state": "inbox_only"})
             await inbox.start()
             service = ProviderProcess(
-                runtime=runtime, hf_session=hf_runner, chf_session=chf_runner,
+                runtime=runtime, hf_offering=hf_runner, chf_offering=chf_runner,
                 interpreter=interpreter(), new_api=api.new_api,
                 new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
                 policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30)),
@@ -63,7 +65,8 @@ async def fatal_science_probe():
                     for lane in (hf, chf))),
             )
             try:
-                with patch.object(NmrpeakAnalysisSession, "retire", retire):
+                with patch.object(NmrpeakAnalysisSession, "retire", retire), \
+                     patch.object(NmrpeakAnalysisSession, "execute", fatal_generation):
                     try:
                         await service.run(on_ready=Mock())
                     except BaseException:

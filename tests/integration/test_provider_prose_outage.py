@@ -7,6 +7,7 @@ from provider_core.attempt_record import TerminalOperation
 from nmrpeak_provider.canonical_json import canonical_json_bytes
 from tests.fakes.interpreter_values import HF_VALUE, VALUE
 from tests.fakes.prose_outage import ProseOutageCase
+from tests.unit.test_analysis_session import calls
 
 
 class ProviderProseOutageTests(ProseOutageCase):
@@ -27,7 +28,7 @@ class ProviderProseOutageTests(ProseOutageCase):
         )
         self.assertEqual(self.jobs_api.started[invalid_job], failed.execution_attempt_ref)
         self.assertEqual(1, len(self.prose_server.received), msg=self.evidence())
-        self.assertEqual([], self.science[1][1].received_frames, msg=self.evidence())
+        self.assertEqual([], calls(self.science[1][1], "prepared"), msg=self.evidence())
         await self.wait_for_operator_failure()
         self.assertEqual(2, len(self.prose_server.received), msg=self.evidence())
         first, second = self.prose_server.received
@@ -46,7 +47,7 @@ class ProviderProseOutageTests(ProseOutageCase):
         await self.wait_for_operator_failure()
         self.assertEqual(["job:prose-0"], list(self.jobs_api.started), msg=self.evidence())
         self.assertEqual([], self.reports, msg=self.evidence())
-        self.assertEqual([], self.science[0][1].received_frames, msg=self.evidence())
+        self.assertEqual([], calls(self.science[0][1], "prepared"), msg=self.evidence())
         self.assertEqual(1, len(self.prose_server.received), msg=self.evidence())
 
     async def test_restoration_before_exhaustion_drains_jobs_without_restarting_provider(self):

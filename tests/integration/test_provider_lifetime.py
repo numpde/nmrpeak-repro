@@ -1,4 +1,7 @@
-"""Keep real FD exclusion while a fatal CLI still owns an unfinished SCI thread."""
+"""Verify real identity-flock retention for confirmed versus failed owner cleanup.
+
+The retirement failure is injected; this does not prove native process stopping.
+"""
 
 from contextlib import contextmanager
 import fcntl
@@ -30,9 +33,6 @@ from nmrpeak_provider.frozen_generation import FrozenGeneration
 from nmrpeak_provider.provider_config import RunnerDeadlines, decode_provider_runtime_config
 from nmrpeak_provider.provider_startup import ProviderStartup
 from nmrpeak_provider.provider_identity_lock import ProviderIdentityLock
-from nmrpeak_provider.runner_session import RunnerSession
-from tests.fakes.native_runner import lane_contract
-from tests.fakes.runner import FakeNativeControl, FakeRunnerChannel
 from tests.fakes.shared_api import SharedApi
 from tests.unit.test_frozen_generation import FILES, runtime
 from tests.unit.test_runtime_config_v2 import RUNTIME
@@ -42,44 +42,33 @@ descriptor = os.open(lock_path, os.O_RDONLY | os.O_CLOEXEC)
 fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
 identity_lock = ProviderIdentityLock(descriptor, "provider:nmrpeak")
 # Root-owned file admission is covered separately; this probe owns a real flock.
-entered = Event()
-deadlines = RunnerDeadlines(2, 2, 5, 5, 0.2)
+class Offering:
+    def __init__(self):
+        self.retirement_confirmed = False
 
-def blocked(**_arguments):
-    entered.set()
-    while not release.exists():
-        time.sleep(0.01)
+    async def start(self):
+        pass
 
-async def prepare(socket, facts, _policy, codec):
-    _, _, ready, _ = lane_contract("hf" if "/hf/" in socket else "chf")
-    ready = replace(ready, release_sha256=facts.checkpoint_ref, image_input_id=facts.image_input_ref)
-    channel = FakeRunnerChannel(codec, ready)
-    owner = RunnerSession(None, facts, deadlines, codec, None,
-                          native=FakeNativeControl(channel, deadlines), startup_started=time.monotonic())
-    if "/hf/" in socket:
-        owner._validate = blocked
-    return owner
+    async def retire(self):
+        if mode == "blocked":
+            raise OSError("Injected original scientific owner cleanup remains unconfirmed")
+        self.retirement_confirmed = True
+
+async def prepare(socket, generation, _policy):
+    return Offering()
 
 class Process:
     shutdown_ready = True  # This fixture creates no API/Delivery exchanges.
 
     def __init__(self, **arguments):
-        self.runner = arguments["hf_session"]
+        pass
 
     def request_stop(self):
         pass
 
     async def run(self, *, on_ready):
         if mode == "blocked":
-            _, _, _, model_input = lane_contract("hf")
-            self.original = self.runner.validate(
-                execution_attempt_ref="execution_attempt:sha256:" + "2" * 64,
-                provider_attempt_key="nmrpeak-provider.v1:" + "3" * 64,
-                model_input=model_input,
-            )
-            while not entered.is_set():
-                await asyncio.sleep(0.001)
-            raise RuntimeError("Injected service failure after original SCI dispatch")
+            raise RuntimeError("Injected service failure with unconfirmed owner cleanup")
 
 settings = ApiSettings(SharedApi({}).identity,
                        HttpsSettings(ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), 1, 1), "web")
@@ -93,14 +82,13 @@ with patch.object(provider_main, "load_provider_startup", return_value=ProviderS
      patch.object(provider_main, "_require_empty_legacy_journal"), \
      patch.object(provider_main.ProviderReadiness, "begin", return_value=readiness), \
      patch.object(provider_main.ProviderIdentityLock, "acquire_volume", return_value=identity_lock), \
-     patch.object(provider_main, "prepare_runner_session", side_effect=prepare), \
+     patch.object(provider_main, "prepare_scientific_offering", side_effect=prepare), \
      patch.object(provider_main, "ProviderProcess", Process):
     status = provider_main.main()
 readiness.close.assert_called_once()
 print("CLI_STATUS=" + str(status), flush=True)
-if mode == "clean":
-    while not release.exists():
-        time.sleep(0.01)
+while not release.exists():
+    time.sleep(0.01)
 raise SystemExit(status)
 '''
 

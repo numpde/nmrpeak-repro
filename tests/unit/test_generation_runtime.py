@@ -8,19 +8,13 @@ import unittest
 
 from nmrpeak_provider.attempt_identity import derive_provider_attempt_key
 from nmrpeak_provider.attempt_journal import StartPending
-from nmrpeak_provider.chf_runner_protocol import (
-    CHF_RUNNER_CODEC,
-    CHF_RUNNER_CONTRACT_ID,
-)
+from nmrpeak_provider.scientific_contract import CHF_SCIENTIFIC_CONTRACT_ID
 from nmrpeak_provider.generation_runtime import (
     GenerationRuntime,
     GenerationRuntimeRejected,
     GenerationLane,
 )
-from nmrpeak_provider.hf_runner_protocol import (
-    HF_RUNNER_CODEC,
-    HF_RUNNER_CONTRACT_ID,
-)
+from nmrpeak_provider.scientific_contract import HF_SCIENTIFIC_CONTRACT_ID
 from nmrpeak_provider.lifecycle_lane import (
     CHF_LIFECYCLE_LANE,
     HF_LIFECYCLE_LANE,
@@ -40,13 +34,13 @@ from nmrpeak_provider.run_generation import (
 FROZEN_GENERATION_ID = "sha256:" + "1" * 64
 HF_FACTS = ProviderResultFacts(
     identity=HF_RESULT_IDENTITY,
-    runner_contract_id=HF_RUNNER_CONTRACT_ID,
+    runner_contract_id=HF_SCIENTIFIC_CONTRACT_ID,
     checkpoint_ref="sha256:" + "2" * 64,
     image_input_ref="sha256:" + "3" * 64,
 )
 CHF_FACTS = ProviderResultFacts(
     identity=CHF_RESULT_IDENTITY,
-    runner_contract_id=CHF_RUNNER_CONTRACT_ID,
+    runner_contract_id=CHF_SCIENTIFIC_CONTRACT_ID,
     checkpoint_ref="sha256:" + "4" * 64,
     image_input_ref="sha256:" + "5" * 64,
 )
@@ -90,7 +84,7 @@ class GenerationRuntimeTests(unittest.TestCase):
             replace(runtime.hf, lane=CHF_LIFECYCLE_LANE),
             replace(runtime.hf, generation=runtime.chf.generation),
             replace(runtime.hf, result_facts=CHF_FACTS),
-            replace(runtime.hf, runner_codec=CHF_RUNNER_CODEC),
+            replace(runtime.hf, result_facts=replace(HF_FACTS, runner_contract_id=CHF_SCIENTIFIC_CONTRACT_ID)),
         )
         for lane in invalid_hf:
             with self.subTest(lane=lane), self.assertRaises(GenerationRuntimeRejected):
@@ -112,13 +106,11 @@ def generation_runtime() -> GenerationRuntime:
         lane=HF_LIFECYCLE_LANE,
         generation=generation("mol_from_1h_peaks", "hf-generation"),
         result_facts=HF_FACTS,
-        runner_codec=HF_RUNNER_CODEC,
     )
     chf = GenerationLane(
         lane=CHF_LIFECYCLE_LANE,
         generation=generation("mol_from_1h_13c_formula", "chf-generation"),
         result_facts=CHF_FACTS,
-        runner_codec=CHF_RUNNER_CODEC,
     )
     return GenerationRuntime(FROZEN_GENERATION_ID, hf, chf)
 

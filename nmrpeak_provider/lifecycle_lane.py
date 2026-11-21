@@ -12,11 +12,10 @@ from .hf_binding import HfRunnerInput, bind_hf_runner_input
 from .preparation_failure_policy import load_preparation_failure_policy
 from .product import AnalysisOffering, CHF_OFFERING, HF_OFFERING
 from .product_input import ChfModelInput, HfModelInput
-from .runner_protocol import RunnerModelInput
 
 
 ParsedInput = TypeVar("ParsedInput")
-BoundInput = TypeVar("BoundInput", bound=RunnerModelInput)
+BoundInput = TypeVar("BoundInput")
 
 
 @dataclass(frozen=True, slots=True)

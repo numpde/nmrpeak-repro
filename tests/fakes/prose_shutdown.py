@@ -17,14 +17,13 @@ from nmrpeak_provider.input_interpreter import InputInterpreter
 from nmrpeak_provider.generation_runtime import GenerationRuntime
 from nmrpeak_provider.interpreter import InterpreterUnavailable, InterpreterUnavailableReason
 from nmrpeak_provider.product_result import RESULT_SCHEMA_ID, canonical_result_bytes
-from nmrpeak_provider.runner_protocol import GenerateFrame, ValidateFrame
 from nmrpeak_provider.interpreter_policy import InterpreterPolicy
 from nmrpeak_provider.openai_chat_interpreter import OpenAIChatEndpointSpec
 from nmrpeak_provider.provider_config import ObservationPolicy, ProviderProcessPolicy
 from nmrpeak_provider.provider_process import ProviderAnnouncement, ProviderProcess
 from tests.fakes.model_http import LoopbackHTTP, Reply, reply
 from tests.fakes.interpreter_values import HF_VALUE
-from tests.unit.test_analysis_session import scientific_lane
+from tests.unit.test_analysis_session import scientific_lane, calls
 from tests.fakes.shared_api import SharedApi
 
 
@@ -119,7 +118,7 @@ class ProseShutdownCase(unittest.IsolatedAsyncioTestCase):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         endpoint = DeliveryEndpoint(self.jobs_api.origin, self.jobs_api.provider_ref, Path(directory) / "unused.sock")
         self.provider = ProviderProcess(
-            runtime=runtime, hf_session=self.science[0], chf_session=self.science[1],
+            runtime=runtime, hf_offering=self.science[0], chf_offering=self.science[1],
             interpreter=interpreter, new_api=self.jobs_api.new_api,
             new_delivery=lambda: LocalDeliveryRecorder(
                 endpoint, self.delivery_reports, self.delivery_received, self.allow_delivery_ack,
@@ -169,9 +168,9 @@ class ProseShutdownCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([], self.delivery_reports)
         self.assertFalse(self.delivery_received.is_set())
         for runner, channel in zip(self.science, self.channels, strict=True):
-            self.assertEqual([], channel.received_frames)
-            self.assertTrue(runner.quiescent)
-            self.assertFalse(runner.retired)
+            self.assertEqual([], calls(channel, "prepared"))
+            self.assertTrue(runner.available)
+            self.assertFalse(runner.retirement_requested)
         self.assertFalse(any(path.endswith(("/fail", "/complete")) for _, path, _ in self.jobs_api.calls))
         self.assertFalse(self.release_test_reply.is_set(), msg="Only test teardown may release the withheld reply")
         self.confirmed_provider_failure = caught.exception
@@ -192,10 +191,11 @@ class ProseShutdownCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(original_attempt, report.execution_attempt_ref)
         schema, result = read_complete_body(report.body, execution_attempt_ref=original_attempt)
         self.assertEqual(RESULT_SCHEMA_ID, schema)
-        self.assertEqual(canonical_result_bytes(["CCO", "OCC"], self.science[0].result_facts), result)
-        self.assertEqual([ValidateFrame, GenerateFrame], [type(frame) for frame in self.channels[0].received_frames])
-        self.assertEqual([], self.channels[1].received_frames)
+        self.assertEqual(canonical_result_bytes(["CCO"], self.science[0].result_facts), result)
+        self.assertEqual(["prepared"], calls(self.channels[0], "prepared"))
+        self.assertEqual(["generated"], calls(self.channels[0], "generated"))
+        self.assertEqual([], calls(self.channels[1], "prepared"))
         self.assertTrue(self.release_test_reply.is_set())
         for runner in self.science:
-            self.assertTrue(runner.quiescent)
-            self.assertFalse(runner.retired)
+            self.assertTrue(runner.available)
+            self.assertFalse(runner.retirement_requested)

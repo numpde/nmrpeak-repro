@@ -1,0 +1,150 @@
+Scientific service SDK cutover
+===============================
+
+The normal HF/CHF service path now composes ScientificOffering with SDK process
+hosting and Contribution preparation/generation. This slice is a service
+execution cutover, not completion or operational enablement of note 013.
+
+Current execution uses nmrpeak.contribution.{hf,chf}.v1. Historical frozen
+nmrpeak.runner_session identities remain readable and round-trip unchanged, but
+cannot authorize startup of this scientific implementation. Checkpoint release
+records are not rewritten. The pinned SDK is the 384faf46 source candidate and
+594f71b2 tagged wheel recorded in note 020; this change does not build another
+SDK candidate. New provider images still require installation qualification.
+
+The service retains acknowledged identity, original Submissions, current
+permission, public reports and delivery handoff. Child-owned prepared state is
+consumed once. Preparation report release does not release that state. Generation
+report bytes and construction failure evidence are retained before child-result
+release. Completed science with unusable reporting is reported as such, without
+recalculation. Only the reviewed token-limit rejection requests interpretation
+repair. Worker crash reporting requires an observed original native exit.
+
+Each operation retains its original start deadline across local encoding and
+SDK admission. Prose forwards the interpreter's original start window. Permission
+is checked again immediately before submission, including generation after
+awaited preparation. These are operation start deadlines, not a newly invented
+end-to-end analysis deadline.
+
+Successful analysis cleanup is followed by a separate model-health decision over
+all retained final operation observations, including work whose observer was
+cancelled. Existing withdrawal is irreversible. A retired allocation is never
+reused. Scientific faults, failed result/state handling and unavailable final
+health evidence withdraw the offering. Reviewed token refusal and benign
+pre-entry stopping need confirmed settlement before continued model use.
+
+SDK operation allowance expiry only requests cooperative stopping. The adapter
+observes the original operation and grants one close_seconds interval after
+first observing expiry. Unfinished science then withdraws and requests retirement
+of its existing allocation, retaining unknown completion. The observation quantum
+is at most one second; synchronous SDK exchanges retain their own bounds. Native
+termination and successful scientific close are separate claims. The new blocked
+calculation test releases science after escalation: it proves bounded escalation
+and ownership, not forced termination of indefinitely blocked generation.
+
+Shutdown retains its original shutdown_drain_seconds deadline across repeated
+settlement observations. Terminal controller cleanup failure remains held; it
+is not repeatedly retried as though another observation could repair the same
+failed cleanup. Independent shared clients still retire. An unresolved owner
+keeps shutdown unconfirmed and identity exclusion retained.
+
+Raw empty generated strings are now preserved with their original positions,
+order and duplicates. The previous public-result validator rejected them without
+scientific justification. Upstream beam search can select EOS immediately after
+BOS, and decode_sequence removes BOS/EOS; joining that sequence yields "".
+No numerical generation behavior or reference output was changed. The declared
+raw-string result contract is retained; accepted empty-string semantics widen.
+An actual upstream EOS/decode witness remains qualification work.
+
+Evidence and limits
+---------------------
+
+Maintained commands use DOCKER_CONTEXT=science and
+WHEELHOUSE=/home/ra/Downloads/wheelhouse on the Make command line. Repository
+checks remain enabled, deferred and excluded; these commands do not select them.
+The selected test-base image and installed SDK readback are recorded in note 020.
+
+Initial cutover runs:
+  make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  /tmp/nmrpeak-service-cutover-unit-initial.log: 509 tests, 91 errors, 1 failure,
+    1 skip. Included displaced fixtures and a real premature retirement/release
+    ordering bug, subsequently corrected.
+  /tmp/nmrpeak-service-cutover-unit-2.log: 511 tests, 45 errors, 1 failure, 1 skip.
+  /tmp/nmrpeak-service-cutover-unit-3.log: 502 tests passed, 1 ACL-dependent skip.
+    Old custom-worker mechanism tests in the adapter fixture were displaced;
+    meaningful service cases now use SDK process hosting. Separate historical
+    runner tests remain until the obsolete implementation is removed.
+
+  make test/unit test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  /tmp/nmrpeak-service-cutover-unit-integration-4.log: 504 unit tests passed,
+    1 skip. Integration manually stopped after observing a retired HF child,
+    empty native scratch and indefinite re-observation of failed settlement.
+    This is failed/incomplete integration evidence, not a passed campaign.
+  /tmp/nmrpeak-service-cutover-unit-integration-5.log: 504 unit tests passed,
+    1 skip; 54 integration tests, 2 errors. One normal backpressure run withdrew
+    a model under the fixture's 0.1-second cleanup allowance. The service fixture
+    now selects the previously qualified one-second allowance; production's
+    five-second configuration is unchanged. Only the focused escalation test
+    deliberately selects 0.1 seconds. Failure diagnostics retain withdrawal
+    causes for any recurrence. The other failure expected scientific-close
+    confirmation after actual worker death; the corrected witness preserves
+    unconfirmed scientific cleanup while checking the original crash report.
+
+Fresh independent source/evidence review required changes. Full-end-state
+ratings by note-013 section, without averaging:
+  safety/recovery:               4, 5, 6, 5, 2, 4
+  maintainability:               6, 8, 8, 7, 2, 6 (single scope/lens assessment)
+  scientific/workflow evidence:  4, 5, 5, 4, 2, 4
+These are initial assessments, not acceptance. The safety review's blocked-
+calculation defect and all reviewers' displaced-fixture findings were verified
+and corrected. The independent-offering finding remains open. The safety
+reviewer inspected the stopping correction and found its source-level ownership
+and deadline treatment sound; current complete-run proof is still required.
+
+Uncompleted note-013 obligations remain explicit: actual service qualification
+with both real checkpoints across all four input routes; complete ordered parity
+and request-history independence; actual EOS/decode preservation; preparation
+abandonment and fault/handoff campaigns; maximum encoded payload/evidence and
+oversize reporting; current installed provider/SDK/image coherence and denied
+grants/disclosure probes; removal of displaced protocol/lifecycle machinery;
+independent startup, withdrawal, announcements/readiness and healthy-sibling
+availability within measured resource/control/response budgets. Current service
+TaskGroup failure scope still stops both offerings. No thread support, release,
+push or live deployment is claimed.
+
+Read-only engine observation: /tmp/nmrpeak-cutover-engine-info.json identifies
+science engine 3212a927-9058-4b2e-92bf-69971ec922c3, 12 CPUs, 65102831616 memory
+bytes, cgroup v2/systemd. Existing two-runner ceilings exceed its total capacity;
+this is not proof of an enclosing usable budget. Choose and qualify that budget
+before claiming independent availability.
+
+Final focused runs for this source cutover:
+  make test/unit test/integration test/contract DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  /tmp/nmrpeak-service-cutover-unit-integration-6.log: 506 unit tests passed,
+    1 ACL-dependent skip; 54 integration tests passed; 6 contract tests passed.
+    Unit snapshot b96bf9caffab1fb13ee5a9c1485457c4fac533e792ca89429df6bc8bd5a8eab3;
+    integration snapshot c9c8a785bc16ec61882a41d0fe2018cf9166be859875a0fb2f120dfd4400f13f.
+  make test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  /tmp/nmrpeak-service-cutover-integration-7.log: 54 integration tests passed
+    after the test fixture was corrected to retain body failure alongside all
+    independent cleanup failures. Snapshot
+    9c0381843b715632c4fee40b73af9a1f6caacb8e710cb43d5e54457bb8aa53a9.
+    No production code changed after the complete run above; unit/contract
+    evidence is reused for those unchanged owners.
+
+These checkpoint-free installed-SDK service/controller witnesses cover normal
+structured HF/CHF reuse and prose interpretation, rejected preparation and cancelled preparation observers,
+foreign/consumed handles, acknowledgement/source identity mismatch, permission
+revocation before submission, after encoded preparation and during awaited
+interpretation,
+original start deadlines through encoding delay, cancelled observers followed
+by late success/failure, explicit model health, malformed complete reports,
+empty raw results, bounded stop escalation, actual worker exit and crash report
+handoff ahead of held interpretation cleanup, API observation gaps, independent
+cleanup failures and original shutdown budget, report backpressure and lost
+local-delivery acknowledgement with exact retained results. Synthetic science
+cannot establish numerical parity or the installed production entry point.
+The lifetime-flock probe injects failed retirement to test actual CLI/FD policy;
+it does not claim actual native stopping. Actual process stopping proof remains
+separate. Integration fault tests preserve unknown/failed scientific close after
+worker death, even when native exit is known and a crash report is delivered.

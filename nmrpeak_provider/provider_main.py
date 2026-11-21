@@ -27,7 +27,8 @@ from .provider_identity_lock import ProviderIdentityLock
 from .provider_process import ProviderAnnouncement, ProviderProcess
 from .provider_readiness import ProviderReadiness
 from .provider_startup import load_provider_startup
-from .runner_session import RunnerAdmissionError, prepare_runner_session
+from .scientific_execution import prepare_scientific_offering
+from .scientific_contract import require_current_scientific_contract
 
 _LOG = logging.getLogger(__name__)
 _DISPLAY_NAME = "NMRPeak"
@@ -58,6 +59,8 @@ def run_provider(config_path: Path = CONFIG_PATH) -> None:
             )
             if provider_ref != frozen.runtime.hf.generation.provider_ref:
                 raise ProviderConfigurationRejected("Selected API binding belongs to another frozen provider generation")
+            for lane in (frozen.runtime.hf, frozen.runtime.chf):
+                require_current_scientific_contract(lane.result_facts)
             interpreter = InputInterpreter(
                 load_openai_chat_endpoint_specs(INTERPRETER_CONFIG_DIRECTORY), policy.interpreter,
             )
@@ -128,14 +131,12 @@ async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publica
                                     retirement_seconds=settings.http.retirement_seconds)
 
     try:
-        hf = await prepare_runner_session(HF_SOCKET_PATH, frozen.runtime.hf.result_facts,
-                                          policy.runner, frozen.runtime.hf.runner_codec)
-        await hf.connect()
-        chf = await prepare_runner_session(CHF_SOCKET_PATH, frozen.runtime.chf.result_facts,
-                                           policy.runner, frozen.runtime.chf.runner_codec)
-        await chf.connect()
+        hf = await prepare_scientific_offering(HF_SOCKET_PATH, frozen.runtime.hf, policy.runner)
+        await hf.start()
+        chf = await prepare_scientific_offering(CHF_SOCKET_PATH, frozen.runtime.chf, policy.runner)
+        await chf.start()
         process = ProviderProcess(
-            runtime=frozen.runtime, hf_session=hf, chf_session=chf, interpreter=interpreter,
+            runtime=frozen.runtime, hf_offering=hf, chf_offering=chf, interpreter=interpreter,
             new_api=new_api, new_delivery=new_delivery, policy=policy.process,
             announcement=announcement,
         )
@@ -157,15 +158,14 @@ async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publica
             failures.append(RuntimeError(
                 "Provider work remains unsettled; identity exclusion stays with this process until it exits"
             ))
-        # An unfinished SCI thread can keep Python alive after this coroutine
-        # fails. Unconfirmed owners leave the FD to OS process teardown.
+        # Unconfirmed SDK/native owners retain identity exclusion until process exit.
         for number, handler in previous.items():
             signal.signal(number, handler)
     if failures:
         raise BaseExceptionGroup("Provider startup/runtime and runner retirement failures",
                                  ([primary] if primary is not None else []) + failures) from None
     if primary is not None:
-        interruption = primary.__cause__ if isinstance(primary, RunnerAdmissionError) else primary
+        interruption = primary
         expected_stop = (signal_requested and type(interruption) is asyncio.CancelledError
                          and len(interruption.args) == 1 and interruption.args[0] is startup_stop
                          and task.cancelling() == 1)

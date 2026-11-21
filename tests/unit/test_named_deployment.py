@@ -60,8 +60,6 @@ class NamedDeploymentTests(unittest.TestCase):
                 parse_canonical_json_bytes(chf_declaration)["checkpoint"]["sha256"],
             )
             compose = compose_document()
-            compose["services"]["hf-runner"]["command"][1] = checkpoints.hf
-            compose["services"]["chf-runner"]["command"][1] = checkpoints.chf
             rendered = render_generation(
                 selection,
                 admit_deployment_releases(

@@ -101,7 +101,7 @@ _RESULT_REJECTION_MESSAGES = {
     RunnerResultRejectionReason.CANDIDATE_COUNT_OUT_OF_RANGE:
         f"Runner result must contain between one and {MAX_CANDIDATES} candidates",
     RunnerResultRejectionReason.CANDIDATE_NOT_TEXT:
-        "Runner result candidates must be non-empty strings",
+        "Runner result candidates must be strings",
     RunnerResultRejectionReason.CANDIDATE_TOO_LARGE:
         "Runner result candidate exceeds its size limit",
     RunnerResultRejectionReason.CANDIDATE_OUTSIDE_DECODER_VOCABULARY:
@@ -167,7 +167,7 @@ def _validate_candidates(candidates: object) -> tuple[str, ...]:
         )
     validated: list[str] = []
     for candidate in candidates:
-        if type(candidate) is not str or not candidate:
+        if type(candidate) is not str:
             raise RunnerResultRejected(RunnerResultRejectionReason.CANDIDATE_NOT_TEXT)
         if (
             len(candidate) > MAX_GENERATED_CHARACTERS

@@ -18,13 +18,13 @@ fi
 case "$runner" in
     nmrpeak_chf_v1)
         readonly image_repository="numpde/nmrpeak-chf-runner"
-        readonly contract_id="nmrpeak.runner_session.chf.v1"
-        readonly entrypoint='["/usr/local/bin/python3.12","-P","-m","nmrpeak_provider.native_launcher","nmrpeak_chf_v1","models.nmrpeak_chf_v1.runner.worker"]'
+        readonly contract_id="nmrpeak.contribution.chf.v1"
+        readonly entrypoint='["/usr/local/bin/python3.12","-P","-m","nmrpeak_provider.native_launcher","nmrpeak_chf_v1","provider_core.process_worker"]'
         ;;
     nmrpeak_hf_v1)
         readonly image_repository="numpde/nmrpeak-hf-runner"
-        readonly contract_id="nmrpeak.runner_session.hf.v1"
-        readonly entrypoint='["/usr/local/bin/python3.12","-P","-m","nmrpeak_provider.native_launcher","nmrpeak_hf_v1","models.nmrpeak_hf_v1.runner.worker"]'
+        readonly contract_id="nmrpeak.contribution.hf.v1"
+        readonly entrypoint='["/usr/local/bin/python3.12","-P","-m","nmrpeak_provider.native_launcher","nmrpeak_hf_v1","provider_core.process_worker"]'
         ;;
     benchmark)
         readonly image_repository='nmrpeak-repro/benchmark'

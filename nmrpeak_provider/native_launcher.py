@@ -7,7 +7,6 @@ from pathlib import Path
 from provider_core.runner import LOCK_NAME, main as run_native_owner
 from nmrpeak_provider import native_policy
 from nmrpeak_provider.owner_session_endpoint import open_owner_session_directory
-from nmrpeak_provider.runner_protocol import RUNNER_SOCKET_PATH
 
 
 def main():
@@ -20,7 +19,7 @@ def main():
     status = Path("/tmp/nmrpeak-native-status")
     for directory in (scratch, status):
         directory.mkdir(mode=0o700, exist_ok=True)
-    parent, _ = open_owner_session_directory(RUNNER_SOCKET_PATH)
+    parent, _ = open_owner_session_directory(native_policy.RUNNER_SOCKET_PATH)
     try:
         try:
             descriptor = os.open(
@@ -33,7 +32,7 @@ def main():
         else:
             os.close(descriptor)
         return run_native_owner([
-            "--role", options.role, "--socket", RUNNER_SOCKET_PATH,
+            "--role", options.role, "--socket", native_policy.RUNNER_SOCKET_PATH,
             "--scratch", str(scratch), "--status-directory", str(status),
             "--owner-session-lifetime", "--startup-seconds", str(native_policy.STARTUP_SECONDS),
             "--terminate-seconds", str(native_policy.TERMINATE_SECONDS),

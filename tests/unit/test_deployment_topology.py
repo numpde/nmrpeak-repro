@@ -196,7 +196,7 @@ def compose_document(binding=BINDING) -> dict[str, object]:
 def runner(lane: str, image: str, image_input: str, checkpoint: str) -> dict[str, object]:
     return {
         "cap_drop": ["ALL"],
-        "command": ["--checkpoint-ref", checkpoint, "--image-input-id", image_input],
+        "command": None,
         "cpus": 8,
         "entrypoint": None,
         "image": image,

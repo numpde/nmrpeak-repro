@@ -76,7 +76,7 @@ class InterpreterEndpointFallbackTests(unittest.IsolatedAsyncioTestCase):
             spec = OpenAIChatEndpointSpec(configuration_id="primary", url=server.base_url + "/chat/completions",
                                           api_key="fixture-only", model="primary", trust=server.trust)
             session = InputInterpreter((spec,), InterpreterPolicy(interpretation_timeout_seconds=5)).new_session()
-            validate = AsyncMock(side_effect=lambda candidate: candidate)
+            validate = AsyncMock(side_effect=lambda candidate, *, start_not_after: candidate)
             events = []
             try:
                 result = await session.validate_freeform_input_async(
@@ -112,7 +112,7 @@ class InterpreterEndpointFallbackTests(unittest.IsolatedAsyncioTestCase):
                     api_key="fixture-only", model=name, trust=server.trust,
                 ) for name, server in (("primary", primary), ("fallback", fallback)))
                 session = InputInterpreter(specs, InterpreterPolicy(interpretation_timeout_seconds=10)).new_session()
-                validate = AsyncMock(side_effect=lambda value: value)
+                validate = AsyncMock(side_effect=lambda value, *, start_not_after: value)
                 try:
                     result = await session.validate_freeform_input_async(
                         source=source.encode(), lane=lane, validate_input=validate,

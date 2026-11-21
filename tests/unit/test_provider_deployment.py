@@ -2438,10 +2438,8 @@ def compose_for_environment(
     services["provider"]["image"] = environment["PROVIDER_IMAGE_REF"]
     services["hf-runner"]["image"] = environment["HF_RUNNER_IMAGE_REF"]
     services["chf-runner"]["image"] = environment["CHF_RUNNER_IMAGE_REF"]
-    services["hf-runner"]["command"] = ["--checkpoint-ref", environment["HF_CHECKPOINT_REF"],
-                                          "--image-input-id", environment["HF_RUNNER_IMAGE_INPUT_ID"]]
-    services["chf-runner"]["command"] = ["--checkpoint-ref", environment["CHF_CHECKPOINT_REF"],
-                                           "--image-input-id", environment["CHF_RUNNER_IMAGE_INPUT_ID"]]
+    services["hf-runner"].pop("command", None)
+    services["chf-runner"].pop("command", None)
     runtime = next(mount for mount in services["provider"]["volumes"]
                    if mount["target"] == "/run/config/nmrpeak-provider")
     runtime["source"] = environment["PROVIDER_RUNTIME_DIRECTORY"]

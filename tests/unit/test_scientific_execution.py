@@ -29,6 +29,7 @@ from provider_core.submission import Submission
 from nmrpeak_provider.nmrpeak_science import GeneratedCandidates, NmrpeakContribution
 from nmrpeak_provider.provider_config import RunnerDeadlines
 from nmrpeak_provider.scientific_execution import ScientificOffering, prepare_scientific_offering
+from nmrpeak_provider.scientific_contract import HF_SCIENTIFIC_CONTRACT_ID, CHF_SCIENTIFIC_CONTRACT_ID
 from tests.fakes.native_runner import lane_contract
 from tests.fakes.scientific_contribution import CheckpointFreeHf, CheckpointFreeChf, installed_sdk_receipt
 
@@ -36,9 +37,15 @@ from tests.fakes.scientific_contribution import CheckpointFreeHf, CheckpointFree
 DEADLINES = RunnerDeadlines(5, 5, 5, 5, 10, close_seconds=1)
 
 
+def scientific_lane_contract(name):
+    facts, _, _, model_input = lane_contract(name)
+    contract = HF_SCIENTIFIC_CONTRACT_ID if name == "hf" else CHF_SCIENTIFIC_CONTRACT_ID
+    return replace(facts, runner_contract_id=contract), model_input
+
+
 @contextmanager
 def process_owner(name):
-    facts, _, _, model_input = lane_contract(name)
+    facts, model_input = scientific_lane_contract(name)
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         endpoint = root / "session.sock"
@@ -281,7 +288,7 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(list(scratch.iterdir()), [])
 
     async def test_lock_admission_and_deferred_start_share_one_connect_deadline(self):
-        facts, _, _, _ = lane_contract("hf")
+        facts, _ = scientific_lane_contract("hf")
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             preparing = asyncio.create_task(prepare_scientific_offering(
@@ -300,7 +307,7 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(offering.retirement_confirmed)
 
     async def test_endpoint_admission_refuses_malformed_resources_and_expired_lock_wait(self):
-        facts, _, _, _ = lane_contract("hf")
+        facts, _ = scientific_lane_contract("hf")
         generation = SimpleNamespace(result_facts=facts)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -327,7 +334,7 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
                 return CleanupObservation(1, True, False, (Failure("close", failure),))
 
         host = SimpleNamespace(retire=Mock(return_value=FailedCleanup()))
-        facts, _, _, _ = lane_contract("hf")
+        facts, _ = scientific_lane_contract("hf")
         offering = ScientificOffering(SimpleNamespace(result_facts=facts), host, DEADLINES)
         for _ in range(2):
             with self.assertRaises(RuntimeError) as caught:
@@ -350,7 +357,7 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
                 return CleanupObservation(2, True, True, ())
 
         host = SimpleNamespace(retire=Mock(return_value=PendingCleanup()))
-        facts, _, _, _ = lane_contract("hf")
+        facts, _ = scientific_lane_contract("hf")
         offering = ScientificOffering(SimpleNamespace(result_facts=facts), host, DEADLINES)
         retiring = asyncio.create_task(offering.retire())
         try:

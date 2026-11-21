@@ -15,12 +15,12 @@ from .canonical_json import (
     parse_canonical_json_bytes,
 )
 from .failure_message import is_failure_message
+from .native_policy import RUNNER_SOCKET_PATH
 
 
 RUNNER_PROTOCOL_VERSION = 4
 MAXIMUM_TOKENIZED_INPUT_LENGTH = 511
 MAXIMUM_REPORTED_TOKEN_COUNT = (1 << 63) - 1
-RUNNER_SOCKET_PATH = "/run/nmrpeak/session.sock"
 MAX_RUNNER_FRAME_PAYLOAD_BYTES = 131_072
 _SHA256_REF = re.compile(r"sha256:[0-9a-f]{64}")
 _BOOT_GENERATION = re.compile(r"boot:[0-9a-f]{32}")

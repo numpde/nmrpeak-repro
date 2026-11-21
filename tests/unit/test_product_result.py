@@ -33,6 +33,12 @@ def hf_facts() -> ProviderResultFacts:
 
 
 class ProductResultTests(unittest.TestCase):
+    def test_empty_raw_hypotheses_remain_in_generator_order(self):
+        result = json.loads(canonical_result_bytes(["", "CCO", ""], hf_facts()))
+        self.assertEqual(result["candidates"], [
+            {"generated_smiles": ""}, {"generated_smiles": "CCO"}, {"generated_smiles": ""},
+        ])
+
     def test_decode_policies_freeze_the_reviewed_generation_choices(self) -> None:
         for policy in (HF_DECODE_POLICY, CHF_DECODE_POLICY):
             with self.subTest(policy=policy.decode_policy_id):
@@ -90,8 +96,7 @@ class ProductResultTests(unittest.TestCase):
             ((), "JSON array", RunnerResultRejectionReason.CANDIDATES_NOT_ARRAY),
             ([], "between one and 10", RunnerResultRejectionReason.CANDIDATE_COUNT_OUT_OF_RANGE),
             (["C"] * 11, "between one and 10", RunnerResultRejectionReason.CANDIDATE_COUNT_OUT_OF_RANGE),
-            ([1], "non-empty strings", RunnerResultRejectionReason.CANDIDATE_NOT_TEXT),
-            ([""], "non-empty strings", RunnerResultRejectionReason.CANDIDATE_NOT_TEXT),
+            ([1], "must be strings", RunnerResultRejectionReason.CANDIDATE_NOT_TEXT),
             (["C C"], "decoder vocabulary", RunnerResultRejectionReason.CANDIDATE_OUTSIDE_DECODER_VOCABULARY),
             (["C\nC"], "decoder vocabulary", RunnerResultRejectionReason.CANDIDATE_OUTSIDE_DECODER_VOCABULARY),
             (["C" * 3_501], "size limit", RunnerResultRejectionReason.CANDIDATE_TOO_LARGE),

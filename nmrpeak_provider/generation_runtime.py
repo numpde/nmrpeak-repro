@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 from .attempt_identity import derive_provider_attempt_key
 from .attempt_journal import (
@@ -13,8 +12,10 @@ from .attempt_journal import (
     TerminalPending,
     validate_frozen_generation_id,
 )
-from .chf_runner_protocol import CHF_RUNNER_CODEC, CHF_RUNNER_CONTRACT_ID
-from .hf_runner_protocol import HF_RUNNER_CODEC, HF_RUNNER_CONTRACT_ID
+from .scientific_contract import (
+    CHF_SCIENTIFIC_CONTRACT_ID, CHF_ARCHIVED_RUNNER_CONTRACT_ID,
+    HF_SCIENTIFIC_CONTRACT_ID, HF_ARCHIVED_RUNNER_CONTRACT_ID,
+)
 from .lifecycle_lane import (
     CHF_LIFECYCLE_LANE,
     HF_LIFECYCLE_LANE,
@@ -27,7 +28,6 @@ from .product_result import (
     ResultLaneIdentity,
 )
 from .run_generation import RunGenerationIdentity, run_generation_fingerprint
-from .runner_protocol import RunnerFrameCodec
 
 
 class GenerationRuntimeRejected(ValueError):
@@ -36,12 +36,11 @@ class GenerationRuntimeRejected(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class GenerationLane:
-    """The exact lifecycle and runner composition for one admitted lane."""
+    """The lifecycle, generation and scientific provenance of one admitted lane."""
 
     lane: LifecycleLane
     generation: RunGenerationIdentity
     result_facts: ProviderResultFacts
-    runner_codec: RunnerFrameCodec[Any]
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,15 +57,13 @@ class GenerationRuntime:
             self.hf,
             lane=HF_LIFECYCLE_LANE,
             result_identity=HF_RESULT_IDENTITY,
-            runner_contract_id=HF_RUNNER_CONTRACT_ID,
-            runner_codec=HF_RUNNER_CODEC,
+            runner_contract_ids={HF_SCIENTIFIC_CONTRACT_ID, HF_ARCHIVED_RUNNER_CONTRACT_ID},
         )
         _require_lane(
             self.chf,
             lane=CHF_LIFECYCLE_LANE,
             result_identity=CHF_RESULT_IDENTITY,
-            runner_contract_id=CHF_RUNNER_CONTRACT_ID,
-            runner_codec=CHF_RUNNER_CODEC,
+            runner_contract_ids={CHF_SCIENTIFIC_CONTRACT_ID, CHF_ARCHIVED_RUNNER_CONTRACT_ID},
         )
         if self.hf.generation.provider_ref != self.chf.generation.provider_ref:
             raise GenerationRuntimeRejected(
@@ -100,8 +97,7 @@ def _require_lane(
     *,
     lane: LifecycleLane,
     result_identity: ResultLaneIdentity,
-    runner_contract_id: str,
-    runner_codec: RunnerFrameCodec[Any],
+    runner_contract_ids: set[str],
 ) -> None:
     if type(candidate) is not GenerationLane:
         raise TypeError("Frozen generation lane composition is invalid")
@@ -118,14 +114,10 @@ def _require_lane(
     if (
         type(candidate.result_facts) is not ProviderResultFacts
         or candidate.result_facts.identity is not result_identity
-        or candidate.result_facts.runner_contract_id != runner_contract_id
+        or candidate.result_facts.runner_contract_id not in runner_contract_ids
     ):
         raise GenerationRuntimeRejected(
             "Frozen generation result facts belong to another runner"
-        )
-    if candidate.runner_codec is not runner_codec:
-        raise GenerationRuntimeRejected(
-            "Frozen generation input codec belongs to another runner"
         )
 
 

@@ -8,12 +8,9 @@ import re
 from typing import Protocol, TypeVar
 
 from provider_core.conversation import ToolRejected
+from provider_core.contribution_errors import ScientificRejection
 
 from nmrpeak_provider.interpreter_policy import MAX_INTERPRETER_ENDPOINTS
-from nmrpeak_provider.runner_protocol import (
-    RunnerRejectionReason,
-    runner_rejection_diagnostic,
-)
 from nmrpeak_provider.text_provenance import (
     ModelGeneratedText,
 )
@@ -86,19 +83,6 @@ class ReportedInputProblem(ValueError):
         super().__init__("reported_input_problem")
 
 
-class InterpretationCandidateRejected(ValueError):
-    """An analysis-specific admission boundary rejected one candidate."""
-
-    def __init__(self, message: str, token_count: int) -> None:
-        if message != runner_rejection_diagnostic(
-            RunnerRejectionReason.TOKEN_LIMIT_EXCEEDED, token_count
-        ):
-            raise TypeError("Candidate rejection requires exact runner token evidence")
-        self.message = message
-        self.token_count = token_count
-        super().__init__(message)
-
-
 class InterpreterTool(StrEnum):
     """The complete generic tool-name vocabulary exposed to every endpoint."""
 
@@ -109,7 +93,7 @@ class InterpreterTool(StrEnum):
 class _ScientificRejection(ToolRejected):
     """Retain the typed provider rejection through SDK correction history."""
 
-    def __init__(self, original: InterpreterProtocolError | InterpretationCandidateRejected):
+    def __init__(self, original: InterpreterProtocolError | ScientificRejection):
         self.original = original
         super().__init__(str(original))
 

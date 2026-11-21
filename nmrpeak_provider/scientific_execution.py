@@ -15,6 +15,7 @@ from .hf_science import HfContribution
 from .owner_session_endpoint import open_owner_session_directory
 from .product_result import HF_RESULT_IDENTITY
 from .provider_config import require_qualified_scientific_backend
+from .scientific_contract import require_current_scientific_contract
 
 
 class ScientificOffering:
@@ -33,6 +34,7 @@ class ScientificOffering:
         self._retired = None
 
     async def start(self):
+        require_current_scientific_contract(self.result_facts)
         self.hosted = await self.host.start(
             contribution_type=self.contribution_type, constructor=self.constructor,
             startup={"checkpoint_ref": self.result_facts.checkpoint_ref}, requirements=frozenset(),
@@ -75,16 +77,21 @@ class ScientificOffering:
             raise RuntimeError("Cannot begin science: this offering is withdrawn or retiring")
         return self.host.open_analysis(allocations=frozenset({self.hosted.allocation}))
 
-    async def retire(self):
-        """Observe the original SDK retirement; overdue or failed is not settled."""
+    def request_retirement(self):
+        """Retain the SDK's original request before dependent cleanup can wait."""
         if self._retirement is None:
             self._retirement = self.host.retire()
-        self._retired = await settle_cleanup(self._retirement)
+        return self._retirement
+
+    async def retire(self):
+        """Observe the original SDK retirement; overdue or failed is not settled."""
+        self._retired = await settle_cleanup(self.request_retirement())
 
 
 async def prepare_scientific_offering(socket_path, generation, deadlines):
     """Retain the SDK host before startup can acquire a scientific child."""
     require_qualified_scientific_backend(deadlines.backend)
+    require_current_scientific_contract(generation.result_facts)
     native = await _native_session(socket_path, generation.result_facts.identity.runner_ref, deadlines)
     host = ProcessExecutionHost(
         session=native, input_bytes=1048576, result_bytes=1048576, state_values=2,

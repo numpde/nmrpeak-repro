@@ -73,6 +73,8 @@ nmrpeak_provider/provider_startup.py
 nmrpeak_provider/run_generation.py
 nmrpeak_provider/runner_protocol.py
 nmrpeak_provider/runner_session.py
+nmrpeak_provider/scientific_contract.py
+nmrpeak_provider/scientific_execution.py
 nmrpeak_provider/scientific_state.py
 nmrpeak_provider/text_provenance.py
 pyproject.toml

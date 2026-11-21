@@ -131,3 +131,22 @@ def render_direct_runner_rejection(token_count: int) -> str:
     if not is_failure_message(message):
         raise ValueError("rendered runner rejection violates the Attempt contract")
     return message
+
+
+def render_direct_scientific_rejection() -> str:
+    """Publish the confirmed token constraint without inventing an absent count."""
+    return (
+        "Input rejected: this complete input exceeds this model's tokenizer limit. "
+        "Generation did not start. Preserve all measurements when revising the "
+        "Job; contact the provider if the complete input cannot fit."
+    )
+
+
+def render_candidate_token_rejection() -> str:
+    """Permit source-faithful interpretation repair after confirmed token refusal."""
+    return (
+        "The complete interpreted input exceeds this model's tokenizer limit. "
+        "Preserve all supplied measurements: do not invent, omit, or substitute "
+        "scientific data to fit. Correct only an interpretation error justified "
+        "by the submitted source."
+    )

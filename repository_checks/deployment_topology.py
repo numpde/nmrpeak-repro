@@ -61,7 +61,7 @@ class DeploymentImages:
 
 @dataclass(frozen=True, slots=True)
 class DeploymentCheckpoints:
-    """Release identities supplied to the two fixed runner commands."""
+    """Release identities supplied by the frozen scientific startup binding."""
 
     hf: str
     chf: str
@@ -247,13 +247,8 @@ def _runner_posture(
 ) -> None:
     if service.get("network_mode") != "none":
         raise DeploymentTopologyRejected("Runner must remain networkless")
-    if service.get("command") != [
-        "--checkpoint-ref",
-        checkpoint,
-        "--image-input-id",
-        image_input,
-    ]:
-        raise DeploymentTopologyRejected("Runner command identity has drifted")
+    if service.get("command") is not None:
+        raise DeploymentTopologyRejected("SDK scientific workers require the fixed image command; assets are supplied at startup")
     if service.get("entrypoint") is not None:
         raise DeploymentTopologyRejected("Runner image entrypoint must remain fixed")
     if (
@@ -386,7 +381,7 @@ def _project_service(
         if "extra_hosts" in service:
             projected["extra_hosts"] = service["extra_hosts"]
     else:
-        projected["command"] = service["command"]
+        projected["command"] = service.get("command")
         projected["shared_memory_bytes"] = int(service["shm_size"])
     return projected
 
@@ -397,7 +392,8 @@ def _service(
     fields: set[str],
 ) -> dict[str, object]:
     service = services[name]
-    if type(service) is not dict or set(service) != fields:
+    image_defaults = {"command", "entrypoint"}
+    if type(service) is not dict or set(service) - image_defaults != fields - image_defaults:
         raise DeploymentTopologyRejected(f"Normalized {name} service fields are invalid")
     return service
 

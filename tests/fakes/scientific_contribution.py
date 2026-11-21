@@ -9,6 +9,7 @@ import signal
 import time
 
 from provider_core.scientific import AssetAccess
+from provider_core.contribution_errors import ScientificRejection
 
 from nmrpeak_provider.chf_science import ChfContribution
 from nmrpeak_provider.hf_science import HfContribution
@@ -50,17 +51,49 @@ class Stack:
 
 
 class Runtime:
+    def __init__(self, witness):
+        self.witness = witness
+
     def prepare(self, model_input):
+        with (self.witness / "prepared").open("a") as stream:
+            stream.write("prepared\n")
+        if (self.witness / "crash_prepare").exists():
+            os._exit(17)
+        rejection = self.witness / "reject_remaining"
+        if rejection.exists() and int(rejection.read_text()) > 0:
+            rejection.write_text(str(int(rejection.read_text()) - 1))
+            raise ScientificRejection("token_limit_exceeded", "fixture token-limit rejection")
+        self._wait_for_release("prepare")
+        if (self.witness / "fail_prepare").exists():
+            raise RuntimeError("fixture scientific preparation failed")
         return PreparedNmrpeakInput(1, object())
 
     def generate(self, candidate):
+        with (self.witness / "generated").open("a") as stream:
+            stream.write("generated\n")
+        self._wait_for_release("generate")
+        if (self.witness / "fail_generate").exists():
+            raise RuntimeError("fixture scientific calculation failed")
+        if (self.witness / "invalid_result").exists():
+            return ["\x00"]
+        if (self.witness / "empty_result").exists():
+            return ["", "CCO", ""]
         return ["CCO"]
+
+    def _wait_for_release(self, phase):
+        if not (self.witness / ("block_" + phase)).exists():
+            return
+        deadline = time.monotonic() + 5
+        while not (self.witness / ("release_" + phase)).exists():
+            if time.monotonic() >= deadline:
+                raise TimeoutError("fixture scientific barrier was not released")
+            time.sleep(0.005)
 
 
 def initialize_stack(self) -> None:
     witness = Path(os.environ["NMRPEAK_FIXTURE_WITNESS"])
     self.stack = Stack(witness)
-    self.runtime = Runtime()
+    self.runtime = Runtime(witness)
     (witness / "sdk.json").write_text(json.dumps(installed_sdk_receipt(), sort_keys=True))
     with (witness / "loads").open("a") as stream:
         stream.write("loaded\n")

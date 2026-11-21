@@ -7,17 +7,13 @@ from pathlib import Path
 import tomllib
 
 from nmrpeak_provider.canonical_json import parse_canonical_json_bytes
-from nmrpeak_provider.chf_runner_protocol import (
-    CHF_RUNNER_CODEC,
-    CHF_RUNNER_CONTRACT_ID,
-)
 from nmrpeak_provider.frozen_generation import (
     FrozenFile,
     frozen_generation_id,
     render_frozen_generation_manifest,
 )
 from nmrpeak_provider.generation_runtime import GenerationLane, GenerationRuntime
-from nmrpeak_provider.hf_runner_protocol import HF_RUNNER_CODEC, HF_RUNNER_CONTRACT_ID
+from nmrpeak_provider.scientific_contract import HF_SCIENTIFIC_CONTRACT_ID, CHF_SCIENTIFIC_CONTRACT_ID
 from nmrpeak_provider.lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE
 from nmrpeak_provider.product_result import (
     CHF_RESULT_IDENTITY,
@@ -164,22 +160,20 @@ def render_generation(
             selection.hf.generation,
             ProviderResultFacts(
                 HF_RESULT_IDENTITY,
-                HF_RUNNER_CONTRACT_ID,
+                HF_SCIENTIFIC_CONTRACT_ID,
                 releases.hf.checkpoint_sha256,
                 hf_image_input_id,
             ),
-            HF_RUNNER_CODEC,
         ),
         GenerationLane(
             CHF_LIFECYCLE_LANE,
             selection.chf.generation,
             ProviderResultFacts(
                 CHF_RESULT_IDENTITY,
-                CHF_RUNNER_CONTRACT_ID,
+                CHF_SCIENTIFIC_CONTRACT_ID,
                 releases.chf.checkpoint_sha256,
                 chf_image_input_id,
             ),
-            CHF_RUNNER_CODEC,
         ),
     )
     manifest = render_frozen_generation_manifest(runtime, files)

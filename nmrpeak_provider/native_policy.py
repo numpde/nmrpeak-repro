@@ -1,5 +1,6 @@
 """Control-owner budgets, independent of the scientific generation deadline."""
 
+RUNNER_SOCKET_PATH = "/run/nmrpeak/session.sock"
 STARTUP_SECONDS = 30
 TERMINATE_SECONDS = 5
 KILL_SECONDS = 5

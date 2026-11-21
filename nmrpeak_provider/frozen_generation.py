@@ -11,9 +11,7 @@ import stat
 
 from .attempt_journal import validate_frozen_generation_id
 from .canonical_json import JsonValue, canonical_json_bytes, parse_canonical_json_bytes
-from .chf_runner_protocol import CHF_RUNNER_CODEC, CHF_RUNNER_CONTRACT_ID
 from .generation_runtime import GenerationLane, GenerationRuntime
-from .hf_runner_protocol import HF_RUNNER_CODEC, HF_RUNNER_CONTRACT_ID
 from .lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE, LifecycleLane
 from .product_input import INPUT_SCHEMA_ID
 from .product_result import (
@@ -35,7 +33,10 @@ from .run_generation import (
     run_generation_fingerprint,
     run_generation_material,
 )
-from .runner_protocol import RunnerFrameCodec
+from .scientific_contract import (
+    CHF_SCIENTIFIC_CONTRACT_ID, CHF_ARCHIVED_RUNNER_CONTRACT_ID,
+    HF_SCIENTIFIC_CONTRACT_ID, HF_ARCHIVED_RUNNER_CONTRACT_ID,
+)
 
 
 _DOMAIN = b"nmrpeak.frozen_generation.v1\0"
@@ -70,8 +71,7 @@ class _LaneShape:
     implementation_ref: str
     lane: LifecycleLane
     result_identity: ResultLaneIdentity
-    runner_contract_id: str
-    runner_codec: RunnerFrameCodec
+    runner_contract_ids: frozenset[str]
 
 
 _LANES = (
@@ -79,15 +79,13 @@ _LANES = (
         "hf",
         HF_LIFECYCLE_LANE,
         HF_RESULT_IDENTITY,
-        HF_RUNNER_CONTRACT_ID,
-        HF_RUNNER_CODEC,
+        frozenset({HF_SCIENTIFIC_CONTRACT_ID, HF_ARCHIVED_RUNNER_CONTRACT_ID}),
     ),
     _LaneShape(
         "chf",
         CHF_LIFECYCLE_LANE,
         CHF_RESULT_IDENTITY,
-        CHF_RUNNER_CONTRACT_ID,
-        CHF_RUNNER_CODEC,
+        frozenset({CHF_SCIENTIFIC_CONTRACT_ID, CHF_ARCHIVED_RUNNER_CONTRACT_ID}),
     ),
 )
 
@@ -175,7 +173,7 @@ def _render_lane(shape: _LaneShape, lane: GenerationLane) -> dict[str, JsonValue
         "input_schema_id": INPUT_SCHEMA_ID,
         "result_schema_id": RESULT_SCHEMA_ID,
         "runner_ref": shape.result_identity.runner_ref,
-        "runner_contract_id": shape.runner_contract_id,
+        "runner_contract_id": facts.runner_contract_id,
         "decode_policy_id": shape.result_identity.decode_policy.decode_policy_id,
         "target": "cpu-x86_64",
         "source_closure_sha256": NMRPEAK_SOURCE_CLOSURE_REF,
@@ -246,13 +244,14 @@ def _load_lane(
         "input_schema_id": INPUT_SCHEMA_ID,
         "result_schema_id": RESULT_SCHEMA_ID,
         "runner_ref": shape.result_identity.runner_ref,
-        "runner_contract_id": shape.runner_contract_id,
         "decode_policy_id": shape.result_identity.decode_policy.decode_policy_id,
         "target": "cpu-x86_64",
         "source_closure_sha256": NMRPEAK_SOURCE_CLOSURE_REF,
     }
     if any(value[name] != expected_value for name, expected_value in expected.items()):
         raise ValueError("Frozen generation implementation facts have drifted")
+    if type(value["runner_contract_id"]) is not str or value["runner_contract_id"] not in shape.runner_contract_ids:
+        raise ValueError("Frozen generation scientific contract is unsupported")
     generation = _load_run_generation(value["run_generation"])
     if generation.provider_ref != provider_ref:
         raise ValueError("Frozen generation provider identity is inconsistent")
@@ -264,11 +263,11 @@ def _load_lane(
         raise ValueError("Frozen generation runner digest is invalid")
     facts = ProviderResultFacts(
         shape.result_identity,
-        shape.runner_contract_id,
+        value["runner_contract_id"],
         checkpoint_ref,
         image_input_ref,
     )
-    return GenerationLane(shape.lane, generation, facts, shape.runner_codec)
+    return GenerationLane(shape.lane, generation, facts)
 
 
 def _load_run_generation(value: JsonValue) -> RunGenerationIdentity:

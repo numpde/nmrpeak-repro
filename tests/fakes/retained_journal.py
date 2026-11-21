@@ -17,8 +17,8 @@ from nmrpeak_provider.attempt_journal import (
     TerminalPending,
 )
 from nmrpeak_provider.attempt_journal_store import AttemptJournalStore
-from nmrpeak_provider.chf_runner_protocol import CHF_RUNNER_CODEC, CHF_RUNNER_CONTRACT_ID
-from nmrpeak_provider.hf_runner_protocol import HF_RUNNER_CODEC, HF_RUNNER_CONTRACT_ID
+from nmrpeak_provider.chf_runner_protocol import CHF_RUNNER_CONTRACT_ID
+from nmrpeak_provider.hf_runner_protocol import HF_RUNNER_CONTRACT_ID
 from nmrpeak_provider.lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE
 from nmrpeak_provider.product_input import InputRejectionReason
 from nmrpeak_provider.product_result import (
@@ -69,13 +69,11 @@ def generation_runtime() -> GenerationRuntime:
             lane=HF_LIFECYCLE_LANE,
             generation=_generation("mol_from_1h_peaks"),
             result_facts=HF_FACTS,
-            runner_codec=HF_RUNNER_CODEC,
         ),
         chf=GenerationLane(
             lane=CHF_LIFECYCLE_LANE,
             generation=_generation("mol_from_1h_13c_formula"),
             result_facts=CHF_FACTS,
-            runner_codec=CHF_RUNNER_CODEC,
         ),
     )
 
