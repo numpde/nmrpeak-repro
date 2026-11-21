@@ -149,6 +149,20 @@ may be published or logged. Inject private diagnostic text to verify those rules
 Parent redaction cannot protect a channel that itself forbids the raw material.
 Disabling campaign privacy tests does not waive focused disclosure checks.
 
+7. Parsimony and inevitability
+-------------------------------
+The design follows the actual scientific, service and resource owners directly.
+Every abstraction, branch, retained fact, test and workflow step serves a current
+obligation or necessary boundary proof. Prefer the existing owner and simplest
+representation that preserve the required behavior and failure truth.
+
+Challenge what can be removed or merged without losing a requirement. Reject
+duplicate bookkeeping, repeated proofs, speculative infrastructure and machinery
+whose only justification is the current implementation. Tests must expose a
+consequential failure or establish a required boundary, with proportionate cost.
+A functionally correct design can still fail this criterion through unnecessary
+indirection, duplicated authority or excessive qualification machinery.
+
 Qualification evidence
 -----------------------
 Exercise the actual local service with both real checkpoints across all four

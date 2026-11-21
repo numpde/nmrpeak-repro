@@ -1,6 +1,10 @@
 Active scientific child faults and sibling service
 ==================================================
 
+Current qualification: active death and live-unresponsive holds pass in both
+directions under the selected local profile. Pending-original-cleanup timing
+remains open. The latest cases and current selector are recorded below.
+
 Scope and preselected limits
 -----------------------------
 Criterion 5 in note 013 requires active-child death, a live unresponsive child
@@ -182,3 +186,77 @@ the outer log is /tmp/nmrpeak-observation-baseline.log.
 This establishes a normal installed-service baseline containing the adapter fix.
 It does not exercise the lost-reply branch in the actual installed service;
 the active live-unresponsive and pending-cleanup timing obligations remain open.
+
+Installed live-unresponsive child: both directions
+--------------------------------------------------
+The maintained selector is now SCIENTIFIC_ACTIVE_FAULT=hf-kill|chf-kill|hf-hold|
+chf-hold. The old SCIENTIFIC_ACTIVE_KILL spelling is refused explicitly rather
+than silently running an unfaulted campaign. The earlier commands above identify
+the historical kill-only lane; current kill commands use hf-kill or chf-kill.
+
+The existing exact-worker pidfd observer now handles both startup selection and
+an explicitly identified existing worker. The separate inline kill program was
+deleted. Hold and kill share its identity checks and lifetime ownership; no new
+scientific protocol, observer registry or outbox was introduced. The current
+runtime remains source 80129d6 and the identified SDK source-701fa6f2 candidate.
+The additional read-only qualification module and unchanged resource ceilings
+are checked in the actual installed containers.
+
+Commands:
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-observation-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-active-hold-hf-first SCIENTIFIC_BASELINE=/tmp/nmrpeak-observation-baseline/result.json SCIENTIFIC_ACTIVE_FAULT=hf-hold DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-observation-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-active-hold-chf-first SCIENTIFIC_BASELINE=/tmp/nmrpeak-observation-baseline/result.json SCIENTIFIC_ACTIVE_FAULT=chf-hold DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Both terminal commands exited zero. The original generation-two worker was
+confirmed in state T before healthy work was offered. The observer retained its
+pidfd and checked that same worker stayed alive and stopped through the healthy
+sibling's complete reference A-B-A history. SIGCONT was sent only afterward, for
+original-operation observation and resource retirement, not scientific replay.
+The held method had entered the SDK consume boundary before neural calculation;
+these cases do not claim interruption of a running neural kernel.
+
+Lost observe replies retain the original target B as AnalysisOutcomeUnresolved,
+caused by RemoteScienceError. The wrapper records only the original SDK
+require_held_failure result after that method verifies the retained controller,
+claim and Attempt. No target terminal handoff is accepted or published. Exactly
+one target generation submission is recorded; the healthy worker is reused.
+The target A and three healthy reference reports complete, with one interpreter
+call. Actual native resources subsequently settle and scratch is released; the
+allocation stays unavailable. Scientific completion remains unknown despite
+native settlement. Original unexpected-exit evidence is absent. Both native
+receipts observed owner_lost/-15 after deliberate retirement; that observation
+is not hardcoded as the only legal SDK termination outcome. Successful scientific
+close is not inferred from native resource settlement.
+
+The preselected four-second healthy Attempt-read gap, ten-second route overhead,
+ten-second withdrawal and 31-second retirement limits were enforced. Maximum
+healthy gaps were 0.151149 seconds (CHF during HF hold) and 0.150978 seconds (HF
+during CHF hold). All route overheads were below 0.009 seconds; negative values
+are single-run comparisons, not speedup claims. Withdrawal was observed about
+1.751 and 1.741 seconds after the pre-signal deadline anchor. Both original
+controllers reached shutdown readiness while retaining the unresolved claim.
+Providers exited zero, all scientific workers/scratch were absent after shutdown
+and only owned test resources were removed. Central API acceptance is not claimed.
+
+The shared observer's changed kill callers were also requalified with the same
+installed images and baseline:
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-observation-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-active-kill-hf-shared SCIENTIFIC_BASELINE=/tmp/nmrpeak-observation-baseline/result.json SCIENTIFIC_ACTIVE_FAULT=hf-kill DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-observation-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-active-kill-chf-shared SCIENTIFIC_BASELINE=/tmp/nmrpeak-observation-baseline/result.json SCIENTIFIC_ACTIVE_FAULT=chf-kill DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-observation-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-capture-kill-shared SCIENTIFIC_HANDOFF_KILL=hf DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+All exited zero. Active kills retain the original worker_crashed Attempt and
+SIGKILL/native-retirement proof; the capture-kill case still delivers six exact
+reference reports, including the exact captured bytes after confirmed death.
+All enforce the existing strict cleanup, withdrawal and ownership checks.
+
+Each of the four active-fault directories has a 54-artifact SHA-256 manifest;
+the capture-kill directory has 51 entries. They contain command logs, source
+snapshots, actual controls/results, native receipts and containment proof. Outer
+logs use the output directory name plus .log. Reviewed source hash record:
+/tmp/nmrpeak-active-hold-panel-sources.json. Its seven-file review includes the
+new parsimony criterion; the appended qualification text is a later evidence-only
+change. Maintained unit command:
+  make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Result: /tmp/nmrpeak-active-hold-unit.log, 495 tests OK with one existing skip.
+Production code is unchanged from the prior 52-test integration pass.
+
+These cases close the selected live-unresponsive obligation. They do not prove
+pending-original-cleanup timing, broad diagnostic disclosure, general load/SLA
+behavior, thread execution or complete migration readiness.

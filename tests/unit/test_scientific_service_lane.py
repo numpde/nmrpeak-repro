@@ -26,6 +26,7 @@ class LocalServiceLaneTests(unittest.TestCase):
         owner.owner = 'fixture-owner'
         owner.docker = ['docker', '--host', 'unix:///selected-engine.sock']
         owner.write = Mock()
+        owner.output = Path(self.enterContext(tempfile.TemporaryDirectory()))
         owner._containing = owner._stop_requested = False
         owner.startup_fault = None
         owner.delivery_family = None

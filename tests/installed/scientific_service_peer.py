@@ -144,7 +144,7 @@ async def serve(selection, provider_ref):
     announcements = []
     active_fault = selection.get('active_fault')
     fault = selection.get('startup_fault') or active_fault
-    unavailable = (fault['family'] if fault is not None and fault['action'] == 'kill' else None)
+    unavailable = (fault['family'] if fault is not None and (fault['action'] == 'kill' or active_fault is not None) else None)
     required = {job for job in expected if unavailable is None or not job.startswith('job:' + unavailable + '-')}
     if active_fault is not None:
         required.add(sequences[active_fault['family']][0])
@@ -224,6 +224,8 @@ async def serve(selection, provider_ref):
             stream.write(json.dumps({'job_ref': item.job_ref, 'attempt_ref': item.execution_attempt_ref,
                 'operation': item.operation.value, 'exact_body_base64': b64encode(item.body).decode()}) + '\n')
         if active_fault is not None and item.job_ref == sequences[active_fault['family']][1]:
+            if active_fault['action'] == 'hold':
+                raise AssertionError('Lost observation of unconfirmed science must not publish a terminal outcome')
             if item.operation is not TerminalOperation.FAIL or item.execution_attempt_ref != api.started[item.job_ref]:
                 raise AssertionError('Active worker death must not manufacture a successful report or a new Attempt')
             code, _message = read_fail_body(item.body, execution_attempt_ref=item.execution_attempt_ref)

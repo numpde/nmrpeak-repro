@@ -29,7 +29,7 @@ def workers():
     return found
 
 
-def inject(root, action):
+def inject(root, action, worker=None):
     if not root.is_dir() or root.is_symlink():
         raise ValueError('Startup observer requires its exclusively provisioned private directory')
     probe = os.pidfd_open(os.getpid())
@@ -37,8 +37,10 @@ def inject(root, action):
         signal.pidfd_send_signal(probe, 0)
     finally:
         os.close(probe)
-    if workers():
+    if worker is None and workers():
         raise RuntimeError('Cannot arm startup injection after a scientific worker already exists')
+    if worker is not None and workers() != [worker]:
+        raise RuntimeError('Existing-worker injection does not name the original scientific worker')
     time_namespace = os.readlink('/proc/self/ns/time')
     clock_basis = {'time_namespace': time_namespace,
         'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
@@ -48,6 +50,8 @@ def inject(root, action):
     deadline = time.monotonic() + 660
     while not (root / 'release').exists():
         selected = workers()
+        if worker is not None and selected != [worker]:
+            raise RuntimeError('Selected scientific worker changed before its signal')
         if len(selected) > 1:
             raise RuntimeError('Startup injection requires exactly one original scientific worker')
         if selected:
@@ -110,12 +114,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--action', choices=('hold', 'kill'), required=True)
+    parser.add_argument('--worker-json', type=json.loads, default=None)
     args = parser.parse_args()
     def stop(_number, _frame):
         raise InterruptedError('Startup observer received deliberate stopping')
     signal.signal(signal.SIGTERM, stop)
     try:
-        inject(args.root, args.action)
+        inject(args.root, args.action, args.worker_json)
     except BaseException as cause:
         if args.root.is_dir():
             write(args.root, 'failed.json', {'at': time.monotonic(), 'error': str(cause),

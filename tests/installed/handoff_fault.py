@@ -11,6 +11,7 @@ import time
 from provider_core.analysis import AnalysisSuccess
 from provider_core.attempt_record import MAX_EVIDENCE_BYTES
 from provider_core.diagnostics import failure_evidence_json
+from provider_core.controller import AttemptController
 from provider_core.execution import AttemptExecutor
 from provider_core.shared_delivery_client import SharedDeliveryClient
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
@@ -26,6 +27,7 @@ def install_probe(root, job, mode):
     retire = NmrpeakAnalysisSession.retire
     shared_submit = SharedDeliveryClient.submit
     start = ScientificOffering.start
+    held_failure = AttemptController.require_held_failure
 
     def write(name, content):
         temporary = root / (name + '.next')
@@ -76,6 +78,9 @@ def install_probe(root, job, mode):
                                  for failure in observed.failures] if observed is not None else [],
                     'analysis_cleanup_failure': self.retirement_failure,
                     'returncode': native.returncode if native is not None else None,
+                    'native_reason': native.reason if native is not None else None,
+                    'original_exit': offering.host.session.original_exit.returncode
+                        if offering.host.session.original_exit is not None else None,
                     'scratch_released': native.scratch_released if native is not None else False,
                 }, secrets=self.interpreter.diagnostic_secrets, maximum_bytes=MAX_EVIDENCE_BYTES))
 
@@ -100,6 +105,17 @@ def install_probe(root, job, mode):
             self.constructor = 'nmrpeak_provider.qualification_fault:construct_' + family
         await start(self)
 
+    def record_held_failure(self, pending, failure):
+        retained = held_failure(self, pending, failure)
+        if pending.input.job_ref == job:
+            write('unknown.json', json.dumps({
+                'job_ref': job, 'attempt_ref': retained.cause.attempt.admission.execution_attempt_ref,
+                'reason_type': type(retained.cause.cause).__name__,
+                'cause_type': type(retained.cause.cause.__cause__).__name__,
+                'shutdown_ready': self.shutdown_ready,
+            }).encode())
+        return retained
+
     NmrpeakAnalysisSession._submit = count_submission
     if mode == 'capture-kill':
         NmrpeakAnalysisSession.retire = record_retirement
@@ -109,13 +125,14 @@ def install_probe(root, job, mode):
     else:
         ScientificOffering.start = start_active_probe
         NmrpeakAnalysisSession.retire = record_retirement
+        AttemptController.require_held_failure = record_held_failure
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--job', required=True)
-    parser.add_argument('--mode', choices=('capture-kill', 'ack-loss', 'active-kill'), required=True)
+    parser.add_argument('--mode', choices=('capture-kill', 'ack-loss', 'active'), required=True)
     arguments = parser.parse_args()
     install_probe(arguments.root, arguments.job, arguments.mode)
     raise SystemExit(main())
