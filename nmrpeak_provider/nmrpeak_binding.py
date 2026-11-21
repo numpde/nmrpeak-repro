@@ -76,10 +76,12 @@ def canonical_decimal(value: object, name: str) -> str:
 def canonical_decimal_text(value: Decimal) -> str:
     """Render an admitted decimal in the one private wire representation."""
 
+    if value.is_zero():
+        return "0"
     text = format(value, "f")
     if "." in text:
         text = text.rstrip("0").rstrip(".")
-    return "0" if text in {"-0", ""} else text
+    return text
 
 
 def _parse_runner_proton_peak(value: object) -> RunnerProtonPeak:

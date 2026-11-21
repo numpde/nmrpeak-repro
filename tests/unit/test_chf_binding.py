@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import unittest
 
 from nmrpeak_provider.chf_binding import (
@@ -126,6 +128,22 @@ class ChfBindingTests(unittest.TestCase):
                 document["c_nmr_peaks"][0]["delta (ppm)"] = shift
                 with self.assertRaisesRegex(ValueError, "canonical decimal"):
                     parse_chf_runner_input(document)
+
+    def test_exponent_zeros_render_within_a_bounded_address_space(self) -> None:
+        script = """import resource
+from decimal import Decimal
+from nmrpeak_provider.nmrpeak_binding import canonical_decimal_text
+limit = 128 * 1024 * 1024
+resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+for value in ("0e-1000000000", "-0e-1000000000", "0e+1000000000", "-0e+1000000000"):
+    print(canonical_decimal_text(Decimal(value)))
+"""
+        completed = subprocess.run(
+            [sys.executable, "-P", "-B", "-c", script],
+            capture_output=True, text=True, timeout=5,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(completed.stdout.splitlines(), ["0", "0", "0", "0"])
 
 
 if __name__ == "__main__":
