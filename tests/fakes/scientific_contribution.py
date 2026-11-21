@@ -9,10 +9,12 @@ import signal
 import time
 
 from provider_core.scientific import AssetAccess
+from provider_core.contribution import CallBinding
 from provider_core.contribution_errors import ScientificRejection
 
 from nmrpeak_provider.chf_science import ChfContribution
 from nmrpeak_provider.hf_science import HfContribution
+from nmrpeak_provider.nmrpeak_science import GeneratedCandidates
 from nmrpeak_provider.scientific_state import PreparedNmrpeakInput
 
 
@@ -20,6 +22,26 @@ from nmrpeak_provider.scientific_state import PreparedNmrpeakInput
 if ("NMRPEAK_FIXTURE_WITNESS" in os.environ
         and (Path(os.environ["NMRPEAK_FIXTURE_WITNESS"]) / "ignore_term").exists()):
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
+
+
+# Fault injection stays in the SDK worker. The real SDK records scientific
+# success before this scientific result encoding boundary is deliberately held.
+if ("NMRPEAK_FIXTURE_WITNESS" in os.environ
+        and (Path(os.environ["NMRPEAK_FIXTURE_WITNESS"]) / "block_encoding").exists()):
+    _encode_result = CallBinding.encode_result
+
+    def blocked_encoding(self, value):
+        if type(value) is GeneratedCandidates:
+            witness = Path(os.environ["NMRPEAK_FIXTURE_WITNESS"])
+            (witness / "encoding_entered").touch()
+            deadline = time.monotonic() + 5
+            while not (witness / "release_encoding").exists():
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("fixture result encoding barrier was not released")
+                time.sleep(0.005)
+        return _encode_result(self, value)
+
+    CallBinding.encode_result = blocked_encoding
 
 
 def installed_sdk_receipt():

@@ -6,6 +6,7 @@ import time
 import unittest
 
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess
+from provider_core.hosting import Outcome
 
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.canonical_json import canonical_json_bytes
@@ -16,6 +17,29 @@ from tests.unit.test_analysis_session import admission, interpreter, phase_repor
 
 
 class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_stalled_encoding_after_science_preserves_known_completion_without_recalculation(self):
+        configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane(
+            "hf", generate_seconds=0.05, close_seconds=0.1, markers=("block_encoding",),
+        ))
+        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+        acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
+        try:
+            prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+            outcome = await asyncio.wait_for(owner.execute(prepared, report_condition=phase_reporter()), 2)
+            self.assertIsInstance(outcome, AnalysisFailure)
+            self.assertEqual(outcome.code, "result_reporting_failed")
+            self.assertIn("calculation completed", outcome.message)
+            self.assertEqual(json.loads(outcome.evidence.content)["science"]["outcome"], "succeeded")
+            self.assertIs(owner._observation.outcome, Outcome.SUCCEEDED)
+            self.assertFalse(owner._observation.finished)
+            self.assertTrue((witness / "encoding_entered").exists())
+            self.assertTrue(offering.retirement_requested)
+            self.assertIs(type(offering.withdrawal_cause), TimeoutError)
+            self.assertEqual((witness / "generated").read_text().splitlines(), ["generated"])
+        finally:
+            (witness / "release_encoding").touch()
+            await owner.retire()
+
     async def test_live_blocked_calculation_escalates_original_allocation_after_stop_grace(self):
         configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane(
             "hf", generate_seconds=0.05, close_seconds=0.1, markers=("block_generate",),

@@ -170,12 +170,20 @@ class NmrpeakAnalysisSession:
                     stop_not_after = time.monotonic() + self.offering.deadlines.close_seconds
                 remaining = min(remaining, stop_not_after - time.monotonic())
                 if remaining <= 0:
-                    cause = AnalysisOutcomeUnresolved(
-                        "Scientific work did not settle after its stop allowance; "
-                        "the original allocation is retiring and calculation completion is unknown"
-                    )
+                    if self._observation.outcome is None:
+                        cause = AnalysisOutcomeUnresolved(
+                            "Scientific work did not settle after its stop allowance; "
+                            "the original allocation is retiring and calculation completion is unknown"
+                        )
+                    else:
+                        cause = TimeoutError(
+                            "Scientific outcome is known, but the operation did not finish "
+                            "after its stop allowance; the original allocation is retiring"
+                        )
                     self.offering.withdraw(cause)
                     self.offering.request_retirement()
+                    if self._observation.outcome is not None:
+                        return self._observation
                     raise cause
             self._observation = await operation.observe(
                 after=self._observation.revision, wait_seconds=remaining,
@@ -212,7 +220,8 @@ class NmrpeakAnalysisSession:
                 raise ModelWindowExpired() from observed.failures[0].cause
             return self._not_started("Scientific preparation did not start. Generation did not start.")
         if observed.outcome is Outcome.REJECTED:
-            if (len(observed.failures) == 1
+            if (observed.finished and len(observed.failures) == 1
+                    and observed.failures[0].phase == "calculation"
                     and isinstance(observed.failures[0].cause, ScientificRejection)
                     and observed.failures[0].cause.code == "token_limit_exceeded"):
                 raise ScientificRejection("token_limit_exceeded", render_candidate_token_rejection()) from observed.failures[0].cause

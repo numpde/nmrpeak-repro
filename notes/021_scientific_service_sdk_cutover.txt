@@ -148,3 +148,61 @@ The lifetime-flock probe injects failed retirement to test actual CLI/FD policy;
 it does not claim actual native stopping. Actual process stopping proof remains
 separate. Integration fault tests preserve unknown/failed scientific close after
 worker death, even when native exit is known and a crash report is delivered.
+
+Post-commit review and known-outcome correction
+------------------------------------------------
+
+Commit 3a785e54056416c3a1907c570726a97d81cebfa4 received independent post-commit
+source/evidence reviews. Their individual note-013 bounded ratings were:
+  safety/recovery:              6, 8, 8, 8, 4, 6
+  maintainability:              6, 8, 8, 8, 2, 6 (single scope/lens assessment)
+  scientific/workflow evidence: 8, 8, 8, 8, 6, 7
+They accepted bounded source integration, not complete migration or installed
+qualification. These ratings do not meet the requested end-state bar.
+
+A subsequent coordinator counterexample invalidated the unqualified bounded
+acceptance of 3a785e5: SDK _embedded_operation records Outcome.SUCCEEDED before
+state adoption and result encoding. If encoding stalls, that known scientific
+success must survive stop-grace expiry even while operation.finished is false.
+The former adapter unconditionally raised AnalysisOutcomeUnresolved there.
+All three reviewers independently confirmed the missed distinction after the
+counterexample was supplied; no prior acceptance is proof against it.
+
+The correction withdraws and retires the same allocation under the same deadline,
+then passes a known outcome to the existing scientific/reporting mappings.
+Only outcome=None yields unknown scientific completion. A known but unfinished
+refusal cannot authorize interpretation repair; token correction requires a
+finished calculation-phase refusal. Existing model withdrawal is retained.
+
+The regression deliberately holds the installed worker's actual scientific
+result encoder after the scientific method returns. It asserts succeeded
+science in protected evidence, result_reporting_failed publicly, unfinished
+operation, original retirement, and exactly one generation. It releases encoding
+only after those checks to observe cleanup; it does not prove forced termination
+of permanently stalled encoding.
+
+  make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  /tmp/nmrpeak-service-stalled-encoding-red.log: 507 tests, 1 error, 1 skip.
+    The new actual-SDK regression reaches the erroneous unknown-completion raise.
+  make test/unit test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  /tmp/nmrpeak-service-stalled-encoding-green.log: 507 unit tests passed,
+    1 ACL-dependent skip; 54 integration tests passed. Both snapshots:
+    8cf231fcf7507c9825f26272b985d6157891e6d2256fa2ec24514d840c8a137a.
+    A subsequent fixture comment wording correction does not change behavior.
+No numerical implementation, SDK wheel or production grants changed here.
+
+Parent packaging evidence for the prior 3a785e5 revision:
+  make provider/image/build DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  /tmp/nmrpeak-service-cutover-parent-build.log: passed.
+  Image/input tag: numpde/nmrpeak-provider:8b1d7a34ed41321caf0b3c11c295ba051bb852ed1d23c77f09b32aca558a0bd1
+  Image ID: sha256:1863213ee0c5dd0c5e4cbca5a9e7b68301e85c8a559f1bebbb494dcd8ffb17d4
+  /tmp/nmrpeak-service-3a785e5-parent-read-installed.py and recorded command:
+    networkless, read-only, no mounted source/checkpoints/credentials, UID 65532.
+    Importing provider_main did not import Torch.
+  /tmp/nmrpeak-service-3a785e5-parent-installed-verification.json: all 138 installed
+    SDK Python files equal wheel 594f71b20a16344ad4013e31c1c5a96b72664303a2c2dfb7d363573dc5672eb6;
+    installed direct_url archive digest also matches.
+  The readback/verification scripts and image inspection are retained under that
+    /tmp/nmrpeak-service-3a785e5-parent- prefix. This does not identify an image
+    containing the subsequent outcome correction, nor qualify runner images,
+    production entry-point behavior, real calculations or actual grants.
