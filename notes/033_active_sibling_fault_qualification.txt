@@ -154,3 +154,31 @@ Artifacts: /tmp/nmrpeak-retirement-selected-guards.html and .stderr. Eight tests
 passed, zero findings/errors. The report identifies checker source as
 v0.6.20-109-g7a57f583-dirty; this separate current-checkout check changes neither
 the installed runtime pin nor prior repository-check acceptance exclusions.
+
+Matching installed images after the adapter correction
+-------------------------------------------------------
+Clean runtime source: 80129d647c177307921a6dbd5d04c723e5266caa.
+SDK source 701fa6f2 and selected wheel 23b5babb...8b7f6 remain unchanged.
+Maintained builds:
+  make provider/image/build NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make runner/image/build RUNNER=nmrpeak_hf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make runner/image/build RUNNER=nmrpeak_chf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Build logs: /tmp/nmrpeak-observation-{parent,hf,chf}-build.log.
+Receipt: /tmp/nmrpeak-observation-installed-images.json.
+  parent sha256:46c7e7d5715c9a999a4a6c169788cb63bcbd6ccd6a81cc0e52de5944a59b1b96
+  HF     sha256:8e7e25223873c48e45c3e2255bb375722ca3514bf6ee131aad0cf5505ffcc45d
+  CHF    sha256:9c4ba92a9b7a7e3f9662232f27399f0cb098b6cf36330e73a87dac4d5b3c3ea9
+
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-observation-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-observation-baseline DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+This passed with all six exact ordered reference reports and two interpreter
+calls. Original HF/CHF workers were reused, provider exit was zero, and both
+runners had no scientific workers or scratch after shutdown. The lane verified
+installed SDK members against the pinned wheel and provider members against the
+committed image manifests, as well as the actual resource and worker-grant
+checks. Owned test resources were removed. No production resource ceiling changed.
+Raw commands, complete source snapshot and receipts are in that output directory;
+the outer log is /tmp/nmrpeak-observation-baseline.log.
+
+This establishes a normal installed-service baseline containing the adapter fix.
+It does not exercise the lost-reply branch in the actual installed service;
+the active live-unresponsive and pending-cleanup timing obligations remain open.
