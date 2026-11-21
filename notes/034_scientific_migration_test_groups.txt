@@ -1,8 +1,10 @@
 Scientific migration: existing groups and frozen remaining tests
 ================================================================
 
-Recorded against committed state a018e99. The pending-cleanup/disclosure
-extension in the working tree is a draft and has not been run or qualified.
+Existing groups were inventoried against committed state a018e99. The frozen
+F1/F2 pending-cleanup/disclosure extension has now passed locally; its code is
+still in the working tree, pending audit and commit. Passing these cases does
+not establish completion of the whole migration.
 Counts below identify recorded runs, not coverage or completion scores.
 
 Scope lock: explicit user instruction
@@ -107,7 +109,7 @@ Existing provider test groups
 Recorded validation state
 ---------------------------
 Latest maintained unit run: 495 tests OK, one existing skip
-(/tmp/nmrpeak-active-hold-unit.log). Latest maintained integration run: 52 OK
+(/tmp/nmrpeak-pending-cleanup-unit.log). Latest maintained integration run: 52 OK
 (/tmp/nmrpeak-unresponsive-channel-fixed-integration.log).
 The committed hold/shared-observer slice has five exit-zero installed campaigns:
 both hold directions, both changed active-kill callers and post-capture kill.
@@ -117,8 +119,8 @@ Use DOCKER_CONTEXT=science and WHEELHOUSE=/home/ra/Downloads/wheelhouse on Make'
 command line. SDK campaigns additionally use PRIVACY_TESTS=0. Do not use the
 aggregate make test for this acceptance: it includes deferred repository checks.
 
-Frozen tests still to finish
------------------------------
+Frozen remaining new-test set: F1/F2, now run
+---------------------------------------------
 F1. HF scientific failure and pending cleanup; CHF serves the healthy work.
     Existing lane selection: SCIENTIFIC_ACTIVE_FAULT=hf-cleanup.
 F2. CHF scientific failure and pending cleanup; HF serves the healthy work.
@@ -154,9 +156,33 @@ claims and acceptance checks are:
    exact owned test resources are removed. Local durable acceptance is proved;
    central API acceptance is not claimed.
 
-The current draft implements this intended scenario but is UNRUN and unqualified.
-Fixes needed to make these two cases satisfy these claims stay within this set.
-There is no standing authorization for an additional regression if a fix is needed.
+F1 passed in /tmp/nmrpeak-pending-cleanup-hf-fixed; F2 passed in
+/tmp/nmrpeak-pending-cleanup-chf-first. Both maintained commands exited zero.
+Their cleanup-finished.json artifacts record a verified healthy delivery while
+the original cleanup control was unsettled, followed by scientific close and
+native/scratch settlement. Offering withdrawal took 0.075 and 0.077 seconds,
+respectively. Both native retirements exited normally with return code zero.
+
+The first F1 run, /tmp/nmrpeak-pending-cleanup-hf-first, failed an overstrict
+test assertion that original_exit must be absent. Normal graceful SDK retirement
+can report original_exit=0; that fact does not turn the confirmed scientific
+failure into an unexpected worker crash. The assertion was corrected within F1
+and the failed run retained. No additional test case was introduced.
+
+Exact invocation for each accepted run (substitute only the listed pair):
+  make test/scientific-service DOCKER_CONTEXT=science \
+    WHEELHOUSE=/home/ra/Downloads/wheelhouse \
+    SCIENTIFIC_IMAGES=/tmp/nmrpeak-observation-installed-images.json \
+    SCIENTIFIC_BASELINE=/tmp/nmrpeak-observation-baseline/result.json \
+    SCIENTIFIC_OUTPUT=<output> SCIENTIFIC_ACTIVE_FAULT=<selection>
+  F1: <output>=/tmp/nmrpeak-pending-cleanup-hf-fixed; <selection>=hf-cleanup
+  F2: <output>=/tmp/nmrpeak-pending-cleanup-chf-first; <selection>=chf-cleanup
+Outer logs are <output>.log. Existing unit tests passed before the installed
+oracle correction; both final installed runs directly exercised that correction.
+
+No new tests remain authorized beyond F1/F2. Their passing does not reopen the
+set. Any fixes needed after audit stay within the fixed claims above. There is
+no standing authorization for an additional regression if a fix is needed.
 
 No additional structured/prose token-parity test is currently justified. Existing
 proof composes equal route-bound runner inputs, the deterministic common tokenizer,
