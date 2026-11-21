@@ -8,7 +8,6 @@ families/nmrpeak/bart-base/config.json
 families/nmrpeak/bart-base/source.json
 families/nmrpeak/checkpoint_file.py
 families/nmrpeak/runner_runtime.py
-families/nmrpeak/runner_worker.py
 families/nmrpeak/source-closure.paths
 families/nmrpeak/source-closure.sha256
 families/nmrpeak/targets/cpu-x86_64/requirements.lock
@@ -17,14 +16,13 @@ families/nmrpeak/unicore-closure.sha256
 models/nmrpeak_hf_v1/runner/Dockerfile.runner
 models/nmrpeak_hf_v1/runner/Dockerfile.runner.dockerignore
 models/nmrpeak_hf_v1/runner/runtime.py
-models/nmrpeak_hf_v1/runner/worker.py
 nmrpeak_provider/__init__.py
 nmrpeak_provider/canonical_json.py
 nmrpeak_provider/diagnostic_text.py
 nmrpeak_provider/failure_message.py
 nmrpeak_provider/hf_binding.py
-nmrpeak_provider/hf_runner_protocol.py
 nmrpeak_provider/hf_science.py
+nmrpeak_provider/input_rejection.py
 nmrpeak_provider/native_launcher.py
 nmrpeak_provider/native_policy.py
 nmrpeak_provider/nmrpeak_binding.py
@@ -35,7 +33,6 @@ nmrpeak_provider/product.py
 nmrpeak_provider/product_decode.py
 nmrpeak_provider/product_input.py
 nmrpeak_provider/product_result.py
-nmrpeak_provider/runner_protocol.py
 nmrpeak_provider/scientific_state.py
 repository_checks/nmrpeak_source.py
 requirements-native.lock

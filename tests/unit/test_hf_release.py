@@ -7,7 +7,7 @@ import unittest
 import zipfile
 
 from nmrpeak_provider.canonical_json import canonical_json_bytes, parse_canonical_json_bytes
-from nmrpeak_provider.hf_runner_protocol import HF_RUNNER_CONTRACT_ID
+from nmrpeak_provider.scientific_contract import HF_ARCHIVED_RUNNER_CONTRACT_ID
 from nmrpeak_provider.product import HF_OFFERING
 from nmrpeak_provider.product_result import HF_RESULT_IDENTITY, NMRPEAK_SOURCE_CLOSURE_REF
 from repository_checks.hf_release import (
@@ -40,7 +40,7 @@ class HfReleaseTests(unittest.TestCase):
         document = parse_canonical_json_bytes(raw)
         self.assertEqual(document["analysis_kind_ref"], HF_OFFERING.analysis_kind_ref)
         self.assertEqual(document["runner_ref"], HF_RESULT_IDENTITY.runner_ref)
-        self.assertEqual(document["runner_contract_id"], HF_RUNNER_CONTRACT_ID)
+        self.assertEqual(document["runner_contract_id"], HF_ARCHIVED_RUNNER_CONTRACT_ID)
         self.assertEqual(
             document["decode_policy_id"],
             HF_RESULT_IDENTITY.decode_policy.decode_policy_id,

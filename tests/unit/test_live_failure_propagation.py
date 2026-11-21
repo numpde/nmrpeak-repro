@@ -10,7 +10,7 @@ import unittest
 
 from nmrpeak_provider.input_issue_message import render_direct_runner_rejection
 from nmrpeak_provider.canonical_json import parse_canonical_json_bytes
-from nmrpeak_provider.hf_runner_protocol import HF_RUNNER_CONTRACT_ID
+from nmrpeak_provider.scientific_contract import HF_ARCHIVED_RUNNER_CONTRACT_ID
 from nmrpeak_provider.product import HF_OFFERING, NMRPEAK_PRODUCT
 from nmrpeak_provider.product_input import ChfModelInput, HfModelInput, parse_job_input
 from nmrpeak_provider.product_result import HF_RESULT_IDENTITY, ProviderResultFacts, canonical_result_bytes
@@ -283,7 +283,7 @@ class LiveFailurePropagationTests(unittest.TestCase):
         }
         facts = ProviderResultFacts(
             HF_RESULT_IDENTITY,
-            HF_RUNNER_CONTRACT_ID,
+            HF_ARCHIVED_RUNNER_CONTRACT_ID,
             artifact["checkpoint_sha256"],
             artifact["image_input_id"],
         )
@@ -308,7 +308,7 @@ class LiveFailurePropagationTests(unittest.TestCase):
             ["CCO"],
             ProviderResultFacts(
                 HF_RESULT_IDENTITY,
-                HF_RUNNER_CONTRACT_ID,
+                HF_ARCHIVED_RUNNER_CONTRACT_ID,
                 artifact["checkpoint_sha256"],
                 artifact["image_input_id"],
             ),

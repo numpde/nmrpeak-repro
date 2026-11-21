@@ -17,8 +17,8 @@ from nmrpeak_provider.attempt_journal import (
     TerminalPending,
 )
 from nmrpeak_provider.attempt_journal_store import AttemptJournalStore
-from nmrpeak_provider.chf_runner_protocol import CHF_RUNNER_CONTRACT_ID
-from nmrpeak_provider.hf_runner_protocol import HF_RUNNER_CONTRACT_ID
+from nmrpeak_provider.scientific_contract import CHF_ARCHIVED_RUNNER_CONTRACT_ID
+from nmrpeak_provider.scientific_contract import HF_ARCHIVED_RUNNER_CONTRACT_ID
 from nmrpeak_provider.lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE
 from nmrpeak_provider.product_input import InputRejectionReason
 from nmrpeak_provider.product_result import (
@@ -38,13 +38,13 @@ from nmrpeak_provider.generation_runtime import GenerationLane, GenerationRuntim
 FROZEN_GENERATION_ID = "sha256:" + "4" * 64
 CHF_FACTS = ProviderResultFacts(
     identity=CHF_RESULT_IDENTITY,
-    runner_contract_id=CHF_RUNNER_CONTRACT_ID,
+    runner_contract_id=CHF_ARCHIVED_RUNNER_CONTRACT_ID,
     checkpoint_ref="sha256:" + "5" * 64,
     image_input_ref="sha256:" + "6" * 64,
 )
 HF_FACTS = ProviderResultFacts(
     identity=HF_RESULT_IDENTITY,
-    runner_contract_id=HF_RUNNER_CONTRACT_ID,
+    runner_contract_id=HF_ARCHIVED_RUNNER_CONTRACT_ID,
     checkpoint_ref="sha256:" + "7" * 64,
     image_input_ref="sha256:" + "8" * 64,
 )

@@ -30,7 +30,10 @@ from nmrpeak_provider.nmrpeak_science import GeneratedCandidates, NmrpeakContrib
 from nmrpeak_provider.provider_config import RunnerDeadlines
 from nmrpeak_provider.scientific_execution import ScientificOffering, prepare_scientific_offering
 from nmrpeak_provider.scientific_contract import HF_SCIENTIFIC_CONTRACT_ID, CHF_SCIENTIFIC_CONTRACT_ID
-from tests.fakes.native_runner import lane_contract
+from nmrpeak_provider.hf_binding import HfRunnerInput
+from nmrpeak_provider.chf_binding import ChfRunnerInput, ChfRunnerCarbonPeak
+from nmrpeak_provider.nmrpeak_binding import RunnerProtonPeak
+from nmrpeak_provider.product_result import HF_RESULT_IDENTITY, CHF_RESULT_IDENTITY, ProviderResultFacts
 from tests.fakes.scientific_contribution import CheckpointFreeHf, CheckpointFreeChf, installed_sdk_receipt
 
 
@@ -38,9 +41,17 @@ DEADLINES = RunnerDeadlines(5, 5, 5, 5, 10, close_seconds=1)
 
 
 def scientific_lane_contract(name):
-    facts, _, _, model_input = lane_contract(name)
-    contract = HF_SCIENTIFIC_CONTRACT_ID if name == "hf" else CHF_SCIENTIFIC_CONTRACT_ID
-    return replace(facts, runner_contract_id=contract), model_input
+    formula = "C2H6O"
+    protons = (RunnerProtonPeak("1.25", 3, "t", "7.1_"),)
+    model_input = (HfRunnerInput(formula, protons) if name == "hf" else
+                   ChfRunnerInput(formula, protons, (ChfRunnerCarbonPeak("70.4"),)))
+    facts = ProviderResultFacts(
+        identity=HF_RESULT_IDENTITY if name == "hf" else CHF_RESULT_IDENTITY,
+        runner_contract_id=HF_SCIENTIFIC_CONTRACT_ID if name == "hf" else CHF_SCIENTIFIC_CONTRACT_ID,
+        checkpoint_ref="sha256:" + "4" * 64,
+        image_input_ref="sha256:" + "5" * 64,
+    )
+    return facts, model_input
 
 
 @contextmanager

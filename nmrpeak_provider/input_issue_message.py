@@ -7,10 +7,10 @@ import re
 from .diagnostic_text import diagnostic_text
 from .failure_message import is_failure_message
 from .product_input import MAX_JOB_INPUT_BYTES, InputIssue, InputRejectionReason
-from .runner_protocol import (
+from .input_rejection import (
     MAXIMUM_TOKENIZED_INPUT_LENGTH,
-    RunnerRejectionReason,
-    runner_rejection_diagnostic,
+    NmrpeakInputRejectionReason,
+    input_rejection_diagnostic,
 )
 
 
@@ -119,8 +119,8 @@ def render_candidate_correction(issue: InputIssue) -> str:
 def render_direct_runner_rejection(token_count: int) -> str:
     """Publish a measured direct-input constraint without runner-authored prose."""
 
-    runner_rejection_diagnostic(
-        RunnerRejectionReason.TOKEN_LIMIT_EXCEEDED, token_count
+    input_rejection_diagnostic(
+        NmrpeakInputRejectionReason.TOKEN_LIMIT_EXCEEDED, token_count
     )
     message = (
         f"Input rejected: this complete input produced {token_count} tokenizer tokens; "

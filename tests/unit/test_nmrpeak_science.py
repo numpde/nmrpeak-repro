@@ -18,7 +18,7 @@ from nmrpeak_provider.hf_science import HfContribution
 from nmrpeak_provider.chf_binding import ChfRunnerInput, ChfRunnerCarbonPeak
 from nmrpeak_provider.chf_science import ChfContribution
 from nmrpeak_provider.nmrpeak_science import NmrpeakContribution, GeneratedCandidates, PreparationReport
-from nmrpeak_provider.runner_protocol import RunnerRejectionReason
+from nmrpeak_provider.input_rejection import NmrpeakInputRejectionReason
 from tests.unit.test_nmrpeak_runner_runtime import FakeLoadModules
 
 
@@ -153,7 +153,7 @@ class NmrpeakScienceTests(unittest.IsolatedAsyncioTestCase):
             contribution.prepare(model_input=HfRunnerInput("OVER", ()))
         self.assertEqual(caught.exception.code, "token_limit_exceeded")
         self.assertEqual(stack.generations, [])
-        for reason in (RunnerRejectionReason.TOKENIZER_EMPTY_OUTPUT, RunnerRejectionReason.DICTIONARY_TOKEN_MISSING):
+        for reason in (NmrpeakInputRejectionReason.TOKENIZER_EMPTY_OUTPUT, NmrpeakInputRejectionReason.DICTIONARY_TOKEN_MISSING):
             with self.subTest(reason=reason):
                 fault = NmrpeakRuntimeInputRejected(reason)
                 with patch.object(contribution.runtime, "prepare", side_effect=fault):

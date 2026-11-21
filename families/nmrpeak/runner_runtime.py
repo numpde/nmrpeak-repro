@@ -10,10 +10,10 @@ from typing import BinaryIO, Callable, Protocol
 from nmrpeak_provider.canonical_json import JsonValue
 from nmrpeak_provider.product_decode import DecodePolicy
 from nmrpeak_provider.scientific_state import PreparedNmrpeakInput
-from nmrpeak_provider.runner_protocol import (
+from nmrpeak_provider.input_rejection import (
     MAXIMUM_TOKENIZED_INPUT_LENGTH,
-    RunnerRejectionReason,
-    runner_rejection_diagnostic,
+    NmrpeakInputRejectionReason,
+    input_rejection_diagnostic,
 )
 
 
@@ -37,13 +37,13 @@ class NmrpeakRuntimeInputRejected(ValueError):
     """The loaded tokenizer deterministically rejects one complete input."""
 
     def __init__(
-        self, reason: RunnerRejectionReason, token_count: int | None = None
+        self, reason: NmrpeakInputRejectionReason, token_count: int | None = None
     ) -> None:
-        if type(reason) is not RunnerRejectionReason:
+        if type(reason) is not NmrpeakInputRejectionReason:
             raise TypeError("NMRPeak runtime rejection requires a closed reason")
         self.reason = reason
         self.token_count = token_count
-        super().__init__(runner_rejection_diagnostic(reason, token_count))
+        super().__init__(input_rejection_diagnostic(reason, token_count))
 
 
 class NmrpeakInferenceStack(Protocol):
@@ -71,11 +71,11 @@ class NmrpeakRuntime:
         tokens = self._stack.tokenize(self._materialize(model_input))
         if not tokens:
             raise NmrpeakRuntimeInputRejected(
-                RunnerRejectionReason.TOKENIZER_EMPTY_OUTPUT
+                NmrpeakInputRejectionReason.TOKENIZER_EMPTY_OUTPUT
             )
         if len(tokens) > MAXIMUM_TOKENIZED_INPUT_LENGTH:
             raise NmrpeakRuntimeInputRejected(
-                RunnerRejectionReason.TOKEN_LIMIT_EXCEEDED, len(tokens)
+                NmrpeakInputRejectionReason.TOKEN_LIMIT_EXCEEDED, len(tokens)
             )
 
         return PreparedNmrpeakInput(len(tokens), self._stack.encode(tokens))
@@ -178,7 +178,7 @@ class LoadedNmrpeakStack:
         model_tokens = tuple(str(token) for token in tokens)
         if any(token not in self._dictionary for token in model_tokens):
             raise NmrpeakRuntimeInputRejected(
-                RunnerRejectionReason.DICTIONARY_TOKEN_MISSING
+                NmrpeakInputRejectionReason.DICTIONARY_TOKEN_MISSING
             )
         return model_tokens
 

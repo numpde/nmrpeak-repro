@@ -38,7 +38,7 @@ _DIAGNOSTIC_PRODUCERS = frozenset({
     "provider", "runner", "interpreter", "interpreter_candidate",
 })
 # Reviewed, source-free reasons from InputRejectionReason,
-# RunnerRejectionReason, InterpreterUnavailableReason, and the two fixed
+# NmrpeakInputRejectionReason, InterpreterUnavailableReason, and the two fixed
 # preparation outcomes. Keep this list explicit at the persistence boundary.
 _DIAGNOSTIC_REASONS = frozenset({
     "document_too_large", "empty_input", "disallowed_control", "invalid_utf8",

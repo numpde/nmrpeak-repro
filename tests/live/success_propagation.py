@@ -30,8 +30,8 @@ from nmrpeak_provider.product_result import (
     canonical_result_bytes,
 )
 from nmrpeak_provider.canonical_json import CanonicalJsonError, parse_canonical_json_bytes
-from nmrpeak_provider.chf_runner_protocol import CHF_RUNNER_CONTRACT_ID
-from nmrpeak_provider.hf_runner_protocol import HF_RUNNER_CONTRACT_ID
+from nmrpeak_provider.scientific_contract import CHF_ARCHIVED_RUNNER_CONTRACT_ID
+from nmrpeak_provider.scientific_contract import HF_ARCHIVED_RUNNER_CONTRACT_ID
 from tests.live.failure_propagation import (
     LANES,
     LiveTestError,
@@ -53,8 +53,8 @@ STATE_SCHEMA_ID = "nmrpeak.live_success_propagation.state.v1"
 RESULT_LIST_SCHEMA_ID = "nmr.job.analysis_result.list.response.v1"
 RESULT_READ_SCHEMA_ID = "nmr.job.analysis_result.read.response.v1"
 EXPECTED_RUNNER_CONTRACTS = {
-    "hf": HF_RUNNER_CONTRACT_ID,
-    "chf": CHF_RUNNER_CONTRACT_ID,
+    "hf": HF_ARCHIVED_RUNNER_CONTRACT_ID,
+    "chf": CHF_ARCHIVED_RUNNER_CONTRACT_ID,
 }
 RESULT_REF_PATTERN = re.compile(r"^analysis_result:sha256:[0-9a-f]{64}$")
 

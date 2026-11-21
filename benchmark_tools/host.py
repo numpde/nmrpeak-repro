@@ -107,7 +107,7 @@ def image_spec(role, input_id, revision):
                          (("io.numpde.nmrpeak.runner.ref", role),
                           ("io.numpde.nmrpeak.runner.target", "cpu-x86_64")),
                          ("/usr/local/bin/python3.12", "-P", "-m",
-                          "nmrpeak_provider.native_launcher", role, f"models.{role}.runner.worker"))
+                          "nmrpeak_provider.native_launcher", role, "provider_core.process_worker"))
 
 
 @contextmanager

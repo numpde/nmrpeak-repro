@@ -18,9 +18,9 @@ from families.nmrpeak.runner_runtime import (
     load_nmrpeak_runtime,
 )
 from nmrpeak_provider.product_decode import HF_DECODE_POLICY
-from nmrpeak_provider.runner_protocol import (
-    RUNNER_REJECTION_DIAGNOSTICS,
-    RunnerRejectionReason,
+from nmrpeak_provider.input_rejection import (
+    INPUT_REJECTION_DIAGNOSTICS,
+    NmrpeakInputRejectionReason,
 )
 
 
@@ -190,10 +190,10 @@ class NmrpeakRunnerRuntimeTests(unittest.TestCase):
             )
         self.assertEqual(
             str(raised.exception),
-            RUNNER_REJECTION_DIAGNOSTICS[RunnerRejectionReason.DICTIONARY_TOKEN_MISSING],
+            INPUT_REJECTION_DIAGNOSTICS[NmrpeakInputRejectionReason.DICTIONARY_TOKEN_MISSING],
         )
         self.assertIs(
-            raised.exception.reason, RunnerRejectionReason.DICTIONARY_TOKEN_MISSING
+            raised.exception.reason, NmrpeakInputRejectionReason.DICTIONARY_TOKEN_MISSING
         )
         self.assertEqual(dictionary.tokens, ("formula_ele_Cl",))
         self.assertEqual(model.generate_calls, [])

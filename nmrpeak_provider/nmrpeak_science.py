@@ -44,12 +44,12 @@ class NmrpeakContribution(sdk.Contribution):
         """Keep encoded input in child custody; only token-limit refusals are correctable."""
 
         from families.nmrpeak.runner_runtime import NmrpeakRuntimeInputRejected
-        from .runner_protocol import RunnerRejectionReason
+        from .input_rejection import NmrpeakInputRejectionReason
 
         try:
             prepared = self.runtime.prepare(model_input)
         except NmrpeakRuntimeInputRejected as error:
-            if error.reason is RunnerRejectionReason.TOKEN_LIMIT_EXCEEDED:
+            if error.reason is NmrpeakInputRejectionReason.TOKEN_LIMIT_EXCEEDED:
                 raise ScientificRejection(code="token_limit_exceeded", message=str(error)) from None
             raise
         return sdk.ScientificReturn(

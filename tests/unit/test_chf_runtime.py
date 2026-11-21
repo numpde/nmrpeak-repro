@@ -7,7 +7,7 @@ from pathlib import Path
 import unittest
 
 from families.nmrpeak.runner_runtime import NmrpeakRuntimeInputRejected
-from nmrpeak_provider.runner_protocol import RunnerRejectionReason
+from nmrpeak_provider.input_rejection import NmrpeakInputRejectionReason
 from nmrpeak_provider.chf_binding import (
     ChfRunnerCarbonPeak,
     ChfRunnerInput,
@@ -70,8 +70,8 @@ class ChfRuntimeTests(unittest.TestCase):
                     runtime.prepare(MODEL_INPUT)
                 self.assertIs(
                     raised.exception.reason,
-                    RunnerRejectionReason.TOKENIZER_EMPTY_OUTPUT
-                    if token_count == 0 else RunnerRejectionReason.TOKEN_LIMIT_EXCEEDED,
+                    NmrpeakInputRejectionReason.TOKENIZER_EMPTY_OUTPUT
+                    if token_count == 0 else NmrpeakInputRejectionReason.TOKEN_LIMIT_EXCEEDED,
                 )
                 self.assertEqual(
                     raised.exception.token_count,

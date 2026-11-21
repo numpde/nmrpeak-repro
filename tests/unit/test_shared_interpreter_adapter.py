@@ -19,7 +19,6 @@ from nmrpeak_provider.interpreter_policy import InterpreterPolicy
 from nmrpeak_provider.lifecycle_lane import HF_LIFECYCLE_LANE
 from nmrpeak_provider.openai_chat_interpreter import OpenAIChatEndpointSpec, load_openai_chat_endpoint_specs
 from nmrpeak_provider.product_input import SUPPORTED_MULTIPLICITIES
-from nmrpeak_provider.runner_session import ValidatedRunnerRequest
 from tests.fakes.interpreter_values import HF_VALUE
 from tests.fakes.model_http import LoopbackHTTP, Reply
 
@@ -130,7 +129,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
                                            SimpleNamespace(configuration_id="second", api_key="key-two")),
                                           InterpreterPolicy(interpretation_timeout_seconds=30))
         session = configured.new_session()
-        accepted = ValidatedRunnerRequest(object(), object())
+        accepted = object()
         validate = AsyncMock(return_value=accepted)
         failure = RuntimeError("diagnostic recipient failed")
         def fail_diagnostic(_event):
@@ -162,7 +161,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
             configured = InputInterpreter((SimpleNamespace(configuration_id="first", api_key="key-one"),),
                                           InterpreterPolicy(interpretation_timeout_seconds=30))
         session = configured.new_session()
-        accepted = ValidatedRunnerRequest(object(), object())
+        accepted = object()
         validate = AsyncMock(return_value=accepted)
         with self.assertRaises(ConversationRetirementFailed):
             await session.validate_freeform_input_async(
@@ -192,7 +191,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
             configured = InputInterpreter((SimpleNamespace(configuration_id="first", api_key="key-one"),),
                                           InterpreterPolicy(interpretation_timeout_seconds=30))
         session = configured.new_session()
-        accepted = ValidatedRunnerRequest(object(), object())
+        accepted = object()
         try:
             result = await session.validate_freeform_input_async(
                 source=b"A source", lane=HF_LIFECYCLE_LANE, validate_input=AsyncMock(return_value=accepted),
@@ -230,7 +229,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
                                            SimpleNamespace(configuration_id="second", api_key="key-two")),
                                           InterpreterPolicy(interpretation_timeout_seconds=30))
         session = configured.new_session()
-        accepted = ValidatedRunnerRequest(object(), object())
+        accepted = object()
         validate = AsyncMock(return_value=accepted)
         with patch("nmrpeak_provider.interpretation_capability._InterpretationCapability.construct_interpretation") as construct, \
              patch.object(type(HF_LIFECYCLE_LANE), "bind_runner_input", return_value=object()):

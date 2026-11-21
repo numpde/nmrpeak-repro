@@ -23,7 +23,7 @@ from nmrpeak_provider.canonical_json import canonical_json_bytes
 from nmrpeak_provider.interpreter import InterpreterUnavailableReason
 from nmrpeak_provider.product_input import InputRejectionReason
 from tests.fakes.retained_journal import complete_command, failure_command, entered_record, retained_terminal
-from nmrpeak_provider.runner_protocol import RunnerRejectionReason
+from nmrpeak_provider.input_rejection import NmrpeakInputRejectionReason
 
 
 ATTEMPT_REF = "execution_attempt:sha256:" + "a" * 64
@@ -34,7 +34,7 @@ class AttemptJournalRecordTests(unittest.TestCase):
     def test_persisted_diagnostic_reason_catalog_is_exhaustive(self) -> None:
         expected = {
             *(reason.value for reason in InputRejectionReason),
-            *(reason.value for reason in RunnerRejectionReason),
+            *(reason.value for reason in NmrpeakInputRejectionReason),
             *(reason.value for reason in InterpreterUnavailableReason),
             "model_report",
             "runner_candidate_rejected",

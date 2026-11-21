@@ -24,7 +24,8 @@ from nmrpeak_provider.product_result import canonical_result_bytes
 from nmrpeak_provider.run_generation import run_generation_fingerprint
 from tests.fakes.scientific_service import scientific_lane
 from tests.fakes.interpreter_values import HF_VALUE, VALUE
-from tests.unit.test_runner_session import ATTEMPT_KEY, ATTEMPT_REF
+ATTEMPT_REF = "execution_attempt:sha256:" + "2" * 64
+ATTEMPT_KEY = "nmrpeak-provider.v1:" + "3" * 64
 
 
 def calls(witness, phase):

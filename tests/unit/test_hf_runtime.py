@@ -7,9 +7,9 @@ from families.nmrpeak.runner_runtime import (
     NmrpeakRuntimeInputRejected,
     TokenizerMode,
 )
-from nmrpeak_provider.runner_protocol import (
-    RunnerRejectionReason,
-    runner_rejection_diagnostic,
+from nmrpeak_provider.input_rejection import (
+    NmrpeakInputRejectionReason,
+    input_rejection_diagnostic,
 )
 from models.nmrpeak_hf_v1.runner.runtime import HF_TOKENIZER_MODE, NmrpeakHfRuntime
 from nmrpeak_provider.hf_binding import HfRunnerInput
@@ -71,8 +71,8 @@ class HfRuntimeTests(unittest.TestCase):
                     runtime.prepare(MODEL_INPUT)
                 self.assertIs(
                     raised.exception.reason,
-                    RunnerRejectionReason.TOKENIZER_EMPTY_OUTPUT
-                    if token_count == 0 else RunnerRejectionReason.TOKEN_LIMIT_EXCEEDED,
+                    NmrpeakInputRejectionReason.TOKENIZER_EMPTY_OUTPUT
+                    if token_count == 0 else NmrpeakInputRejectionReason.TOKEN_LIMIT_EXCEEDED,
                 )
                 self.assertEqual(
                     raised.exception.token_count,
@@ -83,7 +83,7 @@ class HfRuntimeTests(unittest.TestCase):
         self.assertEqual(MAXIMUM_TOKENIZED_INPUT_LENGTH, 511)
         self.assertIn(
             str(MAXIMUM_TOKENIZED_INPUT_LENGTH),
-            runner_rejection_diagnostic(RunnerRejectionReason.TOKEN_LIMIT_EXCEEDED, 512),
+            input_rejection_diagnostic(NmrpeakInputRejectionReason.TOKEN_LIMIT_EXCEEDED, 512),
         )
 
     def test_hf_owns_the_pinned_proton_and_formula_tokenizer_mode(self) -> None:

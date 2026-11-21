@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from nmrpeak_provider.chf_runner_protocol import CHF_RUNNER_CONTRACT_ID
+from nmrpeak_provider.scientific_contract import CHF_ARCHIVED_RUNNER_CONTRACT_ID
 from nmrpeak_provider.product import CHF_OFFERING
 from nmrpeak_provider.product_result import CHF_RESULT_IDENTITY
 from repository_checks.checkpoint_release import (
@@ -30,7 +30,7 @@ CHF_RELEASE_SPEC = CheckpointReleaseSpec(
     lane_name="CHF",
     schema_id=SCHEMA_ID,
     runner_ref=RUNNER_REF,
-    runner_contract_id=CHF_RUNNER_CONTRACT_ID,
+    runner_contract_id=CHF_ARCHIVED_RUNNER_CONTRACT_ID,
     analysis_kind_ref=CHF_OFFERING.analysis_kind_ref,
     decode_policy_id=CHF_RESULT_IDENTITY.decode_policy.decode_policy_id,
     archive_member=ARCHIVE_MEMBER,
