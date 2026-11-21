@@ -1,0 +1,201 @@
+Installed scientific service: local success qualification
+==========================================================
+
+The maintained test/scientific-service lane runs unchanged installed production
+provider_main/native_launcher/process_worker entrypoints with both real
+checkpoints. Scripted local TLS API/model peers and the installed SDK's actual
+shared-delivery queue supply the external boundaries. No live deployment,
+central API, external persistent Job creation or push is involved.
+
+Artifacts and source
+---------------------
+Runtime images and SDK candidate are the corrected 4f9f4e5 image set recorded in
+note 021. The SDK wheel is 594f71b20a16344ad4013e31c1c5a96b72664303a2c2dfb7d363573dc5672eb6,
+source candidate 384faf4639f4d68c53845b22f637b8e1eefc78cd. The lane independently
+reads all 138 noncache SDK members in each immutable image and compares them with
+the pinned wheel; installed provider runtime source inventories (71 parent,
+24 HF, 24 CHF files) match the exact committed image-input manifests and bytes.
+Metadata imports do not load Torch. This goes beyond trusting supplied labels
+or the installed distribution's own recorded file list.
+
+References are benchmark/20261015T065506.188575Z-4331147244aa. They are synthetic
+calculation references without reference molecular structures; exact agreement
+establishes calculation parity for these cases, not chemical accuracy.
+HF checkpoint abab0ff1e6787edfdf268312fba7605f090596c60335307b101357915b77d4a6;
+CHF checkpoint 375ecd6db031300d2f301a0eb7042c3f42cbd527b17d110e3f0a3d47eecc3a02.
+The existing immutable checkpoint volumes are reused read-only.
+
+The source/helper files, commands and observations are retained beneath
+/tmp/nmrpeak-installed-service-qualification. Each run captures its exact ignored-
+file-free source snapshot. No scientific numerical implementation or seed-reset
+behavior was changed by this qualification lane.
+
+Selected budget, before calculation runs
+-----------------------------------------
+plan.json was selected before these real service runs (2026-11-21 03:45:31 UTC).
+The test overlay uses 4 CPU/12 GiB/no extra swap/256 PIDs per runner and
+1 CPU/256 MiB/64 PIDs for the adapter: fixed three-container sum 9 CPUs,
+26038239232 memory bytes, 576 PIDs. Tmpfs and shared memory are included within
+each member's memory ceiling. This is not a single shared kernel aggregate cap
+or a host reservation. Production's checked-in 8-CPU/32-GiB runner limits are
+unchanged. Adoption of the smaller profile remains a separate deployment change.
+The fixture peer/proxy/delivery uses a separate 1 CPU/512 MiB/128 PIDs; one-shot
+initialization and bounded metadata probes precede the complete service.
+
+Engine observations and existing workload usage are retained in the adjacent
+engine-memory/existing-usage files. Existing services were not stopped or changed.
+The lane checks current available memory against its selected budget plus
+headroom and serializes cooperating runs at the engine endpoint. Noncooperating
+workloads can still contend; no global engine admission guarantee is claimed.
+
+Warm small/medium route acceptance threshold: 120 seconds measured from original
+START to durable local handoff. It is checked on arrival, not a universal
+per-route execution timer. Overall observation budget: 600 seconds; startup
+observation maximum: 240 seconds. Selected fault-control/withdrawal/healthy-
+sibling thresholds in plan.json remain untested by this success lane.
+
+Performed commands and results
+--------------------------------
+make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-service-4f9f4e5-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-installed-service-qualification/run-N DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+For later complete runs, test/unit was supplied as a second Make target.
+
+run-1 failed in fixture startup: SDK provider_proxy requires an actual interface
+name, unlike the generic proxy's special system setting. Corrected to lo. The
+existing networkless fixture runs it without adding capabilities. Exact proxy
+log and owned-resource containment are retained.
+run-2 failed before model startup: the generated signing credential omitted the
+canonical trailing newline. Corrected the fixture bytes, preserving actual SDK
+credential admission. Logs and owned cleanup are retained.
+run-3 passed six real calculations and local handoffs after these corrections.
+run-4 passed, adding original whole-campaign observation, per-route arrival-time
+measurement and pre-outer-stop child/scratch observations; 509 unit tests total: 508 passed,
+one ACL-dependent skip.
+run-5 passed after full eight-field provenance comparison and bounded owned
+metadata-probe lifecycle; 510 unit tests total: 509 passed, one ACL-dependent skip.
+run-6 passed after preserving cooperative probe containment: six exact reference
+handoffs, exactly two prose model requests, slowest route 4.305 seconds; provider
+stop 1.328 seconds. All four service containers exit zero without OOM. Both
+scientific children and native scratch are absent before stopping outer runners.
+510 unit tests total: 509 passed, one ACL-dependent skip. A later ordering correction defers
+installation probes until after signal-handler registration; run-7 below supplies
+the refreshed normal-run evidence.
+
+Each family executes A small structured → B medium structured → A small prose.
+Discovery is empty until initial worker samples; successor Jobs appear only
+after previous handoffs. The entire ordered raw ten-candidate arrays are compared
+independently with the archive, not passed through the production result builder
+as an oracle. Complete public provenance and original Attempt/provider binding
+are checked. Exact report bodies, selected inputs/references and proxy logs are
+exported before owned volumes are removed. Worker PID/start-time/native-operation
+samples are unchanged across the selected history; model-object identity and
+one-time loading are not inferred solely from those samples.
+
+Inspection files include compose.json, identity.json, started.json, installed
+inventories, ready-runtime.json, completed-runtime.json, result.json, exact
+fixture-artifacts/handoffs.jsonl, scientific-stop.json, stopped.json,
+stop-timings.json, commands.jsonl and fixture-containment.json. Only the four
+owned containers and eight fresh owned volumes are removed; the two external
+checkpoint volumes are excluded. Scientific shutdown observations and outer
+fixture containment remain separate facts.
+
+Remaining qualification
+-------------------------
+This lane does not establish actual model-object/encoded-tensor identity,
+rejected/abandoned intermediates, permission/fault/lost-reply campaigns through
+this entrypoint, post-possession child death, sibling failure availability,
+resource/control responsiveness under faults, denied-access/descriptor/lease
+proofs, diagnostic disclosure or maximum encoded payloads. The scripted API does
+not perform central authorization/signature validation or publication. The
+scripted model tests source-faithful prose plumbing, not interpretation quality.
+No complete note-013, merge, release or live-deployment acceptance is claimed.
+
+Signal ordering correction
+----------------------------
+The installation probes now execute after main registers the cooperative
+SIGINT/SIGTERM handlers; construction performs only admission/staging. The
+reviewed prior ordering could terminate the coordinator during a probe without
+observing that probe's original cleanup. Probe creation captures an immutable ID
+before starting work, and timed-out observations stop/remove that same owned ID.
+Unknown creation alone cannot start a process and retains its named ownership
+record. Metadata probes are sequential, networkless, read-only, capability-free,
+UID 65532, with 1 CPU/256 MiB/no swap/64 PIDs and no implicit volumes.
+
+The deterministic fault wrapper signal-wrapper.py invokes the maintained
+qualification main while holding only its first actual metadata probe for ten
+seconds. test-probe-sigterm.py sends real SIGTERM after observing that exact
+container running. probe-sigterm-command.json/log/result.json record the run:
+original container 0d85ba62455dcd095cfa530fd3ed0472ff83b8a3fe9800e365992a65462f0a6f
+was removed by its original ID; wrapper exited by observed KeyboardInterrupt
+(-2), 10.300 seconds after signal. No scientific service started. The handler
+requests stopping between bounded engine commands; it does not promise immediate
+interruption of an attached command. This fault wrapper is retained alongside
+the normal maintained Make commands, not presented as a production workload.
+
+Final normal lane evidence
+----------------------------
+make test/scientific-service test/unit SCIENTIFIC_IMAGES=/tmp/nmrpeak-service-4f9f4e5-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-installed-service-qualification/run-7 DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+/tmp/nmrpeak-installed-service-qualification/run-7.log: command exits zero.
+Six exact reference handoffs and complete provenance; two prose requests; maximum
+route arrival 4.303 seconds; provider stop 1.359 seconds. Both workers and scratch
+are absent before outer runner stop. All four service containers exit zero and
+are removed; eight fresh owned volumes are removed, excluding checkpoints.
+510 unit tests total: 509 passed, one ACL-dependent skip. No repository suite
+was selected; repository checks remain enabled, deferred and excluded.
+
+Read-only split reassessment of these actual sources/artifacts found no remaining
+blocking code/oracle defect for this success lane. Scientific success guarantee:
+9/10; workflow: 9/10 (maintainability 8/10); authority lens: criterion4 9/10,
+criterion5 8/10, criterion6 8/10. These do not meet the requested end-state bar
+and do not confer acceptance on the unperformed fault/authority obligations.
+The science reviewer disclosed consulting generic historical qualification
+memory, without prior ratings/findings; current source/evidence findings were
+independently checked. No desired score was supplied to reviewers.
+
+Successful owned cleanup and unknown cleanup are not conflated. Unresolved owned
+containers block subsequent qualification. A failed removal leaving only orphan
+volumes is recorded/preserved but does not block fresh state; it is not reported
+as completed cleanup. Docker client/daemon and noncooperating host failures retain
+their limits; cooperating serialization is not a general host resource reservation.
+
+Fresh panel and observation-budget correction
+-----------------------------------------------
+Three fresh-context reviewers inspected the current sources and run-7 artifacts
+independently, without prior findings, ratings, memory or a desired score. Their
+whole-migration note-013 ratings were:
+                            safety  structure  science/evidence
+1. Calculations               8        7             7
+2. Preparation/model          7        7             7
+3. Execution/effects          7        6             7
+4. Outcomes/handoffs          6        6             6
+5. Offering independence      2        3             4
+6. Installation/grants        6        7             6
+Qualification overall         5        6             5
+These differing assessments are retained, not averaged into an acceptance score.
+Safety and structure identified a concrete harness defect missed by the earlier
+reviews: a predicate could return success after its observation deadline. Science
+accepted the bounded success evidence without identifying that defect. All six
+recorded comparisons remain valid; the broader budget guarantee required a fix.
+
+Campaign and active nested observation deadlines now cap blocking observation
+commands. Wait checks happen before observation and before accepting success;
+final process sampling must also finish within the original campaign allowance.
+Containment retains its separate bounded command allowances after observation
+expires. Three focused regressions reject late success, reject zero-remainder
+observation and retain the independent containment allowance. Both reviewers who
+raised the defect independently inspected the correction and found it resolved;
+that source reassessment did not itself establish refreshed runtime results.
+
+make test/scientific-service test/unit SCIENTIFIC_IMAGES=/tmp/nmrpeak-service-4f9f4e5-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-installed-service-qualification/run-8 DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+run-8.log records the refreshed maintained command: six exact handoffs, two prose
+requests, maximum route arrival 4.203 seconds, provider stop 1.337 seconds. Both
+scientific workers and scratch are absent before outer shutdown; all four
+services exit zero without OOM; four owned containers and eight fresh volumes
+are removed. Unit suite: 513 tests total, 512 passed and one ACL-dependent skip.
+Repository checks remain enabled, deferred and excluded.
+
+The same panel confirmed that lane-local retirement currently escapes the shared
+task group and stops its sibling; startup and announcements also assume both
+offerings. This is a whole-migration implementation defect, not merely missing
+qualification. The old custom worker/client/framing path is still packaged and
+requires removal after extracting scientific limits/rejections to their owner.
+Neither finding is waived by this success lane or by its narrow acceptance.

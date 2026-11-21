@@ -1,0 +1,116 @@
+# Isolated local qualification. Production entrypoints are inherited unchanged.
+x-fixture: &fixture
+  image: ${NMRPEAK_TEST_IMAGE:?set exact test dependency image}
+  pull_policy: never
+  network_mode: none
+  init: true
+  user: "65532:65532"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  cpus: 1
+  mem_limit: 512m
+  memswap_limit: 512m
+  pids_limit: 128
+  restart: "no"
+  working_dir: /workspace
+  environment:
+    PROVIDER_CORE_IN_CONTAINER: "1"
+    PYTHONPATH: /workspace
+    PYTHONDONTWRITEBYTECODE: "1"
+    PYTHONUNBUFFERED: "1"
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+  volumes:
+    - type: bind
+      source: ${SCIENTIFIC_TEST_SNAPSHOT:?set source snapshot}
+      target: /workspace
+      read_only: true
+      bind: {create_host_path: false}
+    - type: bind
+      source: ${SCIENTIFIC_TEST_SELECTION:?set exact selection}
+      target: /selection.json
+      read_only: true
+      bind: {create_host_path: false}
+    - fixture-state:/fixture-state
+    - fixture-config:/fixture-config
+    - fixture-frozen:/fixture-frozen
+    - fixture-ipc:/fixture-ipc
+  labels:
+    io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
+  entrypoint: [python, -P, -B, /workspace/tests/installed/scientific_service_peer.py]
+
+services:
+  fixture:
+    <<: *fixture
+    command: [serve, --provider-ref, "${SCIENTIFIC_TEST_PROVIDER_REF:?set isolated provider}"]
+  initializer:
+    extends: {service: fixture}
+    user: "0:0"
+    cap_add: [CHOWN]
+    command: [initialize, --provider-ref, "${SCIENTIFIC_TEST_PROVIDER_REF:?set isolated provider}"]
+    volumes:
+      - provider-identity-lock:/fixture-identity
+      - provider-journal:/fixture-journal
+  provider:
+    restart: "no"
+    network_mode: service:fixture
+    volumes:
+      - type: volume
+        source: fixture-config
+        target: /run/config/nmrpeak-provider
+        read_only: true
+      - type: volume
+        source: fixture-frozen
+        target: /run/nmrpeak-provider/frozen
+        read_only: true
+      - type: volume
+        source: fixture-ipc
+        target: /fixture-ipc
+        read_only: true
+    labels:
+      io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
+  hf-runner:
+    restart: "no"
+    cpus: 4
+    mem_limit: 12g
+    memswap_limit: 12g
+    environment: {OMP_NUM_THREADS: "4", MKL_NUM_THREADS: "4"}
+    labels:
+      io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
+  chf-runner:
+    restart: "no"
+    cpus: 4
+    mem_limit: 12g
+    memswap_limit: 12g
+    environment: {OMP_NUM_THREADS: "4", MKL_NUM_THREADS: "4"}
+    labels:
+      io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
+
+volumes:
+  provider-identity-lock:
+    external: false
+    labels:
+      io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
+  provider-journal:
+    external: false
+    labels:
+      io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
+  hf-session:
+    labels:
+      io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
+  chf-session:
+    labels:
+      io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
+  fixture-state:
+    labels:
+      io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
+  fixture-config:
+    labels:
+      io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
+  fixture-frozen:
+    labels:
+      io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
+  fixture-ipc:
+    labels:
+      io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}

@@ -10,7 +10,7 @@ override export NMRPEAK_DOCKER_CONTEXT_INPUT_ORIGIN := $(origin DOCKER_CONTEXT)
 
 override NMRPEAK_DOCKER_TARGETS := \
 	benchmark benchmark/image/build benchmark/lock check/test-image \
-	test test/unit test/unit/benchmark test/contract test/integration test/repository test/repository/benchmark-image test/repository/bound-proxy test/repository/provider-image test/repository/image-wheel-report test/repository/operator-uid test/repository/wheelhouse-tool test/model-behavior-fixtures \
+	test/scientific-service test test/unit test/unit/benchmark test/contract test/integration test/repository test/repository/benchmark-image test/repository/bound-proxy test/repository/provider-image test/repository/image-wheel-report test/repository/operator-uid test/repository/wheelhouse-tool test/model-behavior-fixtures \
 	test/live/failure-propagation test/live/failure-propagation/observe \
 	test/live/success-propagation test/live/success-propagation/observe \
 	test-image/base/build runner/image/build runner/lock/stage runner/lock/compiler/check runner/wheelhouse/acquire provider/wheelhouse/acquire provider/image/build \
@@ -566,3 +566,13 @@ checkpoint/recover:
 	@test "$(origin CONFIRM)" = command\ line || { echo 'CONFIRM must be set on the make command line' >&2; exit 2; }
 	@PYTHON="$(PYTHON)" "$(REPOSITORY_ROOT)/scripts/checkpoint-volume.sh" \
 		recover "$$VOLUME_INPUT" "$$CONFIRM_INPUT"
+
+.PHONY: test/scientific-service
+test/scientific-service: private export SCIENTIFIC_IMAGES_INPUT := $(value SCIENTIFIC_IMAGES)
+test/scientific-service: private export SCIENTIFIC_OUTPUT_INPUT := $(value SCIENTIFIC_OUTPUT)
+test/scientific-service: check/test-image
+	@test "$(origin SCIENTIFIC_IMAGES)" = command\ line || { echo 'SCIENTIFIC_IMAGES must be selected on the command line' >&2; exit 2; }
+	@test "$(origin SCIENTIFIC_OUTPUT)" = command\ line || { echo 'SCIENTIFIC_OUTPUT must be selected on the command line' >&2; exit 2; }
+	@$(PYTHON) -P "$(REPOSITORY_ROOT)/scripts/scientific-service-test.py" \
+		--images "$$SCIENTIFIC_IMAGES_INPUT" --output "$$SCIENTIFIC_OUTPUT_INPUT" \
+		--fixture-image "$(NMRPEAK_TEST_IMAGE)"
