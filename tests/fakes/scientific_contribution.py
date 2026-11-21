@@ -5,6 +5,7 @@ from hashlib import sha256
 from importlib.metadata import distribution
 import json
 import os
+import signal
 import time
 
 from provider_core.scientific import AssetAccess
@@ -12,6 +13,12 @@ from provider_core.scientific import AssetAccess
 from nmrpeak_provider.chf_science import ChfContribution
 from nmrpeak_provider.hf_science import HfContribution
 from nmrpeak_provider.scientific_state import PreparedNmrpeakInput
+
+
+# SDK resolves this module on the worker main thread before constructing science.
+if ("NMRPEAK_FIXTURE_WITNESS" in os.environ
+        and (Path(os.environ["NMRPEAK_FIXTURE_WITNESS"]) / "ignore_term").exists()):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
 
 def installed_sdk_receipt():
@@ -30,8 +37,16 @@ class Stack:
     def close(self):
         with (self.witness / "closed").open("a") as stream:
             stream.write("closed\n")
+        if (self.witness / "block_close").exists():
+            (self.witness / "close_entered").touch()
+            deadline = time.monotonic() + 5
+            while not (self.witness / "release_close").exists():
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("fixture close barrier was not released")
+                time.sleep(0.005)
         if (self.witness / "fail_close").exists():
             raise RuntimeError("fixture scientific close failed")
+        (self.witness / "close_completed").touch()
 
 
 class Runtime:

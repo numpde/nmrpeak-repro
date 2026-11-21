@@ -147,3 +147,33 @@ Still required: connect the actual service to this owner and SDK Submissions,
 remove displaced scientific ownership, preserve known outcomes/result handoffs,
 implement healthy sibling availability within chosen enforced budgets, and finish
 the real-model scientific, payload, privacy and fault campaign in note 013.
+
+Physical blocked-close follow-up
+--------------------------------
+After 449b4fa, add a real installed-child failure-path witness to distinguish
+physical cleanup from a simulated overdue control. A fixture child ignores TERM
+and blocks scientific close. Its close-entry witness, live PID, pending original
+retirement and unavailable offering are observed before escalation. The SDK's
+original one-second scientific grace expires; the native supervisor's selected
+0.1-second TERM and KILL allowances force the child down. Its cleanup allowance
+is one second; the session retains its separate aggregate ten-second allowance.
+
+The native receipt records -SIGKILL and scratch release, the actual PID is gone,
+and original_exit remains absent because this was deliberate stopping. The
+scientific close-completed witness stays absent. Retirement remains unconfirmed;
+reobservation retains the same causes and operation identity without another host
+retirement request or scientific close invocation. Fixture teardown is not the
+successful kill witness. These are fixture-budget observations, not production
+cleanup timing or general descendant containment.
+
+Initial /tmp/nmrpeak-scientific-offering-blocked-close.log failed (507 tests,
+one error, one skip): the factory ran on an SDK executor thread and could not
+install a signal handler. Module resolution on the actual worker main thread
+corrected that fixture error. The corrected pre-barrier run -2.log passed.
+Final synchronization/cause/identity assertions were then checked by:
+  make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  /tmp/nmrpeak-scientific-offering-blocked-close-final.log
+  507 tests, one ACL skip, exit zero.
+Production code and integration behavior are unchanged from the preceding
+53-test passing integration snapshot. No broader rerun is claimed for this
+fixture-only correction.
