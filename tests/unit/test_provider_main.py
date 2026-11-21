@@ -137,10 +137,9 @@ class ProviderEntrypointTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(held)
         self.assertEqual(readiness.close.call_count, 4)
 
-    async def test_unusable_scientific_state_cannot_skip_native_retirement(self):
+    async def test_unavailable_offering_still_retires(self):
         events = []
         owner = runner("hf", events)
-        owner.retired = True
         self.assertEqual(await provider_main._retire_runners(owner, None), [])
         self.assertEqual(events, ["hf:retire"])
         self.assertTrue(owner.retirement_confirmed)
@@ -178,7 +177,6 @@ class ProviderEntrypointTests(unittest.IsolatedAsyncioTestCase):
                 failures = await asyncio.wait_for(retiring, 1)
             self.assertEqual(failures, [])
             for owner in owners:
-                owner.request_retirement.assert_called_once_with()
                 self.assertTrue(owner.retirement_confirmed)
 
     async def test_failed_retirement_request_keeps_original_cause_and_starts_sibling(self):

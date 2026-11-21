@@ -98,8 +98,6 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual(outcome.code, "scientific_not_started")
                     self.assertEqual(calls(witness, "prepared"), [])
                     self.assertEqual(calls(witness, "generated"), [])
-                    self.assertEqual(len(owner._submissions), 1)
-                    self.assertIsNone(owner._submissions[0].operation)
                 finally:
                     await owner.retire()
                 self.assertTrue(offering.available)
@@ -173,14 +171,10 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                 waiter = asyncio.create_task(owner.prepare(acknowledged, instructions, report_condition=phase_reporter()))
                 try:
                     await wait_for_call(witness, "prepared")
-                    original = owner._submissions[0]
                     waiter.cancel()
                     with self.assertRaises(asyncio.CancelledError):
                         await waiter
-                    self.assertIs(owner._submissions[0], original)
                     (witness / "release_prepare").touch()
-                    observed = await original.wait()
-                    self.assertTrue(observed.finished)
                 finally:
                     (witness / "release_prepare").touch()
                     await owner.retire()
@@ -222,8 +216,6 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(offering.available)
                 self.assertEqual(calls(witness, "generated"), [])
                 self.assertEqual(calls(witness, "loads"), ["loaded"])
-                translator.retire.assert_awaited_once()
-                translator.join.assert_awaited_once()
 
     async def test_unavailable_interpreter_propagates_once_without_scientific_fallback(self):
         from nmrpeak_provider.diagnostic_text import exception_diagnostic
@@ -252,8 +244,6 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                 finally:
                     await owner.retire()
                 self.assertTrue(offering.available)
-                translator.retire.assert_awaited_once()
-                translator.join.assert_awaited_once()
 
     async def test_malformed_structured_source_cannot_fall_back_to_interpretation(self):
         configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("chf"))

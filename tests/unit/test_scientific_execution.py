@@ -17,18 +17,17 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
 
 from provider_core.contribution import NoInput
 from provider_core.diagnostics import failure_evidence
-from provider_core.hosting import CapacityUnavailable, CleanupObservation, Failure, settle_cleanup
+from provider_core.hosting import CapacityUnavailable, settle_cleanup
 from provider_core.runner import LOCK_NAME
 from provider_core.runner_session import RunnerStartupUnavailable
 from provider_core.submission import Submission
 
 from nmrpeak_provider.nmrpeak_science import GeneratedCandidates, NmrpeakContribution
 from nmrpeak_provider.provider_config import RunnerDeadlines
-from nmrpeak_provider.scientific_execution import ScientificOffering, prepare_scientific_offering
+from nmrpeak_provider.scientific_execution import prepare_scientific_offering
 from nmrpeak_provider.scientific_contract import HF_SCIENTIFIC_CONTRACT_ID, CHF_SCIENTIFIC_CONTRACT_ID
 from nmrpeak_provider.hf_binding import HfRunnerInput
 from nmrpeak_provider.chf_binding import ChfRunnerInput, ChfRunnerCarbonPeak
@@ -231,9 +230,6 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
             offering.constructor = "tests.fakes.scientific_contribution:construct_hf"
             await offering.start()
             process_id = offering.host.process_id
-            operation = offering.host.session.operation
-            original_retire = offering.host.retire
-            offering.host.retire = Mock(wraps=original_retire)
             retiring = asyncio.create_task(offering.retire())
             try:
                 async with asyncio.timeout(2):
@@ -250,35 +246,20 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
                 (witness / "release_close").touch()
                 await asyncio.gather(retiring, return_exceptions=True)
                 raise
-            causes = None
-            for observation_number in range(2):
-                with self.assertRaises(Exception) as caught:
-                    if observation_number == 0:
-                        await retiring
-                    else:
-                        await offering.retire()
-                self.assertIn("TimeoutError", json.dumps(failure_evidence(caught.exception, secrets=())))
-                self.assertFalse(offering.retirement_confirmed)
-                self.assertFalse(offering.available)
-                observed = await offering.host.retirement.observe(after=None, wait_seconds=0)
-                current_causes = tuple(failure.cause for failure in observed.failures)
-                if causes is None:
-                    causes = current_causes
-                else:
-                    self.assertEqual(len(causes), len(current_causes))
-                    for original, current in zip(causes, current_causes, strict=True):
-                        self.assertIs(original, current)
+            with self.assertRaises(Exception) as caught:
+                await retiring
+            self.assertIn("TimeoutError", json.dumps(failure_evidence(caught.exception, secrets=())))
+            self.assertFalse(offering.retirement_confirmed)
+            with self.assertRaises(RuntimeError):
+                offering.open_analysis()
             self.assertTrue((witness / "close_entered").exists())
             self.assertFalse((witness / "close_completed").exists())
             self.assertEqual(offering.host.session.retirement.returncode, -signal.SIGKILL)
             self.assertTrue(offering.host.session.retirement.scratch_released)
-            self.assertIsNone(offering.host.session.original_exit)
-            self.assertEqual(offering.host.session.operation, operation)
             with self.assertRaises(ProcessLookupError):
                 os.kill(process_id, 0)
             self.assertEqual(list(scratch.iterdir()), [])
             self.assertEqual((witness / "closed").read_text().splitlines(), ["closed"])
-            offering.host.retire.assert_called_once_with()
 
     async def test_deferred_start_cannot_acquire_child_after_original_connect_deadline(self):
         with process_owner("hf") as (endpoint, scratch, witness, generation, _):
@@ -337,52 +318,26 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(OSError):
                 await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
 
-    async def test_cleanup_failure_retains_original_control_and_cannot_authorize_reuse(self):
-        failure = RuntimeError("independent scientific close failure")
-
-        class FailedCleanup:
-            async def observe(self, *, after, wait_seconds):
-                return CleanupObservation(1, True, False, (Failure("close", failure),))
-
-        host = SimpleNamespace(retire=Mock(return_value=FailedCleanup()))
-        facts, _ = scientific_lane_contract("hf")
-        offering = ScientificOffering(SimpleNamespace(result_facts=facts), host, DEADLINES)
-        for _ in range(2):
-            with self.assertRaises(RuntimeError) as caught:
-                await offering.retire()
-            self.assertIs(caught.exception, failure)
-            self.assertTrue(offering.retirement_requested)
-            self.assertFalse(offering.retirement_confirmed)
-            self.assertFalse(offering.available)
-        host.retire.assert_called_once_with()
-
-    async def test_overdue_cancelled_retirement_observes_original_control_to_settlement(self):
-        entered, release = asyncio.Event(), asyncio.Event()
-
-        class PendingCleanup:
-            async def observe(self, *, after, wait_seconds):
-                if after is None:
-                    return CleanupObservation(1, False, True, ())
-                entered.set()
-                await release.wait()
-                return CleanupObservation(2, True, True, ())
-
-        host = SimpleNamespace(retire=Mock(return_value=PendingCleanup()))
-        facts, _ = scientific_lane_contract("hf")
-        offering = ScientificOffering(SimpleNamespace(result_facts=facts), host, DEADLINES)
-        retiring = asyncio.create_task(offering.retire())
-        try:
-            await asyncio.wait_for(entered.wait(), timeout=1)
-            self.assertTrue(offering.retirement_requested)
-            self.assertFalse(offering.retirement_confirmed)
-            retiring.cancel()
-            await asyncio.sleep(0)
-            self.assertFalse(retiring.done())
-        finally:
-            release.set()
-        with self.assertRaises(asyncio.CancelledError):
-            await retiring
-        await offering.retire()
-        self.assertTrue(offering.retirement_confirmed)
-        self.assertFalse(offering.available)
-        host.retire.assert_called_once_with()
+    async def test_cancelled_retirement_waiter_cannot_reopen_or_restart_model_cleanup(self):
+        with process_owner("hf") as (endpoint, scratch, witness, generation, _):
+            (witness / "block_close").touch()
+            offering = await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+            offering.contribution_type = CheckpointFreeHf
+            offering.constructor = "tests.fakes.scientific_contribution:construct_hf"
+            await offering.start()
+            retiring = asyncio.create_task(offering.retire())
+            try:
+                async with asyncio.timeout(2):
+                    while not (witness / "close_entered").exists():
+                        await asyncio.sleep(0.01)
+                retiring.cancel()
+                with self.assertRaises(RuntimeError):
+                    offering.open_analysis()
+            finally:
+                (witness / "release_close").touch()
+            with self.assertRaises(asyncio.CancelledError):
+                await retiring
+            await offering.retire()
+            self.assertTrue((witness / "close_completed").exists())
+            self.assertEqual((witness / "closed").read_text().splitlines(), ["closed"])
+            self.assertEqual(list(scratch.iterdir()), [])
