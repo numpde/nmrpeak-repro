@@ -206,3 +206,50 @@ Parent packaging evidence for the prior 3a785e5 revision:
     /tmp/nmrpeak-service-3a785e5-parent- prefix. This does not identify an image
     containing the subsequent outcome correction, nor qualify runner images,
     production entry-point behavior, real calculations or actual grants.
+
+Installed image set for corrected source 4f9f4e5
+------------------------------------------------
+
+All three maintained builds completed successfully from clean source revision
+4f9f4e50319da40d5f2906f4c7700b8e5e3f6aea:
+  make provider/image/build DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make runner/image/build RUNNER=nmrpeak_hf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make runner/image/build RUNNER=nmrpeak_chf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Build logs: /tmp/nmrpeak-service-4f9f4e5-{parent,hf,chf}-build.log.
+
+Parent:
+  numpde/nmrpeak-provider:5e56b17acd514383f0375c2778e26e36f688944bd02a13ec226a87e9b3e1968c
+  sha256:1200032f91c01263e69cfc494f39dbbea951fa94ba8dfd49c018c4e01a00f298
+HF:
+  numpde/nmrpeak-hf-runner:2df55aa7df09544fb929a367657b30b11842e6da733ad476734e41f01319ad49
+  sha256:f1492e018b2501c2d618d1e3feff2d6d8b0833e8e6436e72c3757af582919f82
+CHF:
+  numpde/nmrpeak-chf-runner:9c75974a0e938295d824a455175616c8e1a8c72d10e825c27a41847a24412af6
+  sha256:e5f2975966745e00d6b7a9724f656cc0e09391f01f59a29f2942231d35ddfc13
+
+Installed readbacks and verification:
+  /tmp/nmrpeak-service-4f9f4e5-{parent,hf,chf}-read-installed.py
+  /tmp/nmrpeak-service-4f9f4e5-{parent,hf,chf}-installed-command.json
+  /tmp/nmrpeak-service-4f9f4e5-{parent,hf,chf}-installed-sdk.json
+  /tmp/nmrpeak-service-4f9f4e5-{parent,hf,chf}-test-image.json
+  /tmp/nmrpeak-service-4f9f4e5-{parent,hf,chf}-verify-installed.py
+  /tmp/nmrpeak-service-4f9f4e5-{parent,hf,chf}-installed-verification.json
+Each runs as UID 65532, read-only and networkless, without source, checkpoint or
+credential mounts. All three image revision labels match 4f9f4e5. Every installed
+SDK Python file (138 files per image) matches tagged wheel
+594f71b20a16344ad4013e31c1c5a96b72664303a2c2dfb7d363573dc5672eb6,
+and each installed direct_url archive digest matches. The SDK source candidate
+is 384faf4639f4d68c53845b22f637b8e1eefc78cd, with the canonical-wheel/Build-tag
+lineage recorded in note 020. Metadata imports did not load Torch.
+
+The first HF metadata probe incorrectly used Python -I, which ignores the
+runner's declared PYTHONPATH and could not import nmrpeak_provider. The corrected
+HF/CHF probes use the actual fixed Python executable and -P policy. This is a
+probe configuration correction, not evidence of a broken runner entrypoint.
+
+Combined receipt: /tmp/nmrpeak-service-4f9f4e5-installed-images.json,
+SHA-256 4eaa570a1eb3db8b4f5e68c318f7fbc19228cd8b9467a153d9eab049dd7b23f3.
+This establishes the identified installed SDK candidate and build provenance for
+these images. It does not start the actual provider, load either checkpoint,
+measure resource/sibling behavior or establish denied-access/disclosure claims.
+No deployment, persistent Job creation or push was performed.
