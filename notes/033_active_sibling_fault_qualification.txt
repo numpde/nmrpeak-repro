@@ -1,9 +1,10 @@
 Active scientific child faults and sibling service
 ==================================================
 
-Current qualification: active death and live-unresponsive holds pass in both
-directions under the selected local profile. Pending-original-cleanup timing
-remains open. The latest cases and current selector are recorded below.
+Current qualification: active death, live-unresponsive holds and pending-original
+scientific cleanup pass in both directions under the selected local profile.
+The latest cases and current selector are recorded below. This does not establish
+whole-migration completion.
 
 Scope and preselected limits
 -----------------------------
@@ -260,3 +261,68 @@ Production code is unchanged from the prior 52-test integration pass.
 These cases close the selected live-unresponsive obligation. They do not prove
 pending-original-cleanup timing, broad diagnostic disclosure, general load/SLA
 behavior, thread execution or complete migration readiness.
+
+Pending original scientific close and disclosure: F1/F2
+-------------------------------------------------------
+The frozen set in note 034 adds exactly hf-cleanup and chf-cleanup to
+SCIENTIFIC_ACTIVE_FAULT. No other new tests are authorized. Runtime source,
+images, SDK wheel, checkpoint references and 4-CPU/12-GiB runner ceilings remain
+those of the source-80129d6 normal baseline above. Only qualification code changed.
+
+The selected child imports a read-only constructor module before the SDK binds
+contribution lifecycle. It delegates real construction/model initialization,
+returns the pinned target A, and raises a controlled scientific error on B.
+The original scientific close callback records entry and waits for release on
+its existing owner-only session volume. It remains responsive to SDK controls;
+this is pending scientific cleanup, not SIGSTOP or an artificial adapter delay.
+The parent wrapper gates healthy admission until actual close entry. Following
+the first verified healthy durable-delivery receipt, it observes the original
+SDK cleanup control still unsettled and then releases that same close callback.
+Remaining healthy B/A work is not credited as occurring during pending close.
+No new worker operation, observer process, mount grant or scientific protocol
+was introduced. Both cases retain original model workers and one B submission.
+
+Accepted commands:
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-observation-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-pending-cleanup-hf-fixed SCIENTIFIC_BASELINE=/tmp/nmrpeak-observation-baseline/result.json SCIENTIFIC_ACTIVE_FAULT=hf-cleanup DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-observation-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-pending-cleanup-chf-first SCIENTIFIC_BASELINE=/tmp/nmrpeak-observation-baseline/result.json SCIENTIFIC_ACTIVE_FAULT=chf-cleanup DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Both terminal commands exited zero. Target A plus all three healthy reference
+reports matched exactly; each target B retained its original scientific_failed
+Attempt. cleanup-finished.json records the actual original cleanup operation,
+verified receipt while unsettled, later close completion and native settlement.
+HF/CHF offering withdrawal took 0.074920/0.076681 seconds. Healthy maximum read
+gaps were 0.149979/0.151391 seconds. Maximum route overhead was 0.030289 seconds
+for CHF during HF cleanup; all HF comparisons were negative. Negative values
+are single-run comparisons, not a speedup claim. The preselected 4/10/10/31-second
+limits passed. Both native receipts report normal exit zero, settled=true,
+scratch_released=true and available=false. Providers exited zero, scientific
+workers/scratch were absent after shutdown, and only owned resources were removed.
+
+The SDK-decoded private scientific failure contains the artificial diagnostic
+canary. Actual public scientific_failed output retains the reviewed generic
+message and excludes it. Provider/HF/CHF routine logs also exclude the canary.
+Note 013 now states the disclosure policy explicitly: admitted science and bounded
+private diagnostic prose may cross the private channel; API credentials may not;
+public output and routine logs have narrower disclosure rules. This is a focused
+canary proof, not a claim of exhaustive privacy testing or central API acceptance.
+
+Preserved RED run: /tmp/nmrpeak-pending-cleanup-hf-first. The scenario completed,
+but its first oracle incorrectly required original_exit to be absent. The SDK
+normally reports original_exit=0 after successful graceful retirement. That is
+not evidence of an unexpected worker crash and does not change scientific_failed.
+Removing that unsupported assertion allowed the existing F1 scenario to pass;
+no new case, scope or production correction was introduced. Source snapshots and
+commands preserve both versions. The RED and both GREEN directories each contain
+artifacts.sha256; source snapshots are retained separately. Outer logs use each
+output directory name plus .log.
+
+Existing unit validation:
+  make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+/tmp/nmrpeak-pending-cleanup-unit.log: 495 tests OK, one existing skip. This run
+preceded the installed-oracle correction, which both accepted installed cases
+then exercised directly. Production Python remains unchanged from the 52-test
+integration pass. No SDK mechanism tests or new unit cases were added.
+
+These cases close the selected pending-close/disclosure obligation. They do not
+prove arbitrary cleanup success, general load/SLA behavior, thread execution,
+chemical accuracy or full migration readiness. Further test ideas belong only
+in note 034's deferred section and must not be implemented without authorization.

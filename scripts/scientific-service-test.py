@@ -138,9 +138,10 @@ class LocalServiceQualification:
             helper = snapshot / 'tests/installed/handoff_fault.py'
             family = self.handoff_family or self.delivery_family or self.active_fault['family']
             mode = ('capture-kill' if self.handoff_family is not None else
-                    'ack-loss' if self.delivery_family is not None else 'active')
+                    'ack-loss' if self.delivery_family is not None else
+                    'cleanup' if self.active_fault['action'] == 'cleanup' else 'active')
             suffix = {'capture-kill': '-2-small-prose', 'ack-loss': '-0-small-structured',
-                      'active': '-1-medium-structured'}[mode]
+                      'active': '-1-medium-structured', 'cleanup': '-1-medium-structured'}[mode]
             self.handoff_job = 'job:' + family + suffix
             overlay = self.output / 'handoff-compose.json'
             services = {'provider': {
@@ -151,7 +152,8 @@ class LocalServiceQualification:
                              'bind': {'create_host_path': False}}]}}
             if self.active_fault is not None:
                 services[family + '-runner'] = {'volumes': [{'type': 'bind',
-                    'source': str(snapshot / 'tests/installed/active_science_fault.py'),
+                    'source': str(snapshot / 'tests/installed' / (
+                        'pending_cleanup_fault.py' if mode == 'cleanup' else 'active_science_fault.py')),
                     'target': '/opt/nmrpeak/nmrpeak_provider/qualification_fault.py', 'read_only': True,
                     'bind': {'create_host_path': False}}]}
             overlay.write_text(json.dumps({'services': services}) + '\n')
@@ -163,9 +165,11 @@ class LocalServiceQualification:
                           {'control_gap_seconds': 4, 'route_overhead_seconds': 10, 'withdrawal_seconds': 10,
                            'retirement_seconds': 31, 'observer_seconds': 120,
                            'stage': 'scientific_generate_entered_before_neural_calculation'})
+            if mode == 'cleanup':
+                parameters['stage'] = 'scientific_close_pending_until_first_healthy_reference_report'
             self.write('handoff-selection.json', {'family': family, 'job_ref': self.handoff_job, 'mode': mode,
                 'helper_sha256': sha256(helper.read_bytes()).hexdigest(),
-                **({'gate_seconds': 30} if mode != 'active' else {}), **parameters})
+                **({'gate_seconds': 30} if mode in ('capture-kill', 'ack-loss') else {}), **parameters})
         self.write('identity.json', {'project': self.owner, 'image_source_revisions': sorted(revisions),
             'snapshot': materialize.stdout.strip(), 'engine': engine})
 
@@ -427,7 +431,8 @@ print(json.dumps({'resources':resources,'workers':workers,'grants':grants,'inter
                 target = '/opt/nmrpeak/nmrpeak_provider/qualification_fault.py'
                 expected_mounts.add(target)
                 if (target not in mounts or mounts[target]['RW'] or mounts[target]['Type'] != 'bind'
-                        or mounts[target]['Source'] != str(self.output / 'source/tests/installed/active_science_fault.py')):
+                        or mounts[target]['Source'] != str(self.output / 'source/tests/installed' / (
+                            'pending_cleanup_fault.py' if self.active_fault['action'] == 'cleanup' else 'active_science_fault.py'))):
                     raise AssertionError('Active-science fault must grant only the exact read-only test constructor')
             if (set(mounts) != expected_mounts
                     or mounts['/checkpoint']['RW'] or not mounts['/run/nmrpeak']['RW']
@@ -619,6 +624,55 @@ print(json.dumps(held))
                           bootstrap, self.fault_root, action, json.dumps(worker)])
         self.wait(lambda: self.fault_status(container).get('armed.json'), 10)
 
+    def observe_pending_cleanup(self, started, before, peer):
+        family = self.active_fault['family']
+        def healthy_during_cleanup():
+            failed = self.peer_file(peer, 'failed.json')
+            if failed:
+                raise RuntimeError('Pending-cleanup fixture failed: ' + str(failed))
+            state, = self.engine_json('container', 'inspect', started['provider']['Id'])
+            if not state['State']['Running']:
+                raise RuntimeError('Provider exited while original scientific cleanup remained pending')
+            status = self.handoff_status(started['provider'])
+            return status if 'healthy-during-cleanup.json' in status else None
+        status = self.wait(healthy_during_cleanup, 30)
+        proof = status['healthy-during-cleanup.json']
+        requested = status['cleanup-requested.json']
+        original, = before[family + '-runner']['workers']
+        if (proof['held']['pid'] != original['pid'] or proof['operation'] != original['operation']
+                or requested['operation'] != original['operation'] or requested['settled'] or proof['settled']):
+            raise AssertionError('Healthy result did not precede settlement of the original allocation cleanup')
+        self.require_comparable_clocks(proof['clock_basis'], proof['held']['clock_basis'])
+        self._active_event = {'worker': original, 'at': proof['held']['at'], 'clock_basis': proof['held']['clock_basis']}
+        self._active_retirement_not_after = time.monotonic() + 31
+        self.write('cleanup-during-healthy.json', status)
+
+    def verify_pending_cleanup(self, status, started, peer):
+        marker = 'NMRPeak-private-scientific-diagnostic-canary'
+        proof = status['healthy-during-cleanup.json']
+        failure = self.peer_file(peer, 'active-failure.json')
+        private = status['private-channel-failure.json']
+        retired = status['retirement.json']
+        target = started[self.active_fault['family'] + '-runner']
+        result = self.run_command([*self.docker, 'exec', target['Id'], 'python', '-I', '-B', '-c',
+            "from pathlib import Path; print(Path('/run/nmrpeak/qualification-close/closed.json').read_text())"])
+        closed = json.loads(result.stdout)
+        if (closed['pid'] != proof['held']['pid'] or closed['at'] < proof['at']
+                or retired['observed_at'] - status['cleanup-requested.json']['at'] > 31
+                or failure['failure_code'] != 'scientific_failed' or failure['attempt_ref'] != retired['attempt_ref']
+                or private['attempt_ref'] != retired['attempt_ref'] or private['wire_message'] != marker
+                or marker in failure['failure_message']):
+            raise AssertionError('Pending cleanup lost its scientific outcome, disclosure boundary or original owner')
+        ready = self.peer_file(peer, 'ready.json')
+        healthy = 'chf' if self.active_fault['family'] == 'hf' else 'hf'
+        announcements = self.peer_file(peer, 'announcements.json')
+        withdrawn = [row for row in announcements if row['at'] >= private['at']
+                     and row['kinds'] == [ready['analysis_kinds'][healthy]]]
+        if not withdrawn or withdrawn[0]['at'] - private['at'] > 10:
+            raise AssertionError('Scientific failure did not withdraw its offering within the selected allowance')
+        self.write('cleanup-finished.json', {'closed': closed, 'proof': proof, 'failure': failure,
+            'retirement': retired, 'withdrawal_seconds': withdrawn[0]['at'] - private['at']})
+
     def release_startup_fault(self, container):
         self.run_command([*self.docker, 'exec', container['Id'], 'python', '-P', '-B', '-c',
             'import pathlib,sys; p=pathlib.Path(sys.argv[1]); (p/"release").touch() if p.is_dir() else None',
@@ -678,7 +732,8 @@ print(json.dumps(held))
                 if (original['entrypoint'] is not None
                         or stopped['provider']['Config']['Entrypoint'] != ['python', '-m', 'nmrpeak_provider.provider_main']
                         or current['entrypoint'] != ['python', '-P', '-B', '/run/qualification/handoff_fault.py',
-                            '--root', self.handoff_root, '--job', self.handoff_job, '--mode', 'active']):
+                            '--root', self.handoff_root, '--job', self.handoff_job, '--mode',
+                            'cleanup' if self.active_fault['action'] == 'cleanup' else 'active']):
                     raise AssertionError('Active-fault baseline must differ only by the explicit installed-service wrapper')
                 current['entrypoint'] = original['entrypoint']
             if original != current:
@@ -764,7 +819,10 @@ print(json.dumps(held))
             if self.delivery_family is not None:
                 self.release_lost_ack(started, peer)
             if self.active_fault is not None:
-                self.fault_active_science(started, before, peer)
+                if self.active_fault['action'] == 'cleanup':
+                    self.observe_pending_cleanup(started, before, peer)
+                else:
+                    self.fault_active_science(started, before, peer)
 
             def completed():
                 failed = self.peer_file(peer, 'failed.json')
@@ -829,13 +887,15 @@ print(json.dumps(held))
                     if failure != {'job_ref': self.handoff_job, 'attempt_ref': retired['attempt_ref'],
                                    'failure_code': 'worker_crashed'}:
                         raise AssertionError('Confirmed worker death did not deliver its original Attempt failure')
-                else:
+                elif self.active_fault['action'] == 'hold':
                     unknown = status['unknown.json']
                     if (unknown['job_ref'] != self.handoff_job or unknown['attempt_ref'] != retired['attempt_ref']
                             or unknown['reason_type'] != 'AnalysisOutcomeUnresolved' or not unknown['shutdown_ready']
                             or unknown['cause_type'] != 'RemoteScienceError' or retired['original_exit'] is not None
                             or any(row['job_ref'] == self.handoff_job for row in self.accepted_handoffs(peer))):
                         raise AssertionError('Unresponsive science did not retain its original unresolved Attempt')
+                else:
+                    self.verify_pending_cleanup(status, started, peer)
                 self.write('active-finished.json', status)
             if self.delivery_family is not None:
                 self.verify_lost_ack(started['provider'], peer)
@@ -898,6 +958,10 @@ print(json.dumps({'job_ref':held['job_ref'],'attempt_ref':held['attempt_ref'],'e
             self.stop_and_remove()
         except BaseException as cause:
             failures.append(cause)
+        if self.active_fault is not None and self.active_fault['action'] == 'cleanup':
+            for name in ('provider.log', 'hf-runner.log', 'chf-runner.log'):
+                if 'NMRPeak-private-scientific-diagnostic-canary' in (self.output / name).read_text():
+                    failures.append(AssertionError('Private scientific diagnostic reached a service log: ' + name))
         print('Qualification artifacts: ' + str(self.output), flush=True)
         if len(failures) == 1:
             raise failures[0]
@@ -909,6 +973,15 @@ print(json.dumps({'job_ref':held['job_ref'],'attempt_ref':held['attempt_ref'],'e
         owned = self.containers()
         self.write('before-stop.json', owned)
         failures, timings = [], {}
+        if self.active_fault is not None and self.active_fault['action'] == 'cleanup':
+            target = owned.get(self.active_fault['family'] + '-runner')
+            if target is not None and target['State']['Running']:
+                try:
+                    self.run_command([*self.docker, 'exec', target['Id'], 'python', '-I', '-B', '-c',
+                        "from pathlib import Path; p=Path('/run/nmrpeak/qualification-close'); "
+                        "(p/'release').touch() if p.is_dir() and not (p/'release').exists() else None"])
+                except BaseException as cause:
+                    failures.append(cause)
         if self.delivery_family is not None and 'fixture' in owned and owned['fixture']['State']['Running']:
             try:
                 self.run_command([*self.docker, 'exec', owned['fixture']['Id'], 'python', '-I', '-B', '-c',
@@ -1002,7 +1075,8 @@ def main():
     parser.add_argument('--baseline', default='')
     parser.add_argument('--handoff-kill', choices=('none', 'hf', 'chf'), default='none')
     parser.add_argument('--delivery-loss', choices=('none', 'hf', 'chf'), default='none')
-    parser.add_argument('--active-fault', choices=('none', 'hf-kill', 'chf-kill', 'hf-hold', 'chf-hold'), default='none')
+    parser.add_argument('--active-fault', choices=('none', 'hf-kill', 'chf-kill', 'hf-hold', 'chf-hold',
+                                                  'hf-cleanup', 'chf-cleanup'), default='none')
     args = parser.parse_args()
     owner = LocalServiceQualification(args)
     def stop(_number, _frame):

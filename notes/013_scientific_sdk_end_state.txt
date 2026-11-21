@@ -149,6 +149,15 @@ may be published or logged. Inject private diagnostic text to verify those rules
 Parent redaction cannot protect a channel that itself forbids the raw material.
 Disabling campaign privacy tests does not waive focused disclosure checks.
 
+The private scientific channel may carry admitted scientific inputs, state
+references, generated candidates and bounded scientific failure metadata,
+including private diagnostic prose. API credentials are excluded from scientific
+inputs and worker grants. Authorized protected operator evidence may retain
+bounded scientific diagnostics with configured-secret redaction. Public output
+is limited to the declared result/provenance and reviewed failure code/message;
+routine service/runner logs must not expose arbitrary scientific source or error
+prose. Owner-private qualification artifacts are evidence, not public output.
+
 7. Parsimony and inevitability
 -------------------------------
 The design follows the actual scientific, service and resource owners directly.

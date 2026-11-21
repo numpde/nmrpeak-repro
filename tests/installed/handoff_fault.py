@@ -12,12 +12,14 @@ from provider_core.analysis import AnalysisSuccess
 from provider_core.attempt_record import MAX_EVIDENCE_BYTES
 from provider_core.diagnostics import failure_evidence_json
 from provider_core.controller import AttemptController
+from provider_core.process_wire import decoded_error_evidence
 from provider_core.execution import AttemptExecutor
 from provider_core.shared_delivery_client import SharedDeliveryClient
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.nmrpeak_science import NmrpeakContribution
 from nmrpeak_provider.provider_main import main
 from nmrpeak_provider.scientific_execution import ScientificOffering
+from nmrpeak_provider.provider_process import ProviderProcess
 
 
 def install_probe(root, job, mode):
@@ -28,6 +30,13 @@ def install_probe(root, job, mode):
     shared_submit = SharedDeliveryClient.submit
     start = ScientificOffering.start
     held_failure = AttemptController.require_held_failure
+    allocation_retire = ScientificOffering.retire
+    scientific_failure = NmrpeakAnalysisSession._scientific_failure
+    select = ProviderProcess._select
+    family = job.split(':', 1)[1].split('-', 1)[0]
+    healthy = 'chf' if family == 'hf' else 'hf'
+    close_root = Path('/run/nmrpeak-provider') / family / 'qualification-close'
+    cleanup_offering = None
 
     def write(name, content):
         temporary = root / (name + '.next')
@@ -72,6 +81,7 @@ def install_probe(root, job, mode):
                 native = offering.host.session.retirement
                 write('retirement.json', failure_evidence_json({
                     'job_ref': job, 'attempt_ref': self._acknowledged.admission.execution_attempt_ref,
+                    'observed_at': time.monotonic(),
                     'operation': offering.host.session.operation, 'available': offering.available,
                     'settled': observed.settled if observed is not None else False,
                     'failures': [{'phase': failure.phase, 'cause': failure.cause}
@@ -100,9 +110,10 @@ def install_probe(root, job, mode):
         return receipt
 
     async def start_active_probe(self):
-        family = job.split(':', 1)[1].split('-', 1)[0]
+        nonlocal cleanup_offering
         if self.result_facts.identity.runner_ref == 'nmrpeak_' + family + '_v1':
             self.constructor = 'nmrpeak_provider.qualification_fault:construct_' + family
+            cleanup_offering = self
         await start(self)
 
     def record_held_failure(self, pending, failure):
@@ -116,6 +127,49 @@ def install_probe(root, job, mode):
             }).encode())
         return retained
 
+    async def observe_cleanup(self):
+        if self.result_facts.identity.runner_ref == 'nmrpeak_' + family + '_v1' and not self.retirement_confirmed:
+            control = self.request_retirement()
+            observed = await control.observe(after=None, wait_seconds=0)
+            write('cleanup-requested.json', json.dumps({'operation': self.host.session.operation,
+                'settled': observed.settled, 'at': time.monotonic()}).encode())
+        await allocation_retire(self)
+
+    def record_scientific_failure(self, code, message, *, cause=None):
+        outcome = scientific_failure(self, code, message, cause=cause)
+        if self._acknowledged.start.input.job_ref == job and self._observation is not None:
+            decoded = decoded_error_evidence(self._observation.failures[0].cause)
+            write('private-channel-failure.json', json.dumps({
+                'job_ref': job, 'attempt_ref': self._acknowledged.admission.execution_attempt_ref,
+                'wire_message': decoded.message if decoded is not None else None,
+                'public_code': outcome.code, 'public_message': outcome.message, 'at': time.monotonic(),
+            }).encode())
+        return outcome
+
+    async def select_after_cleanup(self, lane):
+        if (lane.generation.result_facts.identity.runner_ref == 'nmrpeak_' + healthy + '_v1'
+                and not (close_root / 'held.json').exists()):
+            return None
+        return await select(self, lane)
+
+    async def release_after_healthy_receipt(self, item):
+        receipt = await shared_submit(self, item)
+        if item.job_ref == 'job:' + healthy + '-0-small-structured':
+            if cleanup_offering is None or not cleanup_offering.retirement_requested:
+                raise AssertionError('Healthy work preceded the original allocation cleanup request')
+            control = cleanup_offering.request_retirement()
+            observed = await control.observe(after=None, wait_seconds=0)
+            held = json.loads((close_root / 'held.json').read_text())
+            if observed.settled or (close_root / 'closed.json').exists():
+                raise AssertionError('Scientific close settled before the healthy reference result')
+            write('healthy-during-cleanup.json', json.dumps({'receipt': receipt, 'held': held,
+                'operation': cleanup_offering.host.session.operation, 'settled': observed.settled,
+                'clock_basis': {'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
+                                'offsets': Path('/proc/self/timens_offsets').read_text()},
+                'at': time.monotonic()}).encode())
+            (close_root / 'release').touch()
+        return receipt
+
     NmrpeakAnalysisSession._submit = count_submission
     if mode == 'capture-kill':
         NmrpeakAnalysisSession.retire = record_retirement
@@ -126,13 +180,18 @@ def install_probe(root, job, mode):
         ScientificOffering.start = start_active_probe
         NmrpeakAnalysisSession.retire = record_retirement
         AttemptController.require_held_failure = record_held_failure
+        if mode == 'cleanup':
+            ScientificOffering.retire = observe_cleanup
+            NmrpeakAnalysisSession._scientific_failure = record_scientific_failure
+            ProviderProcess._select = select_after_cleanup
+            SharedDeliveryClient.submit = release_after_healthy_receipt
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--job', required=True)
-    parser.add_argument('--mode', choices=('capture-kill', 'ack-loss', 'active'), required=True)
+    parser.add_argument('--mode', choices=('capture-kill', 'ack-loss', 'active', 'cleanup'), required=True)
     arguments = parser.parse_args()
     install_probe(arguments.root, arguments.job, arguments.mode)
     raise SystemExit(main())

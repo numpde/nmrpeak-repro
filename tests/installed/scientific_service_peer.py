@@ -157,7 +157,8 @@ async def serve(selection, provider_ref):
         nonlocal released, healthy_released
         if not released and (ROOT / 'release-jobs').exists():
             released = True
-            families = (active_fault['family'],) if active_fault is not None else sequences
+            families = ((active_fault['family'],) if active_fault is not None
+                        and active_fault['action'] != 'cleanup' else sequences)
             api.inputs.update({sequences[name][0]: inputs[sequences[name][0]] for name in families})
         if active_fault is not None and not healthy_released and (ROOT / 'release-healthy').exists():
             healthy_released = True
@@ -228,11 +229,14 @@ async def serve(selection, provider_ref):
                 raise AssertionError('Lost observation of unconfirmed science must not publish a terminal outcome')
             if item.operation is not TerminalOperation.FAIL or item.execution_attempt_ref != api.started[item.job_ref]:
                 raise AssertionError('Active worker death must not manufacture a successful report or a new Attempt')
-            code, _message = read_fail_body(item.body, execution_attempt_ref=item.execution_attempt_ref)
-            if code != 'worker_crashed':
-                raise AssertionError('Active worker death was not classified from a confirmed worker exit')
-            write_json(ROOT / 'active-failure.json', {'job_ref': item.job_ref, 'attempt_ref': item.execution_attempt_ref,
-                'failure_code': code})
+            code, message = read_fail_body(item.body, execution_attempt_ref=item.execution_attempt_ref)
+            expected_code = 'scientific_failed' if active_fault['action'] == 'cleanup' else 'worker_crashed'
+            if code != expected_code:
+                raise AssertionError('Actual scientific fault did not retain its confirmed failure classification')
+            failure = {'job_ref': item.job_ref, 'attempt_ref': item.execution_attempt_ref, 'failure_code': code}
+            if active_fault['action'] == 'cleanup':
+                failure['failure_message'] = message
+            write_json(ROOT / 'active-failure.json', failure)
             return
         if item.job_ref not in required or item.operation is not TerminalOperation.COMPLETE:
             raise AssertionError('Actual service did not return the selected completed calculation')
