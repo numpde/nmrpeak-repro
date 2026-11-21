@@ -570,9 +570,14 @@ checkpoint/recover:
 .PHONY: test/scientific-service
 test/scientific-service: private export SCIENTIFIC_IMAGES_INPUT := $(value SCIENTIFIC_IMAGES)
 test/scientific-service: private export SCIENTIFIC_OUTPUT_INPUT := $(value SCIENTIFIC_OUTPUT)
+test/scientific-service: private export SCIENTIFIC_STARTUP_FAULT_INPUT := $(value SCIENTIFIC_STARTUP_FAULT)
+test/scientific-service: private export SCIENTIFIC_BASELINE_INPUT := $(value SCIENTIFIC_BASELINE)
 test/scientific-service: check/test-image
 	@test "$(origin SCIENTIFIC_IMAGES)" = command\ line || { echo 'SCIENTIFIC_IMAGES must be selected on the command line' >&2; exit 2; }
 	@test "$(origin SCIENTIFIC_OUTPUT)" = command\ line || { echo 'SCIENTIFIC_OUTPUT must be selected on the command line' >&2; exit 2; }
+	@test "$(origin SCIENTIFIC_STARTUP_FAULT)" = undefined -o "$(origin SCIENTIFIC_STARTUP_FAULT)" = command\ line || { echo 'SCIENTIFIC_STARTUP_FAULT must be selected on the command line' >&2; exit 2; }
+	@test "$(origin SCIENTIFIC_BASELINE)" = undefined -o "$(origin SCIENTIFIC_BASELINE)" = command\ line || { echo 'SCIENTIFIC_BASELINE must be selected on the command line' >&2; exit 2; }
 	@$(PYTHON) -P "$(REPOSITORY_ROOT)/scripts/scientific-service-test.py" \
 		--images "$$SCIENTIFIC_IMAGES_INPUT" --output "$$SCIENTIFIC_OUTPUT_INPUT" \
-		--fixture-image "$(NMRPEAK_TEST_IMAGE)"
+		--fixture-image "$(NMRPEAK_TEST_IMAGE)" \
+		--startup-fault "$${SCIENTIFIC_STARTUP_FAULT_INPUT:-none}" --baseline "$$SCIENTIFIC_BASELINE_INPUT"

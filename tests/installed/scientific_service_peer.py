@@ -3,7 +3,7 @@
 import argparse
 from base64 import b64encode
 import asyncio
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from hashlib import sha256
 import json
@@ -141,6 +141,11 @@ async def serve(selection, provider_ref):
     write_json(ROOT / 'expected-references.json', expected)
     api.provider_ref = provider_ref
     calls, reports, start_times = [], {}, {}
+    announcements = []
+    fault = selection.get('startup_fault')
+    unavailable = (fault['family'] if fault is not None and fault['action'] == 'kill' else None)
+    required = {job for job in expected if unavailable is None or not job.startswith('job:' + unavailable + '-')}
+    healthy = ('chf' if fault['family'] == 'hf' else 'hf') if fault is not None else None
 
     def api_reply(request, _index):
         nonlocal released
@@ -149,10 +154,17 @@ async def serve(selection, provider_ref):
             api.inputs.update({jobs[0]: inputs[jobs[0]] for jobs in sequences.values()})
         api_server.script.append(api_reply)
         wire = httpx.Request(request.method, api.origin + request.target, content=request.content, headers=request.headers)
+        now = asyncio.get_running_loop().time()
         response = api.response(wire)
         if wire.url.path.endswith('/execution-attempts/start'):
-            start_times.setdefault(json.loads(wire.content)['job_ref'], asyncio.get_running_loop().time())
-        calls.append({'method': request.method, 'target': request.target, 'at': asyncio.get_running_loop().time()})
+            start_times.setdefault(json.loads(wire.content)['job_ref'], now)
+        if wire.url.path == '/provider/v1/hello':
+            announcements.append({'at': now, 'kinds': [entry['analysis_kind_ref']
+                                  for entry in json.loads(wire.content)['analysis_offerings']]})
+            write_json(ROOT / 'announcements.json', announcements)
+        calls.append({'method': request.method, 'target': request.target, 'at': now})
+        with (ROOT / 'api-calls.jsonl').open('a') as stream:
+            stream.write(json.dumps(calls[-1]) + '\n')
         return reply(response, headers=(('cache-control', 'no-store'),
                                        ('nmr-api-topology', 'web')))
 
@@ -192,12 +204,14 @@ async def serve(selection, provider_ref):
     (CONFIG / 'provider.toml').write_bytes(render_provider_runtime_config(policy,
         frozen_generation_id=frozen_id, api_proxy_socket='/fixture-ipc/proxy.sock',
         outbox_socket='/fixture-ipc/outbox.sock'))
+    write_json(ROOT / 'scientific-profile.json', {'runner': asdict(policy.runner),
+        'process': asdict(policy.process), 'interpreter': asdict(policy.interpreter)})
 
     def accepted(item):
         with (ROOT / 'handoffs.jsonl').open('a') as stream:
             stream.write(json.dumps({'job_ref': item.job_ref, 'attempt_ref': item.execution_attempt_ref,
                 'operation': item.operation.value, 'exact_body_base64': b64encode(item.body).decode()}) + '\n')
-        if item.job_ref not in expected or item.operation is not TerminalOperation.COMPLETE:
+        if item.job_ref not in required or item.operation is not TerminalOperation.COMPLETE:
             raise AssertionError('Actual service did not return the selected completed calculation')
         _schema, content = read_complete_body(item.body, execution_attempt_ref=item.execution_attempt_ref)
         if item.api_origin != api.origin or item.provider_ref != provider_ref:
@@ -228,11 +242,16 @@ async def serve(selection, provider_ref):
         if elapsed > 120:
             raise AssertionError('Warm small/medium route exceeded its preselected 120-second allowance')
         reports[item.job_ref] = {'attempt': item.execution_attempt_ref, 'sha256': sha256(content).hexdigest(),
-                                 'at': now, 'start_to_local_acceptance_seconds': elapsed}
+                                 'at': now, 'started_at': start_times[item.job_ref],
+                                 'start_to_local_acceptance_seconds': elapsed}
         write_json(ROOT / 'reports.json', reports)
-        if len(reports) == len(expected):
-            if len(model_server.requests) != 2:
-                raise AssertionError('Only the two selected prose routes may invoke the interpretation peer')
+        if (healthy is not None and len(delivered[healthy]) == 3
+                and not (ROOT / 'healthy-passed.json').exists()):
+            write_json(ROOT / 'healthy-passed.json', {'reports': {job: reports[job] for job in sequences[healthy]},
+                'calls': calls, 'started': api.started, 'announcements': announcements})
+        if len(reports) == len(required):
+            if len(model_server.requests) != (1 if unavailable is not None else 2):
+                raise AssertionError('Only the selected available prose routes may invoke the interpretation peer')
             write_json(ROOT / 'passed.json', {'reports': reports, 'calls': calls,
                 'model_requests': len(model_server.requests), 'api_publication_claimed': False})
 
@@ -258,7 +277,12 @@ async def serve(selection, provider_ref):
                     raise RuntimeError('Fixture SDK proxy exited before readiness')
                 await asyncio.sleep(0.05)
         write_json(ROOT / 'ready.json', {'provider_ref': provider_ref, 'api_origin': api.origin,
-                                        'frozen_id': frozen_id, 'jobs': list(inputs)})
+            'frozen_id': frozen_id, 'jobs': list(inputs),
+            'clock_basis': {'time_namespace': os.readlink('/proc/self/ns/time'),
+                'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
+                'offsets': Path('/proc/self/timens_offsets').read_text()},
+            'analysis_kinds': {name: lane.generation.analysis_kind_ref
+                               for name, lane in zip(('hf', 'chf'), (runtime.hf, runtime.chf))}})
         await stopped.wait()
     finally:
         proxy.terminate()

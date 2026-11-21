@@ -32,7 +32,12 @@ class LocalServiceQualification:
         self._engine_lock = os.open(engine_directory, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
         fcntl.flock(self._engine_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         self.probe_number = 0
+        self.startup_fault = None
+        if args.startup_fault != 'none':
+            family, action = args.startup_fault.split('-')
+            self.startup_fault = {'family': family, 'action': action}
         self.owner = 'nmrpeak-sdk-service-' + secrets.token_hex(6)
+        self.fault_root = '/tmp/' + self.owner + '-startup-fault'
         self.output = args.output.absolute()
         if self.output.parent.resolve() != self.output.parent or not self.output.parent.is_dir():
             raise ValueError('Qualification output requires an existing physical parent directory')
@@ -77,6 +82,26 @@ class LocalServiceQualification:
         pinned = re.search(r'--hash=sha256:([0-9a-f]{64})', (self.repo / 'dependencies/provider-core-source.txt').read_text()).group(1)
         if len(revisions) != 1 or wheel_hashes != {pinned}:
             raise ValueError('Parent and children must identify one coherent source/installed SDK candidate')
+        if self.startup_fault is not None:
+            if not args.baseline:
+                raise ValueError('Startup fault qualification requires an explicit prior normal-run result')
+            baseline_path = Path(args.baseline).resolve(strict=True)
+            baseline = json.loads(baseline_path.read_text())
+            stopped = json.loads(baseline_path.with_name('stopped.json').read_text())
+            for service, field in (('provider', 'PROVIDER_IMAGE_REF'), ('hf-runner', 'HF_RUNNER_IMAGE_REF'),
+                                   ('chf-runner', 'CHF_RUNNER_IMAGE_REF')):
+                if stopped[service]['Image'] != self.env[field]:
+                    raise ValueError('Startup fault baseline must use these exact installed runtime images')
+            if len(baseline['reports']) != 6 or baseline['model_requests'] != 2:
+                raise ValueError('Startup fault baseline must contain all six normal reference reports')
+            self.startup_fault['baseline_route_seconds'] = {
+                job: report['start_to_local_acceptance_seconds'] for job, report in baseline['reports'].items()}
+            self.startup_fault['baseline_sha256'] = sha256(baseline_path.read_bytes()).hexdigest()
+            self.startup_fault['baseline_path'] = str(baseline_path)
+            self.baseline_directory = baseline_path.parent
+            if not (self.baseline_directory / 'fixture-artifacts/scientific-profile.json').is_file():
+                raise ValueError('Startup fault baseline must record its actual scientific/observation profile')
+            selection['startup_fault'] = self.startup_fault
         self.refuse_existing_qualification()
         self.installation_records, self.pinned_wheel = records, pinned
         fixture, = self.engine_json('image', 'inspect', args.fixture_image)
@@ -181,13 +206,15 @@ class LocalServiceQualification:
 
     def observation_seconds(self, maximum):
         """Containment keeps its own allowance after campaign observation expires."""
-        deadlines = [value for value in (getattr(self, '_campaign_not_after', None),
-                                        getattr(self, '_observation_not_after', None)) if value is not None]
-        if self._containing or not deadlines:
+        deadlines = [getattr(self, '_observation_not_after', None)]
+        if not self._containing:
+            deadlines.append(getattr(self, '_campaign_not_after', None))
+        deadlines = [value for value in deadlines if value is not None]
+        if not deadlines:
             return maximum
         remaining = min(deadlines) - time.monotonic()
         if remaining <= 0:
-            raise TimeoutError('Local service qualification exceeded its original campaign observation budget')
+            raise TimeoutError('Local service qualification exceeded its original observation allowance')
         return min(maximum, remaining)
 
     def run_command(self, command, *, check=True):
@@ -257,7 +284,7 @@ class LocalServiceQualification:
         finally:
             self._observation_not_after = previous
 
-    def runtime_probe(self, container, *, scientific):
+    def runtime_probe(self, container, *, scientific, expected_workers=1):
         program = r"""import json,pathlib,sys
 root=pathlib.Path('/sys/fs/cgroup')
 resources={name:(root/name).read_text().strip() for name in
@@ -282,9 +309,100 @@ print(json.dumps({'resources':resources,'workers':workers,'interfaces':sorted(p.
         if (quota / period != expected_cpu or int(resources['memory.max']) != expected_memory
                 or int(resources['memory.swap.max']) != 0 or int(resources['pids.max']) != expected_pids):
             raise AssertionError('Actual cgroup ceilings differ from the selected qualification budget')
-        if scientific and (len(observed['workers']) != 1 or observed['interfaces'] != ['lo']):
-            raise AssertionError('Scientific runner requires one installed child and networkless scope')
+        if scientific and (len(observed['workers']) != expected_workers or observed['interfaces'] != ['lo']):
+            raise AssertionError('Scientific runner differs from its selected original-child and network scope')
         return observed
+
+    def fault_status(self, container, *, check=True):
+        program = ('import json,pathlib,sys; root=pathlib.Path(sys.argv[1]); '
+                   'value={p.name:json.loads(p.read_text()) for p in root.glob("*.json")}; '
+                   'log=root/"observer.log"; '
+                   'value["observer_log"]=log.read_text() if log.is_file() else None; print(json.dumps(value))')
+        result = self.run_command([*self.docker, 'exec', container['Id'], 'python', '-P', '-B', '-c',
+                                   program, self.fault_root])
+        status = json.loads(result.stdout)
+        self.write('startup-fault.json', status)
+        if check and 'failed.json' in status:
+            raise RuntimeError('Original startup fault observer failed: ' + str(status['failed.json']))
+        return status
+
+    def arm_startup_fault(self, container):
+        program = (self.repo / 'tests/installed/startup_fault.py').read_text()
+        self.write('startup-fault-intent.json', {'container_id': container['Id'], 'root': self.fault_root,
+            'action': self.startup_fault['action'], 'helper_sha256': sha256(program.encode()).hexdigest()})
+        setup = ('import pathlib,sys; root=pathlib.Path(sys.argv[1]); root.mkdir(mode=0o700); '
+                 '(root/"startup_fault.py").write_text(sys.argv[2]); (root/"observer.log").touch(mode=0o600)')
+        self.run_command([*self.docker, 'exec', container['Id'], 'python', '-P', '-B', '-c',
+                          setup, self.fault_root, program])
+        bootstrap = ('import os,pathlib,sys; root=pathlib.Path(sys.argv[1]); '
+                     'fd=os.open(root/"observer.log",os.O_WRONLY|os.O_APPEND); '
+                     'os.dup2(fd,1); os.dup2(fd,2); os.close(fd); '
+                     'os.execv(sys.executable,[sys.executable,"-P","-B",str(root/"startup_fault.py"),'
+                     '"--root",str(root),"--action",sys.argv[2]])')
+        self.run_command([*self.docker, 'exec', '--detach', container['Id'], 'python', '-P', '-B', '-c',
+                          bootstrap, self.fault_root, self.startup_fault['action']])
+        self.wait(lambda: self.fault_status(container).get('armed.json'), 10)
+
+    def release_startup_fault(self, container):
+        self.run_command([*self.docker, 'exec', container['Id'], 'python', '-P', '-B', '-c',
+            'import pathlib,sys; p=pathlib.Path(sys.argv[1]); (p/"release").touch() if p.is_dir() else None',
+            self.fault_root])
+
+    def verify_healthy_service(self, result, peer_ready, injected):
+        self.require_comparable_clocks(peer_ready['clock_basis'], injected['clock_basis'])
+        family = self.startup_fault['family']
+        healthy = 'chf' if family == 'hf' else 'hf'
+        expected = {job for job in self.startup_fault['baseline_route_seconds']
+                    if job.startswith('job:' + healthy + '-')}
+        if set(result['reports']) != expected or set(result['started']) != expected:
+            raise AssertionError('Startup fault must allow only the healthy original three-job history')
+        kinds = {peer_ready['analysis_kinds'][healthy]}
+        if not result['announcements'] or any(set(row['kinds']) != kinds for row in result['announcements']):
+            raise AssertionError('Startup fault was not held before the unavailable offering could be announced')
+        measurements = {}
+        for job, report in result['reports'].items():
+            reads = [call['at'] for call in result['calls'] if call['method'] == 'GET'
+                     and call['target'] == '/provider/v1/execution-attempts/' + report['attempt']
+                     and report['started_at'] <= call['at'] <= report['at']]
+            if not reads:
+                raise AssertionError('Healthy execution lacked observable Attempt control reads')
+            boundaries = [report['started_at'], *reads, report['at']]
+            control_gap = max(later - earlier for earlier, later in zip(boundaries, boundaries[1:]))
+            overhead = (report['start_to_local_acceptance_seconds']
+                        - self.startup_fault['baseline_route_seconds'][job])
+            if control_gap > 4 or overhead > 10:
+                raise AssertionError('Healthy service exceeded its preselected control or fault-overhead budget')
+            if report['started_at'] < injected['at']:
+                raise AssertionError('Healthy calculation began before startup injection was confirmed')
+            measurements[job] = {'control_gap_seconds': control_gap, 'fault_overhead_seconds': overhead}
+        self.write('healthy-service.json', {'measurements': measurements, 'baseline': self.startup_fault,
+                                           'observed_at': time.monotonic()})
+
+    @staticmethod
+    def require_comparable_clocks(first, second):
+        def monotonic_offset(clock):
+            rows = [row.split() for row in clock['offsets'].splitlines() if row.split()[:1] == ['monotonic']]
+            if len(rows) != 1 or len(rows[0]) != 3:
+                raise AssertionError('Kernel monotonic offset observation is incomplete or ambiguous')
+            return tuple(int(value) for value in rows[0][1:])
+        if first['boot_id'] != second['boot_id'] or monotonic_offset(first) != monotonic_offset(second):
+            raise AssertionError('Cannot compare startup events without a common kernel boot and clock offsets')
+
+    def verify_baseline_profile(self, rendered, peer):
+        baseline = json.loads((self.baseline_directory / 'compose.json').read_text())
+        fields = ('cpus', 'mem_limit', 'memswap_limit', 'pids_limit', 'environment', 'entrypoint', 'command')
+        for role in ('provider', 'hf-runner', 'chf-runner'):
+            if ({key: baseline['services'][role].get(key) for key in fields}
+                    != {key: rendered['services'][role].get(key) for key in fields}):
+                raise AssertionError('Fault baseline resource, numerical environment or execution profile differs')
+        records = {}
+        for name in ('scientific-profile.json', 'selected-inputs.json', 'expected-references.json'):
+            original = json.loads((self.baseline_directory / 'fixture-artifacts' / name).read_text())
+            current = self.peer_file(peer, name)
+            if current != original:
+                raise AssertionError('Fault baseline scientific/observation profile or inputs differ: ' + name)
+            records[name] = current
+        self.write('baseline-comparison.json', records)
 
     def execute(self):
         campaign_not_after = time.monotonic() + 600
@@ -304,9 +422,20 @@ print(json.dumps({'resources':resources,'workers':workers,'interfaces':sorted(p.
             self.compose_run('run', '--rm', '--no-deps', '--no-TTY', 'initializer')
             self.compose_run('up', '-d', '--pull', 'never', 'fixture')
             peer = self.containers()['fixture']
-            self.wait(lambda: self.peer_file(peer, 'ready.json'), min(30, max(0, campaign_not_after - time.monotonic())))
+            peer_ready = self.wait(lambda: self.peer_file(peer, 'ready.json'),
+                                   min(30, max(0, campaign_not_after - time.monotonic())))
+            if self.startup_fault is not None:
+                self.verify_baseline_profile(rendered, peer)
+                self.compose_run('up', '-d', '--pull', 'never', 'hf-runner', 'chf-runner')
+                target = self.containers()[self.startup_fault['family'] + '-runner']
+                self.arm_startup_fault(target)
+                self.require_comparable_clocks(peer_ready['clock_basis'],
+                                              self.fault_status(target)['armed.json']['clock_basis'])
+            startup_at = time.monotonic()
             self.compose_run('up', '-d', '--pull', 'never', 'hf-runner', 'chf-runner', 'provider')
             started = self.containers()
+            if self.startup_fault is not None and started[self.startup_fault['family'] + '-runner']['Id'] != target['Id']:
+                raise AssertionError('Compose replaced the runner that owns the original startup observer')
             self.write('started.json', started)
             def ready():
                 state, = self.engine_json('container', 'inspect', started['provider']['Id'])
@@ -316,9 +445,24 @@ print(json.dumps({'resources':resources,'workers':workers,'interfaces':sorted(p.
                     "from pathlib import Path; print(int(Path('/run/nmrpeak-provider/ready').is_file()))"]).stdout.strip() == '1'
 
             self.wait(ready, min(240, max(0, campaign_not_after - time.monotonic())))
-            before = {role: self.runtime_probe(started[role], scientific=role != 'provider')
+            ready_at = time.monotonic()
+            self.write('service-startup.json', {'started_at': startup_at, 'ready_at': ready_at,
+                                              'observed_startup_seconds': ready_at - startup_at})
+            if ready_at - startup_at > 240:
+                raise AssertionError('Installed service readiness exceeded its preselected startup allowance')
+            injected = None
+            if self.startup_fault is not None:
+                injected = self.wait(lambda: self.fault_status(target).get('injected.json'), 10)
+            def expected_workers(role):
+                return (0 if self.startup_fault is not None and self.startup_fault['action'] == 'kill'
+                        and role == self.startup_fault['family'] + '-runner' else 1)
+            before = {role: self.runtime_probe(started[role], scientific=role != 'provider',
+                                               expected_workers=expected_workers(role))
                       for role in ('provider', 'hf-runner', 'chf-runner')}
             self.write('ready-runtime.json', before)
+            if injected is not None and self.startup_fault['action'] == 'hold':
+                if before[self.startup_fault['family'] + '-runner']['workers'] != [injected['worker']]:
+                    raise AssertionError('Startup hold no longer belongs to the sampled original worker')
             self.run_command([*self.docker, 'exec', peer['Id'], 'python', '-I', '-B', '-c',
                 "from pathlib import Path; Path('/fixture-state/release-jobs').touch()"])
 
@@ -331,8 +475,25 @@ print(json.dumps({'resources':resources,'workers':workers,'interfaces':sorted(p.
                     raise RuntimeError('Actual provider exited before the selected calculations completed')
                 return self.peer_file(peer, 'passed.json')
 
+            if self.startup_fault is not None:
+                def healthy_completed():
+                    self.fault_status(target)
+                    completed()
+                    return self.peer_file(peer, 'healthy-passed.json')
+                healthy = self.wait(healthy_completed, max(0, campaign_not_after - time.monotonic()))
+                self.verify_healthy_service(healthy, peer_ready, injected)
+                if self.startup_fault['action'] == 'hold':
+                    self.release_startup_fault(target)
+                    self.wait(lambda: self.fault_status(target).get('finished.json'), 10)
+                    resumed = self.fault_status(target).get('resumed.json')
+                    if resumed is None or resumed.get('original_already_dead') or resumed['worker'] != injected['worker']:
+                        raise AssertionError('Startup release did not resume the original held worker')
+                    if resumed['last_stopped_at'] < max(report['at'] for report in healthy['reports'].values()):
+                        raise AssertionError('Original worker was not observed stopped through healthy completion')
+
             self.write('result.json', self.wait(completed, max(0, campaign_not_after - time.monotonic())))
-            after = {role: self.runtime_probe(started[role], scientific=role != 'provider')
+            after = {role: self.runtime_probe(started[role], scientific=role != 'provider',
+                                              expected_workers=expected_workers(role))
                      for role in ('provider', 'hf-runner', 'chf-runner')}
             self.write('completed-runtime.json', after)
             for role in ('hf-runner', 'chf-runner'):
@@ -356,6 +517,16 @@ print(json.dumps({'resources':resources,'workers':workers,'interfaces':sorted(p.
         owned = self.containers()
         self.write('before-stop.json', owned)
         failures, timings = [], {}
+        if self.startup_fault is not None and self.startup_fault['family'] + '-runner' in owned:
+            target = owned[self.startup_fault['family'] + '-runner']
+            try:
+                self.release_startup_fault(target)
+                self.wait(lambda: self.fault_status(target, check=False).get('finished.json'), 10)
+                status = self.fault_status(target, check=False)
+                if 'failed.json' in status:
+                    failures.append(RuntimeError('Startup observer ended with retained failure: ' + str(status['failed.json'])))
+            except BaseException as cause:
+                failures.append(cause)
         for service in ('provider', 'hf-runner', 'chf-runner', 'fixture', 'initializer'):
             if service not in owned:
                 continue
@@ -392,11 +563,14 @@ print(json.dumps({'resources':resources,'workers':workers,'interfaces':sorted(p.
         for service, record in stopped.items():
             if record['State']['Running']:
                 failures.append(RuntimeError('Fixture containment remains unconfirmed: ' + service))
+        if 'fixture' in stopped:
+            try:
+                self.run_command([*self.docker, 'cp', stopped['fixture']['Id'] + ':/fixture-state/.',
+                                  str(self.output / 'fixture-artifacts')])
+            except BaseException as cause:
+                failures.append(cause)
         if failures:
             raise BaseExceptionGroup('Original fixture stop failures; retain resources', failures)
-        if 'fixture' in stopped:
-            self.run_command([*self.docker, 'cp', stopped['fixture']['Id'] + ':/fixture-state/.',
-                              str(self.output / 'fixture-artifacts')])
         for record in stopped.values():
             self.run_command([*self.docker, 'rm', record['Id']])
         volumes = self.run_command([*self.docker, 'volume', 'ls', '--quiet', '--filter',
@@ -419,6 +593,8 @@ def main():
     parser.add_argument('--images', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--fixture-image', required=True)
+    parser.add_argument('--startup-fault', choices=('none', 'hf-hold', 'chf-hold', 'hf-kill', 'chf-kill'), default='none')
+    parser.add_argument('--baseline', default='')
     args = parser.parse_args()
     owner = LocalServiceQualification(args)
     def stop(_number, _frame):

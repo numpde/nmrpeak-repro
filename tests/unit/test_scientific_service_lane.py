@@ -2,6 +2,7 @@
 
 import importlib.util
 from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -12,12 +13,21 @@ spec.loader.exec_module(module)
 
 
 class LocalServiceLaneTests(unittest.TestCase):
+    def test_distinct_clock_namespaces_with_common_boot_and_monotonic_offset_are_comparable(self):
+        first = {'time_namespace': 'time:[1]', 'boot_id': 'same', 'offsets': 'monotonic 0 0\nboottime 0 0\n'}
+        second = {'time_namespace': 'time:[2]', 'boot_id': 'same', 'offsets': 'monotonic 0 0\nboottime 10 0\n'}
+        module.LocalServiceQualification.require_comparable_clocks(first, second)
+        for changed in (second | {'boot_id': 'other'}, second | {'offsets': 'monotonic 1 0\n'}):
+            with self.assertRaises(AssertionError):
+                module.LocalServiceQualification.require_comparable_clocks(first, changed)
+
     def owner(self):
         owner = object.__new__(module.LocalServiceQualification)
         owner.owner = 'fixture-owner'
         owner.docker = ['docker', '--host', 'unix:///selected-engine.sock']
         owner.write = Mock()
         owner._containing = owner._stop_requested = False
+        owner.startup_fault = None
         return owner
 
     def test_observation_cannot_accept_a_late_success(self):
@@ -46,6 +56,26 @@ class LocalServiceLaneTests(unittest.TestCase):
                 owner.observation_seconds(90)
             owner._containing = True
             self.assertEqual(owner.observation_seconds(90), 90)
+
+    def test_containment_still_observes_its_own_wait_deadline(self):
+        owner = self.owner()
+        owner._containing = True
+        with patch.object(module.time, 'monotonic', side_effect=[10, 10, 12]):
+            with self.assertRaises(TimeoutError):
+                owner.wait(lambda: True, 1)
+
+    def test_overhead_baseline_rejects_a_different_resource_profile_before_reading_inputs(self):
+        owner = self.owner()
+        baseline = {'services': {role: {'cpus': 4} for role in ('provider', 'hf-runner', 'chf-runner')}}
+        current = {'services': {role: {'cpus': 4} for role in ('provider', 'hf-runner', 'chf-runner')}}
+        current['services']['hf-runner']['cpus'] = 8
+        owner.peer_file = Mock()
+        with tempfile.TemporaryDirectory() as directory:
+            owner.baseline_directory = Path(directory)
+            (owner.baseline_directory / 'compose.json').write_text(module.json.dumps(baseline))
+            with self.assertRaises(AssertionError):
+                owner.verify_baseline_profile(current, {})
+        owner.peer_file.assert_not_called()
 
     def test_container_inventory_requests_full_ids_before_binding_cleanup(self):
         owner = self.owner()
@@ -90,3 +120,19 @@ class LocalServiceLaneTests(unittest.TestCase):
         self.assertEqual(calls[1], [*owner.docker, 'start', '--attach', identity])
         self.assertEqual(calls[2], [*owner.docker, 'stop', '--timeout', '5', identity])
         self.assertEqual(calls[3], [*owner.docker, 'rm', identity])
+
+    def test_failed_scientific_shutdown_exports_fixture_evidence_and_preserves_resources(self):
+        owner = self.owner()
+        records = {name: {'Id': identity, 'State': {'Running': False}}
+                   for name, identity in (('provider', 'a' * 64), ('fixture', 'b' * 64))}
+        owner.containers = Mock(return_value=records)
+        owner.engine_json = Mock(return_value=[{'State': {'ExitCode': 1}}])
+        owner.run_command = Mock(return_value=SimpleNamespace(stdout='', stderr=''))
+        with tempfile.TemporaryDirectory() as directory:
+            owner.output = Path(directory)
+            with self.assertRaises(BaseExceptionGroup):
+                owner.stop_and_remove()
+            calls = [call.args[0] for call in owner.run_command.call_args_list]
+            self.assertIn([*owner.docker, 'cp', 'b' * 64 + ':/fixture-state/.',
+                           str(owner.output / 'fixture-artifacts')], calls)
+        self.assertFalse(any('rm' in call for call in calls))

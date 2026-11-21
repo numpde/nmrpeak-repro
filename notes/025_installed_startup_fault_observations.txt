@@ -1,0 +1,106 @@
+Installed startup fault observations
+====================================
+
+Runtime images remain the exact source-47b9ebc set identified in note024 and
+/tmp/nmrpeak-service-47b9ebc-installed-images.json. SDK source384faf46 and wheel
+594f71b20a16344ad4013e31c1c5a96b72664303a2c2dfb7d363573dc5672eb6 are unchanged.
+Only qualification tooling changes in this slice; production entrypoints and
+scientific code remain installed and unchanged. No push or deployment occurs.
+
+The maintained test/scientific-service target now admits an explicit startup
+fault and prior normal baseline. One observer inside the selected fresh runner
+arms before provider launch, selects the first original SDK worker and retains
+its pidfd. Hold uses SIGSTOP and then SIGCONT through that same descriptor;
+kill uses SIGKILL and observes original death through the descriptor. This adds
+one process inside the existing runner grant, without capabilities or new mounts.
+The observer's code/log directory is provisioned before its detached execution.
+The target container must remain the same immutable owned ID. No model is started
+or replaced by the observer, and process identity alone is not a generation count.
+
+The fixed product allowance remains 9 CPUs/24.25 GiB/576 PIDs as separate enforced
+container ceilings, not one shared cgroup or a host reservation. Both runners
+retain 4 CPUs/12 GiB/no additional swap/256 PIDs; parent retains 1 CPU/256 MiB/
+64 PIDs. Fixture capacity is separate. Images, rendered resource/environment/
+execution fields, actual scientific/observation profile, selected inputs and
+expected references must match the baseline before a fault comparison begins.
+
+Common kernel boot and matching actual monotonic offsets establish comparability
+of the injection and API event clocks. Namespace inode equality is unnecessary.
+Startup must be observed within 240 seconds, healthy completion overhead within
+10 seconds, and Attempt-read scheduling gaps within 4 seconds. The last is an
+API observation metric, not a proof of every permission/control-effect latency.
+Withdrawal of an already announced offering is not measured by startup absence.
+
+Commands and results
+----------------------
+All commands use DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse.
+All select SCIENTIFIC_IMAGES=/tmp/nmrpeak-service-47b9ebc-installed-images.json.
+Artifacts live in /tmp/nmrpeak-installed-service-qualification/run-N, with adjacent
+run-N.log. Every output directory is fresh; existing services/checkpoints are
+excluded from lifecycle mutations.
+
+make test/scientific-service test/unit SCIENTIFIC_OUTPUT=.../run-12 ...
+Normal baseline: six exact reports, two scripted prose calls, recorded profile;
+maximum route3.919s; provider stop1.437s. Unit suite520 total, one ACL skip.
+Fault comparisons below select SCIENTIFIC_BASELINE=.../run-12/result.json.
+
+make test/scientific-service test/unit SCIENTIFIC_STARTUP_FAULT=chf-hold SCIENTIFIC_OUTPUT=.../run-14 ...
+Pass: HF completes all three reference routes while original CHF is stopped;
+that same CHF resumes and completes its three routes. Six exact reports total;
+startup6.268s, maximum healthy API-read gap0.153s, maximum healthy overhead0.011s;
+provider stop1.566s. Unit suite524 total:523 passed, one ACL-dependent skip.
+
+make test/scientific-service SCIENTIFIC_STARTUP_FAULT=hf-hold SCIENTIFIC_OUTPUT=.../run-17 ...
+Pass with the final observer implementation: CHF completes its three routes
+before original HF resumes; then HF completes its three. Six exact reports;
+startup6.159s, maximum healthy API-read gap0.151s, maximum healthy overhead-0.071s;
+provider stop1.447s. Both hold runs observe no scientific workers or scratch
+before outer runners stop. All four service containers exit zero without OOM;
+four owned containers and eight fresh owned volumes are removed.
+
+make test/scientific-service SCIENTIFIC_STARTUP_FAULT=hf-kill SCIENTIFIC_OUTPUT=.../run-15 ...
+make test/scientific-service SCIENTIFIC_STARTUP_FAULT=chf-kill SCIENTIFIC_OUTPUT=.../run-16 ...
+Both commands FAIL the current normal-shutdown oracle; neither is a full passing
+qualification. In each, original-worker death is observed and its unavailable
+family's Jobs remain unstarted, while the healthy sibling delivers three exact
+reports. Maximum healthy API gaps0.151/0.150s; overheads-0.065/0.035s. Provider
+shutdown preserves scientific-close failure after the killed owner disappears;
+both worker/scratch observations are nevertheless empty. Scientific close and
+native/resource facts are not equated. No arbitrary nonzero exit is accepted.
+After inspection, stopped original containers and unattached owned volumes were
+removed separately. recovery-inspected.json, recovery-commands.json and
+recovered-fixture-containment.json preserve that containment and the failed
+qualification; checkpoint volumes are excluded.
+
+Earlier experiments remain retained: run10 is exploratory HF hold; run11 failed
+the overly strong clock-namespace assertion and independently failed scientific
+shutdown during containment. Its fixture state was recovered before scoped
+removal. Clock comparison was corrected, not dropped. Run13 passed an earlier
+HF observer version; run17 refreshes that direction. Observer output is now
+captured before helper execution; failed shutdown no longer prevents fixture
+evidence export. Containment waits retain their own deadline after campaign
+observation expires. Focused units cover these owning-boundary corrections.
+
+Evidence and remaining closure
+--------------------------------
+Each completed experiment retains exact handoffs, selected inputs/references,
+API events, profile comparisons, original-process signal records, installed SDK/
+provider file inventories, cgroup samples, service logs and cleanup observations.
+artifacts.sha256 records their digests. Pinned calculations support synthetic CPU
+parity; scripted interpretation does not establish general interpreter fidelity.
+
+A passing deliberate-death oracle still needs per-offering terminal SDK receipts
+binding the killed operation, native return code, scientific-close disposition,
+scratch/resource settlement and every failure owner. Existing diagnostics do not
+provide sufficient ownership detail to whitelist exit1 safely. Preserve these
+failed experiments and add that evidence without manufacturing successful close.
+
+This lane does not establish active-generation faults, pending analysis cleanup,
+idle-death withdrawal, installed permission/ACK/handoff-loss cases, invocation
+counts, maximum payload fit or worker denied-access/disclosure requirements.
+Existing SDK state, native retirement, lost-effect and exec-lease tests should
+remain mechanism evidence, verified against the selected candidate rather than
+duplicated here. Complete note013 qualification and the requested score bar remain
+unmet. The next production work includes obsolete worker/test removal and the
+outstanding cleanup/liveness ownership changes; further harness expansion stops
+at this recorded boundary.
