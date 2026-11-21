@@ -200,6 +200,23 @@ Deferred ideas: record only, do not implement
   surfaces an idle native death to availability without another request. Provider
   availability currently depends on its withdrawal/retirement state. A dedicated
   idle-death test is outside F1/F2; no new case or fault mode is authorized.
+  Source audit at provider 5685086 / SDK 701fa6f2 confirms a stale-availability
+  path: ScientificOffering.available checks only hosted/withdrawal/retirement;
+  ProviderProcess uses that value for readiness and announcements. The SDK
+  scientific channel exchanges synchronously and has no idle EOF reader. The
+  native supervisor sends an exit receipt, but the provider's native retirement
+  reader starts only on explicit observation. No existing owner updates idle
+  availability when that receipt arrives. A subsequent operation can expose
+  the failure; meanwhile the dead offering can remain announced. This is an
+  unresolved criterion-5 requirement, not merely an absent campaign.
+  Starting observe_retirement at normal readiness is not an adequate fix: the
+  pinned AsyncRunnerSession then starts its fixed aggregate retirement deadline
+  and original reader, which must not expire during ordinary healthy residence.
+  The current pinned contract provides no qualified idle-availability observation
+  path. Any closure must preserve native cleanup ownership and its budgets.
+  No implementation or test is proposed in this note. The additional installed
+  idle-death test idea remains RECORD ONLY; do not implement it or treat the
+  acceptance gap as an exception to the freeze.
 - Extreme finite proton shifts: recorded risk that centroid addition may overflow
   the Decimal context outside the input-rejection mapping. The expected result
   depends on scientific-domain/reference adjudication. No new centroid

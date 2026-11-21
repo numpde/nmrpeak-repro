@@ -4,7 +4,9 @@ Active scientific child faults and sibling service
 Current qualification: active death, live-unresponsive holds and pending-original
 scientific cleanup pass in both directions under the selected local profile.
 The latest cases and current selector are recorded below. This does not establish
-whole-migration completion.
+whole-migration completion. A later source audit identified stale availability
+after idle worker death as an unresolved criterion-5 requirement; note 034 records
+the ownership/budget issue and the prohibition on adding a test for it.
 
 Scope and preselected limits
 -----------------------------
