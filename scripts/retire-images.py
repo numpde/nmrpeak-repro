@@ -109,7 +109,7 @@ def staged_images(root):
         directory(stage)
         if not re.fullmatch(r"build\.[A-Za-z0-9]{8}", stage.name) or stage.stat().st_uid != os.geteuid():
             raise RetirementRefused("An image capture has an unrecognized owner or name.")
-        for name in ("base.id", "image.id"):
+        for name in ("base.id", "image.id", "installer.id"):
             path = stage / name
             if not path.exists() and not path.is_symlink():
                 continue
@@ -146,7 +146,7 @@ def select_images(images, protected, inputs, test_key, now):
         if "RepoTags" not in image or "RepoDigests" not in image or any(x is not None and (not isinstance(x, list) or any(not isinstance(i, str) for i in x)) for x in (tags, digests)):
             raise RetirementRefused("Docker returned incomplete image aliases.")
         tags, digests = tags or [], digests or []
-        if identifier in protected or digests or created > cutoff:
+        if identifier in protected or created > cutoff:
             continue
         if labels.get(INPUT_LABEL) in inputs:
             continue
@@ -154,8 +154,12 @@ def select_images(images, protected, inputs, test_key, now):
         if isinstance(test, str) and HEX.fullmatch(test):
             if test == test_key:
                 continue
+            if set(digests) - {"nmrpeak-repro/python-test@" + identifier}:
+                continue
             known = {"nmrpeak-repro/python-test:" + test}
         else:
+            if digests:
+                continue
             image_input, build = labels.get(INPUT_LABEL), labels.get(BUILD_LABEL)
             if not isinstance(image_input, str) or not ID.fullmatch(image_input) or not isinstance(build, str) or not ID.fullmatch(build):
                 continue

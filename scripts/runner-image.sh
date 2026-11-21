@@ -149,10 +149,13 @@ selection_files=()
 for profile in "${profiles[@]}"; do
     if [[ "$profile" == native ]]; then
         locks=(requirements-native.lock dependencies/provider-core-native.lock dependencies/provider-core-source.txt)
+        wheel_directory=wheels/native
     elif [[ "$profile" == scientific ]]; then
         locks=(families/nmrpeak/targets/cpu-x86_64/requirements.lock)
+        wheel_directory=wheels/scientific
     else
         locks=(containers/benchmark/requirements.lock)
+        wheel_directory=wheels
     fi
     lock_arguments=()
     for path in "${locks[@]}"; do
@@ -178,7 +181,7 @@ for profile in "${profiles[@]}"; do
     engine_active=0
     worker_cid=''
     [[ "$report_status" == 0 && "$image_worker_exit_code" == 0 ]] || fail "The $profile wheel report worker failed."
-    "$python" -I -S "$tool" report --report "$tmp/$profile.report.json" --pool /wheelhouse --directory wheels >"$tmp/$profile.selection.json"
+    "$python" -I -S "$tool" report --report "$tmp/$profile.report.json" --pool /wheelhouse --directory "$wheel_directory" >"$tmp/$profile.selection.json"
     selection_files+=("$tmp/$profile.selection.json")
 done
 "$python" -I -c 'import json,sys; print(json.dumps(sum((json.load(open(p)) for p in sys.argv[1:]), [])))' \

@@ -389,3 +389,57 @@ Final integration result: 52 tests OK, terminal command exit zero. The final
 snapshot includes the explicit cancellation branch. Both independent source
 review and the affected integration lane are green. Real-checkpoint images and
 installed F1/F2 requalification remain the next step under the same frozen set.
+
+Image/cache retirement and build-input isolation
+------------------------------------------------
+The first HF build for source 8bcde65 failed on image export with ENOSPC.
+The parent build succeeded; CHF build had not started. Logs remain at
+/tmp/nmrpeak-idle-sdk-{parent,hf}-build.log. Initial host free space was 97 MB.
+
+At the user's clean-house request, retirement matched exact image IDs and labels
+against old installation receipts and excluded every current container borrower.
+Removed 15 superseded runtime images and 8 superseded test images identified in
+this migration's build logs. The known failed-build installer was untagged and
+unused; it and its reconciled two-file capture were also removed. The pinned
+Python base, current candidate/test images and source-80129d6 baseline images
+remain retained. Historical qualification receipts still identify their original
+artifacts; some old images now require rebuilding from the recorded inputs.
+
+BuildKit cache attribution used NMRPeak-specific source/build descriptions and
+forward descendant links, excluding generic ancestors. Independent review
+reproduced the 321-record selection. An exact-ID preview matched all selected
+IDs before pruning. BuildKit reported 1.672 GB reclaimed; image-shared layers
+can remain. Recorded summed cache sizes are not reclaimed-byte measurements.
+Host free space subsequently measured about 8.7 GB. Image deletion was confined
+to verified IDs. Cache references may be reusable by other builds. Scoped plans,
+receipts and results are in
+/tmp/nmrpeak-{owned-obsolete-images*,obsolete-test-images*,owned-cache-*}.
+
+The existing image retirement command skipped imported local test images because
+Docker records their own repository digest. Its selection now permits only the
+exact nmrpeak-repro/python-test@<same image ID> digest for a test-key-labelled
+image. Age, current-image, borrower and tag protections still apply; foreign
+aliases remain protected. Preserved installer.id receipts now also protect the
+associated installer image. Existing eight retirement checks passed through the
+maintained compose test runner. New branch-specific test ideas remain record-only
+under the scope freeze. Source review found no correctness defect.
+
+Both runner Dockerfiles installed the SDK before scientific dependencies and
+mounted all selected wheels together. Reordering alone would retain the shared
+mount dependency. The build now uses the wheel-report tool's existing directory
+field to stream native and scientific profiles into separate subtrees. Each has
+its own scratch stage. Scientific installation precedes SDK installation and
+mounts only scientific wheels. HF/CHF use the same split; benchmark retains its
+existing root wheel layout. Lock selection, hashes, network restrictions and
+source allowlist ownership remain with existing tools. Directory changes enter
+the existing selection identity. Independent source review found no new protocol
+or duplicate dependency inventory. Rebuilt runner compatibility and cache reuse
+remain pending. Base, installer/bootstrap, apt or scientific-input changes can
+still invalidate the scientific layer.
+
+Existing image-operation, worker-cleanup and wheel-report checks also passed:
+13 tests through the maintained compose runner, recorded in
+/tmp/nmrpeak-housekeeping-image-checks.log. No additional test cases were added.
+
+This is scoped milestone cleanup and a reduction of SDK-induced cache churn.
+Automatic bounded engine cache retention remains an engine-owner policy decision.

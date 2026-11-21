@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 FROM scratch AS wheel_inputs
-COPY wheels/ /
+COPY wheels/native/ /
+FROM scratch AS scientific_wheel_inputs
+COPY wheels/scientific/ /
 FROM docker.io/library/python:3.12.16-slim-bookworm@sha256:623674a14ef93d052bb9b0de4dbf5f28eb578a35263838941cc8aa43213c1487 AS installer
 WORKDIR /opt/provider-tools/installer
 COPY bootstrap/acquisition/acquisition_tool/installer/tools/ tools/
@@ -30,6 +32,14 @@ RUN apt-get update \
         libxrender1=1:0.9.10-1.1 \
     && rm -rf /var/lib/apt/lists/*
 
+COPY families/nmrpeak/targets/cpu-x86_64/requirements.lock /tmp/requirements.lock
+RUN --network=none --mount=type=bind,from=scientific_wheel_inputs,target=/wheelhouse,ro \
+    sed -i 's#https://download.pytorch.org/whl/cpu/#file:///wheelhouse/#' /tmp/requirements.lock \
+    && python -m pip install --no-cache-dir --no-index --find-links=/wheelhouse \
+        --no-deps --require-hashes --only-binary=:all: -r /tmp/requirements.lock \
+    && python -m pip check \
+    && rm /tmp/requirements.lock
+
 COPY requirements-native.lock /tmp/requirements-native.lock
 COPY dependencies/provider-core-native.lock dependencies/provider-core-source.txt /tmp/dependencies/
 RUN --network=none --mount=type=bind,from=wheel_inputs,target=/wheelhouse,ro \
@@ -38,14 +48,6 @@ RUN --network=none --mount=type=bind,from=wheel_inputs,target=/wheelhouse,ro \
         -r /tmp/requirements-native.lock \
     && python -m pip check \
     && rm /tmp/requirements-native.lock /tmp/dependencies/provider-core-native.lock /tmp/dependencies/provider-core-source.txt
-
-COPY families/nmrpeak/targets/cpu-x86_64/requirements.lock /tmp/requirements.lock
-RUN --network=none --mount=type=bind,from=wheel_inputs,target=/wheelhouse,ro \
-    sed -i 's#https://download.pytorch.org/whl/cpu/#file:///wheelhouse/#' /tmp/requirements.lock \
-    && python -m pip install --no-cache-dir --no-index --find-links=/wheelhouse \
-        --no-deps --require-hashes --only-binary=:all: -r /tmp/requirements.lock \
-    && python -m pip check \
-    && rm /tmp/requirements.lock
 
 WORKDIR /opt/nmrpeak
 COPY --chown=0:0 nmrpeak-upstream/LICENSE nmrpeak-upstream/requirements.txt ./

@@ -229,6 +229,11 @@ Append later test ideas here only. Their presence is a record of a limit or
 proposal, not approval to implement. Existing evidence may leave a requirement
 unproved; report that honestly rather than expanding or weakening this set.
 
+- Housekeeping retirement coverage: direct checks for the exact local test-image
+  digest exception and installer.id protection could exercise the new branches.
+  Existing retirement tests passed, but those branches were source-reviewed.
+  This idea is RECORD ONLY under the frozen set; no new cases are implemented.
+
 SDK-owned coverage and stopping rule
 -------------------------------------
 The SDK owns framing, generic state ownership, channel/operation settlement,
