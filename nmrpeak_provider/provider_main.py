@@ -224,12 +224,20 @@ async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publica
 
 async def _retire_runners(hf, chf):
     failures = []
+    requested = []
     for runner in (hf, chf):
         if runner is not None and not runner.retirement_confirmed:
             try:
-                await runner.retire()
+                runner.request_retirement()
             except BaseException as cause:
                 failures.append(cause)
+            else:
+                requested.append(runner)
+    for runner in requested:
+        try:
+            await runner.retire()
+        except BaseException as cause:
+            failures.append(cause)
     return failures
 
 

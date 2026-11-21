@@ -145,6 +145,54 @@ class ProviderEntrypointTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events, ["hf:retire"])
         self.assertTrue(owner.retirement_confirmed)
 
+    async def test_pending_retirement_cannot_prevent_original_sibling_cleanup(self):
+        for blocked in (0, 1):
+            release = asyncio.Event()
+            completed = (asyncio.Event(), asyncio.Event())
+            owners = (runner("hf", []), runner("chf", []))
+            originals = {}
+
+            async def cleanup(index):
+                if index == blocked:
+                    await release.wait()
+                completed[index].set()
+
+            for index, owner in enumerate(owners):
+                def request(index=index):
+                    originals[index] = asyncio.create_task(cleanup(index))
+                    return originals[index]
+
+                async def observe(index=index):
+                    await asyncio.shield(originals[index])
+                    owners[index].retirement_confirmed = True
+
+                owner.request_retirement = Mock(side_effect=request)
+                owner.retire = observe
+            retiring = asyncio.create_task(provider_main._retire_runners(*owners))
+            try:
+                await asyncio.wait_for(completed[1 - blocked].wait(), 1)
+                self.assertFalse(completed[blocked].is_set())
+                self.assertFalse(retiring.done())
+            finally:
+                release.set()
+                failures = await asyncio.wait_for(retiring, 1)
+            self.assertEqual(failures, [])
+            for owner in owners:
+                owner.request_retirement.assert_called_once_with()
+                self.assertTrue(owner.retirement_confirmed)
+
+    async def test_failed_retirement_request_keeps_original_cause_and_starts_sibling(self):
+        failure = SystemExit(9)
+        hf, chf = runner("hf", []), runner("chf", [])
+        hf.request_retirement.side_effect = failure
+        hf.retire = AsyncMock()
+        self.assertEqual(await provider_main._retire_runners(hf, chf), [failure])
+        hf.request_retirement.assert_called_once_with()
+        hf.retire.assert_not_awaited()
+        self.assertFalse(hf.retirement_confirmed)
+        chf.request_retirement.assert_called_once_with()
+        self.assertTrue(chf.retirement_confirmed)
+
     def test_hello_uses_only_authenticated_frozen_descriptions(self):
         frozen = FrozenGeneration("sha256:" + "1" * 64, runtime(), FILES)
         announcement = provider_main._prepare_hello(frozen)
