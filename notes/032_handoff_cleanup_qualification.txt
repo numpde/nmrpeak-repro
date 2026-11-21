@@ -1,0 +1,64 @@
+Post-capture handoff and cleanup qualification
+============================================
+
+Required boundary
+------------------
+A completed report must remain deliverable after its scientific child dies,
+strictly after service possession and before shared-delivery enqueue. This is
+separate from losing a delivery acknowledgement, which remains pending.
+
+The maintained lane now has an explicit SCIENTIFIC_HANDOFF_KILL=hf|chf mode,
+mutually exclusive with startup faults. It selects the final small-prose A in
+that family's existing A-B-A history, preserving all six reference jobs. A
+single read-only test wrapper delegates the installed provider_main.main and
+wraps the installed AttemptExecutor._execute_session. After the original method
+returns, assertions require the exact AnalysisSuccess in the executor's owner
+slot, with no retirement task or selected delivery outcome. Only then does the
+wrapper publish the held report and wait, at most 30 seconds, for release.
+This test composition overrides the entrypoint; normal production code and
+startup composition have no fault hook or extra outbox.
+
+The controller selects the ready worker by PID, operation, start time and cgroup,
+revalidates it through a pidfd, proves it is still alive, sends SIGKILL and waits
+for pidfd-confirmed death before releasing the gate. The wrapper counts actual
+provider generate submissions for the selected original Job/Attempt. This is
+service-level submission instrumentation, not an independent neural-call counter.
+
+First installed counterexample (not accepted)
+----------------------------------------------
+Command:
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-combined-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-handoff-hf-first SCIENTIFIC_HANDOFF_KILL=hf DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Log: /tmp/nmrpeak-handoff-hf-first.log.
+Artifacts: /tmp/nmrpeak-handoff-hf-first, including source snapshot, held/killed
+receipts, provider.log, fixture-artifacts/reports.json, stopped.json,
+scientific-stop.json and artifacts.sha256. Runtime images/SDK are the exact
+76df3b4 / 701fa6f2 installation recorded in note 030.
+
+The target HF report was durably handed off with the original Attempt and exact
+captured content digest after confirmed child death. Only five of six reports
+completed: the provider exited 1 while its CHF sibling still had work. This is
+a real qualification failure, not an accepted shutdown or a scientific failure.
+Later containment found no scientific children or scratch in either runner;
+that alone does not establish successful scientific close or a healthy service.
+Failed owned resources were retained for inspection by the maintained lane.
+
+Root under investigation
+-------------------------
+The SDK terminal cleanup observation distinguishes settled native resources from
+historical failures. ProcessExecutionHost confirms worker/scratch retirement
+independently of failed scientific close or nonzero worker exit. Its generic
+settle_cleanup helper deliberately raises retained failures, even when settled
+is true. ScientificOffering currently assigns its retirement observation only
+after this helper returns, losing the independent settled fact on that path.
+The analysis adapter then propagates per-analysis cleanup faults as unconfirmed
+session ownership, and the service stops globally.
+
+The bounded closure is to consume and retain the SDK's independent facts at the
+offering/session ownership boundary, without suppressing interruptions, claiming
+scientific close succeeded, restoring model reuse, or dropping original causes.
+No SDK change or weaker exit-code oracle is justified by the current evidence.
+Both installed fault directions, shutdown/withdrawal proof and focused
+regressions remain required after that fix. Current additional qualifier checks
+for receipt-level absence, byte-for-byte delivered content, and a preselected
+10-second offering-withdrawal deadline have not yet been exercised successfully.
+Repository checks remain enabled, deferred and excluded from acceptance.

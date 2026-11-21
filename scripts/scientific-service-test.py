@@ -33,11 +33,16 @@ class LocalServiceQualification:
         fcntl.flock(self._engine_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         self.probe_number = 0
         self.startup_fault = None
+        self.handoff_family = None if args.handoff_kill == 'none' else args.handoff_kill
+        if self.handoff_family is not None and args.startup_fault != 'none':
+            raise ValueError('Select one startup or handoff fault per qualification campaign')
+        self._handoff_killed = False
         if args.startup_fault != 'none':
             family, action = args.startup_fault.split('-')
             self.startup_fault = {'family': family, 'action': action}
         self.owner = 'nmrpeak-sdk-service-' + secrets.token_hex(6)
         self.fault_root = '/tmp/' + self.owner + '-startup-fault'
+        self.handoff_root = '/tmp/' + self.owner + '-handoff'
         self.output = args.output.absolute()
         if self.output.parent.resolve() != self.output.parent or not self.output.parent.is_dir():
             raise ValueError('Qualification output requires an existing physical parent directory')
@@ -115,6 +120,21 @@ class LocalServiceQualification:
         self.env['SCIENTIFIC_TEST_SELECTION'] = str(selected)
         self.compose = [*self.docker, 'compose', '--env-file', '/dev/null', '-p', self.owner,
             '-f', str(self.repo / 'compose/provider.yml'), '-f', str(self.repo / 'compose/scientific-service-test.yml')]
+        if self.handoff_family is not None:
+            helper = snapshot / 'tests/installed/handoff_fault.py'
+            self.handoff_job = 'job:' + self.handoff_family + '-2-small-prose'
+            overlay = self.output / 'handoff-compose.json'
+            overlay.write_text(json.dumps({'services': {'provider': {
+                'entrypoint': ['python', '-P', '-B', '/run/qualification/handoff_fault.py',
+                               '--root', self.handoff_root, '--job', self.handoff_job],
+                'volumes': [{'type': 'bind', 'source': str(helper),
+                             'target': '/run/qualification/handoff_fault.py', 'read_only': True,
+                             'bind': {'create_host_path': False}}]}}}) + '\n')
+            self.compose.extend(('-f', str(overlay)))
+            self.write('handoff-selection.json', {'family': self.handoff_family, 'job_ref': self.handoff_job,
+                'helper_sha256': sha256(helper.read_bytes()).hexdigest(),
+                'gate_seconds': 30, 'withdrawal_seconds': 10,
+                'stage': 'captured_success_before_retirement_and_delivery'})
         self.write('identity.json', {'project': self.owner, 'image_source_revisions': sorted(revisions),
             'snapshot': materialize.stdout.strip(), 'engine': engine})
 
@@ -396,6 +416,61 @@ print(json.dumps({'resources':resources,'workers':workers,'grants':grants,'inter
             raise RuntimeError('Original startup fault observer failed: ' + str(status['failed.json']))
         return status
 
+    def handoff_status(self, provider):
+        program = ('import json,pathlib,sys; root=pathlib.Path(sys.argv[1]); '
+                   'value={p.name:json.loads(p.read_text()) for p in root.glob("*.json")}; '
+                   'p=root/"submissions.jsonl"; value["generation_submissions"]='
+                   '[json.loads(line) for line in p.read_text().splitlines()] if p.is_file() else []; '
+                   'print(json.dumps(value))')
+        result = self.run_command([*self.docker, 'exec', provider['Id'], 'python', '-I', '-B', '-c',
+                                   program, self.handoff_root])
+        return json.loads(result.stdout)
+
+    def accepted_handoffs(self, peer):
+        program = ('import json,pathlib; p=pathlib.Path("/fixture-state/handoffs.jsonl"); '
+                   'print(json.dumps([json.loads(line) for line in p.read_text().splitlines()] if p.is_file() else []))')
+        result = self.run_command([*self.docker, 'exec', peer['Id'], 'python', '-I', '-B', '-c', program])
+        return json.loads(result.stdout)
+
+    def kill_after_capture(self, started, before, peer):
+        provider = started['provider']
+        held = self.wait(lambda: self.handoff_status(provider).get('held.json'), 120)
+        self.write('handoff-held.json', held)
+        received = self.accepted_handoffs(peer)
+        self.write('handoff-before-kill.json', received)
+        if any(row['job_ref'] == self.handoff_job for row in received):
+            raise AssertionError('Target report was already delivered before the held handoff fault')
+        original, = before[self.handoff_family + '-runner']['workers']
+        program = r'''import json,os,pathlib,select,signal,sys,time
+expected=json.loads(sys.argv[1])
+proc=pathlib.Path('/proc')/str(expected['pid'])
+descriptor=os.pidfd_open(expected['pid'])
+try:
+    argv=proc.joinpath('cmdline').read_bytes().decode().split(chr(0))
+    if (argv[1:3] != ['-m','provider_core.process_worker']
+            or argv[argv.index('--operation')+1] != expected['operation']
+            or proc.joinpath('stat').read_text().rsplit(')',1)[1].split()[19] != expected['start_time']
+            or proc.joinpath('cgroup').read_text() != expected['cgroup']):
+        raise AssertionError('Handoff kill no longer names the original scientific worker')
+    poller=select.poll()
+    poller.register(descriptor,select.POLLIN)
+    if poller.poll(0):
+        raise AssertionError('Original worker was already dead before the handoff signal')
+    signal.pidfd_send_signal(descriptor,signal.SIGKILL)
+    if not poller.poll(5000):
+        raise TimeoutError('Original handoff worker death was not confirmed')
+    print(json.dumps({'worker':expected,'signal':'SIGKILL','original_death_observed':True,'at':time.monotonic()}))
+finally:
+    os.close(descriptor)
+'''
+        self._handoff_withdrawal_not_after = time.monotonic() + 10
+        killed = self.run_command([*self.docker, 'exec', started[self.handoff_family + '-runner']['Id'],
+                                  'python', '-I', '-B', '-c', program, json.dumps(original)])
+        self.write('handoff-killed.json', json.loads(killed.stdout))
+        self._handoff_killed = True
+        self.run_command([*self.docker, 'exec', provider['Id'], 'python', '-I', '-B', '-c',
+                          'import pathlib,sys; (pathlib.Path(sys.argv[1])/"release").touch()', self.handoff_root])
+
     def arm_startup_fault(self, container):
         program = (self.repo / 'tests/installed/startup_fault.py').read_text()
         self.write('startup-fault-intent.json', {'container_id': container['Id'], 'root': self.fault_root,
@@ -524,6 +599,8 @@ print(json.dumps({'resources':resources,'workers':workers,'grants':grants,'inter
             if self.startup_fault is not None:
                 injected = self.wait(lambda: self.fault_status(target).get('injected.json'), 10)
             def expected_workers(role):
+                if self._handoff_killed and role == self.handoff_family + '-runner':
+                    return 0
                 return (0 if self.startup_fault is not None and self.startup_fault['action'] == 'kill'
                         and role == self.startup_fault['family'] + '-runner' else 1)
             before = {role: self.runtime_probe(started[role], scientific=role != 'provider',
@@ -535,6 +612,8 @@ print(json.dumps({'resources':resources,'workers':workers,'grants':grants,'inter
                     raise AssertionError('Startup hold no longer belongs to the sampled original worker')
             self.run_command([*self.docker, 'exec', peer['Id'], 'python', '-I', '-B', '-c',
                 "from pathlib import Path; Path('/fixture-state/release-jobs').touch()"])
+            if self.handoff_family is not None:
+                self.kill_after_capture(started, before, peer)
 
             def completed():
                 failed = self.peer_file(peer, 'failed.json')
@@ -562,11 +641,43 @@ print(json.dumps({'resources':resources,'workers':workers,'grants':grants,'inter
                         raise AssertionError('Original worker was not observed stopped through healthy completion')
 
             self.write('result.json', self.wait(completed, max(0, campaign_not_after - time.monotonic())))
+            if self.handoff_family is not None:
+                status = self.handoff_status(started['provider'])
+                self.write('handoff-finished.json', status)
+                held = status['held.json']
+                delivered = self.peer_file(peer, 'reports.json')[self.handoff_job]
+                if delivered['attempt'] != held['attempt_ref'] or delivered['sha256'] != held['content_sha256']:
+                    raise AssertionError('Delivered report differs from the service-owned report before child death')
+                if status['generation_submissions'] != [{'job_ref': self.handoff_job, 'attempt_ref': held['attempt_ref']}]:
+                    raise AssertionError('Handoff fault repeated scientific submission or changed its Attempt')
+                program = '''import base64,json,pathlib,sys
+from provider_core.validation.upstream.nmr.v1.attempt_request import read_complete_body
+held=json.loads(sys.argv[1])
+rows=[json.loads(line) for line in pathlib.Path('/fixture-state/handoffs.jsonl').read_text().splitlines()]
+row,=(row for row in rows if row['job_ref']==held['job_ref'])
+schema,content=read_complete_body(base64.b64decode(row['exact_body_base64']),execution_attempt_ref=held['attempt_ref'])
+if schema != held['schema_id'] or content != base64.b64decode(held['content_base64']):
+    raise AssertionError('Durably handed-off bytes differ from the captured report before worker death')
+print(json.dumps({'job_ref':held['job_ref'],'attempt_ref':held['attempt_ref'],'exact_content':True}))
+'''
+                verified = self.run_command([*self.docker, 'exec', peer['Id'], 'python', '-P', '-B', '-c',
+                                             program, json.dumps(held)])
+                self.write('handoff-exact-content.json', json.loads(verified.stdout))
+                healthy = 'chf' if self.handoff_family == 'hf' else 'hf'
+                def withdrawn():
+                    announcements = self.peer_file(peer, 'announcements.json') or []
+                    return announcements and announcements[-1]['kinds'] == [peer_ready['analysis_kinds'][healthy]]
+                self.wait(withdrawn, max(0, self._handoff_withdrawal_not_after - time.monotonic()))
+                self.write('handoff-withdrawal.json', {'observed_at': time.monotonic(),
+                    'not_after': self._handoff_withdrawal_not_after,
+                    'announcements': self.peer_file(peer, 'announcements.json')})
             after = {role: self.runtime_probe(started[role], scientific=role != 'provider',
                                               expected_workers=expected_workers(role))
                      for role in ('provider', 'hf-runner', 'chf-runner')}
             self.write('completed-runtime.json', after)
             for role in ('hf-runner', 'chf-runner'):
+                if self._handoff_killed and role == self.handoff_family + '-runner':
+                    continue
                 if before[role]['workers'] != after[role]['workers']:
                     raise AssertionError('Sampled scientific worker process changed across the request history')
             self.observation_seconds(90)
@@ -665,6 +776,7 @@ def main():
     parser.add_argument('--fixture-image', required=True)
     parser.add_argument('--startup-fault', choices=('none', 'hf-hold', 'chf-hold', 'hf-kill', 'chf-kill'), default='none')
     parser.add_argument('--baseline', default='')
+    parser.add_argument('--handoff-kill', choices=('none', 'hf', 'chf'), default='none')
     args = parser.parse_args()
     owner = LocalServiceQualification(args)
     def stop(_number, _frame):
