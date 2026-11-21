@@ -425,12 +425,12 @@ class NmrpeakAnalysisSession:
                 self.offering.request_retirement()
         for consumer in self._consumers:
             try:
-                if self.offering.retirement_requested:
-                    # SDK allocation retirement owns remaining result disposal.
-                    # The receiver must still finish before its owners can close.
-                    await consumer.wait_for_acceptance()
-                else:
-                    await consumer.settle()
+                await consumer.wait_for_acceptance()
+                if not self.offering.retirement_requested:
+                    control = consumer.release
+                    if control is None:
+                        control = consumer.operation.release_result(consumer.result)
+                    await self._settle_scientific_cleanup(control)
             except BaseException as cause:
                 failures.append(cause)
                 self.offering.withdraw(cause)
@@ -439,14 +439,7 @@ class NmrpeakAnalysisSession:
             self.offering.request_retirement()
         if self._analysis is not None:
             try:
-                control = self._analysis.close()
-                observed = await control.observe(after=None, wait_seconds=0)
-                while not observed.settled and not observed.failures:
-                    if observed.allowance_expired:
-                        self.offering.withdraw(TimeoutError("Scientific analysis cleanup remains overdue; the model allocation must retire"))
-                        self.offering.request_retirement()
-                    observed = await control.observe(after=observed.revision, wait_seconds=1)
-                await settle_cleanup(control)
+                await self._settle_scientific_cleanup(self._analysis.close())
                 await self._review_model_health()
             except BaseException as cause:
                 failures.append(cause)
@@ -459,6 +452,17 @@ class NmrpeakAnalysisSession:
                 failures.append(cause)
         if failures:
             raise BaseExceptionGroup("Scientific report and resource settlement failed", failures)
+
+    async def _settle_scientific_cleanup(self, control):
+        observed = await control.observe(after=None, wait_seconds=0)
+        while not observed.settled and not observed.failures:
+            if observed.allowance_expired:
+                self.offering.withdraw(TimeoutError(
+                    "Scientific resource cleanup remains overdue; the model allocation must retire"
+                ))
+                self.offering.request_retirement()
+            observed = await control.observe(after=observed.revision, wait_seconds=1)
+        await settle_cleanup(control)
 
     async def _review_model_health(self):
         """Successful cleanup does not erase faults from interrupted observations."""

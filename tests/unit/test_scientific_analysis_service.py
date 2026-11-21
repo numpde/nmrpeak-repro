@@ -4,9 +4,11 @@ import asyncio
 import json
 import time
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess
-from provider_core.hosting import Outcome
+from provider_core.hosting import CleanupObservation, Failure, Outcome, ResultConsumption
 
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.canonical_json import canonical_json_bytes
@@ -64,6 +66,106 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
             (witness / "release_generate").touch()
             await owner.retire()
         self.assertTrue(offering.retirement_confirmed)
+
+    async def test_overdue_result_release_retires_allocation_and_keeps_original_failure(self):
+        configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("hf"))
+        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+        acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
+        prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+        outcome = await owner.execute(prepared, report_condition=phase_reporter())
+        self.assertIsInstance(outcome, AnalysisSuccess)
+        consumer = owner._consumers[-1]
+        original_release = consumer.operation.release_result
+        original_retire = offering.request_retirement
+        released = asyncio.Event()
+        failure = OSError("Original result release confirmation failed")
+
+        async def observe(*, after, wait_seconds):
+            if after is None and not released.is_set():
+                return CleanupObservation(1, False, True, ())
+            await released.wait()
+            return CleanupObservation(2, False, True, (Failure("cleanup", failure),))
+
+        def release(result):
+            original_release(result)
+            return SimpleNamespace(observe=observe)
+
+        def retire():
+            released.set()
+            return original_retire()
+
+        consumer.operation.release_result = Mock(side_effect=release)
+        offering.request_retirement = Mock(side_effect=retire)
+        retiring = asyncio.create_task(owner.retire())
+        try:
+            await asyncio.wait_for(released.wait(), 1)
+        finally:
+            released.set()
+            with self.assertRaises(BaseExceptionGroup) as caught:
+                await retiring
+        self.assertIs(caught.exception.exceptions[0], failure)
+        consumer.operation.release_result.assert_called_once_with(consumer.result)
+        self.assertTrue(offering.retirement_requested)
+        self.assertFalse(offering.available)
+        self.assertIs(type(offering.withdrawal_cause), TimeoutError)
+        self.assertEqual((witness / "generated").read_text().splitlines(), ["generated"])
+        self.assertEqual(len(owner._submissions), 2)
+
+    async def test_retirement_joins_original_receiver_before_release_or_close(self):
+        for receiver_fails in (False, True):
+            configured, offering, _, _ = await self.enterAsyncContext(scientific_lane("hf"))
+            owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+            acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
+            prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+            await owner.execute(prepared, report_condition=phase_reporter())
+            earlier = owner._consumers[-1]
+            entered, released = asyncio.Event(), asyncio.Event()
+            failure = OSError("Original receiver failed after cancellation")
+            received = []
+
+            async def receive(payload):
+                received.append(payload)
+                entered.set()
+                await released.wait()
+                if receiver_fails:
+                    raise failure
+
+            consumer = ResultConsumption(operation=earlier.operation, result=earlier.result, receive=receive)
+            owner._consumers[-1] = consumer
+            consumer.operation.release_result = Mock(wraps=consumer.operation.release_result)
+            owner._analysis.close = Mock(wraps=owner._analysis.close)
+            accepting = asyncio.create_task(consumer.wait_for_acceptance())
+            retiring = None
+            try:
+                await asyncio.wait_for(entered.wait(), 1)
+                accepting.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await accepting
+                retiring = asyncio.create_task(owner.retire())
+                await asyncio.sleep(0.01)
+                consumer.operation.release_result.assert_not_called()
+                owner._analysis.close.assert_not_called()
+                self.assertFalse(offering.retirement_requested)
+                retiring.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await retiring
+            finally:
+                released.set()
+                await asyncio.gather(accepting, return_exceptions=True)
+                if retiring is not None:
+                    await asyncio.gather(retiring, return_exceptions=True)
+                if receiver_fails:
+                    with self.assertRaises(BaseExceptionGroup) as caught:
+                        await owner.retire()
+                    self.assertIs(caught.exception.exceptions[0], failure)
+                else:
+                    await owner.retire()
+            self.assertEqual(len(received), 1)
+            if receiver_fails:
+                consumer.operation.release_result.assert_not_called()
+            else:
+                consumer.operation.release_result.assert_called_once_with(consumer.result)
+            self.assertTrue(owner._analysis.close.called)
 
     async def test_empty_raw_hypotheses_are_delivered_without_filtering_or_placeholders(self):
         configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("hf"))
