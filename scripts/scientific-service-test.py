@@ -285,11 +285,18 @@ class LocalServiceQualification:
             self._observation_not_after = previous
 
     def runtime_probe(self, container, *, scientific, expected_workers=1):
-        program = r"""import json,pathlib,sys
+        program = r"""import errno,json,os,pathlib,socket,sys
+import nmrpeak_provider
 root=pathlib.Path('/sys/fs/cgroup')
 resources={name:(root/name).read_text().strip() for name in
            ('cpu.max','memory.max','memory.swap.max','pids.max','memory.current','memory.peak')}
 workers=[]
+grants=[]
+def credentials(proc):
+    fields=dict(line.split(':',1) for line in proc.joinpath('status').read_text().splitlines())
+    return {name:fields[name].split() for name in ('Uid','Gid','Groups','CapEff','NoNewPrivs')}
+def namespaces(proc):
+    return {name:os.readlink(proc/'ns'/name) for name in ('user','mnt','net')}
 for proc in pathlib.Path('/proc').glob('[0-9]*'):
     try:
         argv=proc.joinpath('cmdline').read_bytes().decode().split(chr(0))
@@ -299,7 +306,57 @@ for proc in pathlib.Path('/proc').glob('[0-9]*'):
                             'start_time':proc.joinpath('stat').read_text().rsplit(')',1)[1].split()[19]})
     except FileNotFoundError:
         continue
-print(json.dumps({'resources':resources,'workers':workers,'interfaces':sorted(p.name for p in pathlib.Path('/sys/class/net').iterdir())}))
+for worker in workers:
+    proc=pathlib.Path('/proc')/str(worker['pid'])
+    identity=credentials(proc)
+    spaces=namespaces(proc)
+    if identity != credentials(pathlib.Path('/proc/self')) or spaces != namespaces(pathlib.Path('/proc/self')):
+        raise AssertionError('Access observer does not share scientific worker credentials and namespaces')
+    if identity['Uid'] != ['65532']*4 or identity['Gid'] != ['65532']*4 or identity['NoNewPrivs'] != ['1'] or int(identity['CapEff'][0],16):
+        raise AssertionError('Scientific worker has unexpected effective privileges')
+    environment=sorted(item.split(b'=',1)[0].decode() for item in proc.joinpath('environ').read_bytes().split(b'\0') if item)
+    descriptors={entry.name:os.readlink(entry) for entry in proc.joinpath('fd').iterdir()}
+    storage={}
+    for path,limit in (('/tmp',2*1024**3),('/dev/shm',1024**3),('/run/nmrpeak',1024**2)):
+        filesystem=os.statvfs(path)
+        storage[path]=filesystem.f_frsize*filesystem.f_blocks
+        if storage[path] != limit:
+            raise AssertionError('Scientific writable filesystem differs from its selected size ceiling')
+    session_fd=proc.joinpath('cmdline').read_bytes().decode().split(chr(0))
+    session_fd=session_fd[session_fd.index('--session-fd')+1]
+    # The worker also creates asyncio's local wakeup socketpair. Check actual
+    # socket types rather than pretending every held socket was inherited.
+    sockets=[fd for fd,target in descriptors.items() if target.startswith('socket:[')]
+    unix_inodes={line.split()[6] for line in proc.joinpath('net/unix').read_text().splitlines()[1:]}
+    if session_fd not in sockets or any(descriptors[fd][8:-1] not in unix_inodes for fd in sockets):
+        raise AssertionError('Scientific session socket is missing or the worker holds a non-Unix socket')
+    denied={}
+    source=pathlib.Path(nmrpeak_provider.__file__).with_name('nmrpeak_science.py')
+    for name,path in (('checkpoint','/checkpoint/checkpoint.pt'),('source',source)):
+        try:
+            descriptor=os.open(path,os.O_WRONLY|os.O_CLOEXEC)
+        except OSError as error:
+            if error.errno not in (errno.EROFS,errno.EACCES):
+                raise
+            denied[name]=error.errno
+        else:
+            os.close(descriptor)
+            raise AssertionError('Matched access observer can open read-only scientific material for writing')
+    with socket.socket() as connection:
+        connection.settimeout(0.25)
+        try:
+            connection.connect(('192.0.2.1',9))
+        except OSError as error:
+            if error.errno != errno.ENETUNREACH:
+                raise
+            denied['external_network']=error.errno
+        else:
+            raise AssertionError('Scientific namespace allowed an external connection')
+    if proc.joinpath('stat').read_text().rsplit(')',1)[1].split()[19] != worker['start_time']:
+        raise AssertionError('Scientific worker changed during grant inspection')
+    grants.append({'worker':worker,'credentials':identity,'namespaces':spaces,'environment_keys':environment,
+                   'descriptors':descriptors,'storage_bytes':storage,'denied_accesses':denied,'observer_matches_worker':True})
+print(json.dumps({'resources':resources,'workers':workers,'grants':grants,'interfaces':sorted(p.name for p in pathlib.Path('/sys/class/net').iterdir())}))
 """
         result = self.run_command([*self.docker, 'exec', container['Id'], 'python', '-P', '-B', '-c', program])
         observed = json.loads(result.stdout)
@@ -311,6 +368,19 @@ print(json.dumps({'resources':resources,'workers':workers,'interfaces':sorted(p.
             raise AssertionError('Actual cgroup ceilings differ from the selected qualification budget')
         if scientific and (len(observed['workers']) != expected_workers or observed['interfaces'] != ['lo']):
             raise AssertionError('Scientific runner differs from its selected original-child and network scope')
+        if scientific:
+            role = container['Config']['Labels']['com.docker.compose.service'].removesuffix('-runner')
+            mounts = {mount['Destination']: mount for mount in container['Mounts']}
+            if (set(mounts) != {'/checkpoint', '/run/nmrpeak'}
+                    or mounts['/checkpoint']['RW'] or not mounts['/run/nmrpeak']['RW']
+                    or mounts['/checkpoint']['Name'] != self.env[role.upper() + '_CHECKPOINT_VOLUME']
+                    or mounts['/run/nmrpeak']['Name'] != self.owner + '_' + role + '-session'
+                    or not container['HostConfig']['ReadonlyRootfs']):
+                raise AssertionError('Scientific mounts grant more than the own checkpoint and session')
+            expected_keys = {entry.split('=', 1)[0] for entry in container['Config']['Env']} | {'HOSTNAME', 'TMPDIR'}
+            for grant in observed['grants']:
+                if set(grant['environment_keys']) != expected_keys:
+                    raise AssertionError('Scientific worker environment keys differ from its explicit supervisor grants')
         return observed
 
     def fault_status(self, container, *, check=True):

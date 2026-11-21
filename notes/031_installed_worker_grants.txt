@@ -1,0 +1,79 @@
+Installed scientific-worker grant qualification
+===============================================
+
+The maintained local service probe now inspects the actual HF/CHF children at
+readiness and after the six reference jobs. Production code, images, model assets
+and resource grants are unchanged from the combined-candidate qualification in
+note 030. Exact selected images and SDK provenance are recorded in
+/tmp/nmrpeak-combined-installed-images.json and the dependency source pin.
+
+Command:
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-combined-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-worker-grants-storage DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Log: /tmp/nmrpeak-worker-grants-storage.log.
+Artifacts: /tmp/nmrpeak-worker-grants-storage, including ready-runtime.json,
+completed-runtime.json, started.json, result.json, scientific-stop.json,
+stopped.json, commands.jsonl and artifacts.sha256. All 111 commands exited zero;
+all six ordered-reference reports passed, with two interpreter calls. Both
+original scientific workers remained stable. Shutdown/owned cleanup succeeded.
+
+Observed grants
+---------------
+Each actual child has UID/GID 65532, supplementary group 65532, zero effective
+capabilities and NoNewPrivs=1. The probe records actual environment key names,
+without exporting their values. They match the explicit container environment
+keys plus Docker HOSTNAME and the SDK's operation-local TMPDIR. This proves key
+agreement, not a comparison of worker environment values.
+
+Actual descriptor snapshots contain stdin /dev/null, stdout/stderr pipes,
+eventpoll, the scientific Unix socket, asyncio's two Unix wakeup sockets, and
+the own-session lifetime lock. Declared session FD presence and Unix socket
+family are checked. This is an inventory of holdings, not proof of every FD's
+origin or every Unix peer's identity. SDK close_fds/pass_fds owns inheritance;
+the separate installed exec witness in note 030 proves lease close-on-exec.
+
+Engine mounts contain exactly the role's own verified checkpoint volume,
+read-only at /checkpoint, and its own writable session at /run/nmrpeak. The
+root filesystem is read-only. No sibling checkpoint or parent API credential
+volume is mounted. The descriptor and environment inventories contain no
+additional API credential grant. This is separation for the inspected test
+composition, not an arbitrary hostile-code sandbox claim.
+
+The existing session volume is already a size=1m tmpfs. Kernel statvfs in the
+matching mount namespace confirms filesystem ceilings at both observation
+points for both families: /run/nmrpeak 1,048,576 bytes; /tmp 2,147,483,648 bytes;
+/dev/shm 1,073,741,824 bytes. Their contents are also subject to the unchanged
+runner cgroup memory ceiling; this qualification adds no capacity. These are the three writable filesystem ceilings checked; they do not bound
+the service journal or enumerate every kernel/device interface.
+
+Denied accesses and scope
+-------------------------
+Before the probe attempts access, it compares its own credentials and user,
+mount and network namespaces with the observed child. It rechecks the child's
+start time afterward. Under that matched observation, opening the actual
+checkpoint and common installed scientific source for writing, without
+truncating or writing bytes, fails with EACCES (13). Read-only engine mounts
+corroborate these denials. An attempted connection to reserved documentation
+address 192.0.2.1:9 fails with ENETUNREACH (101); only loopback is present.
+
+These access attempts execute in a separate observer under matching observed
+credentials/namespaces. They are not worker-performed syscalls or proof of
+identical arbitrary per-process security policies. API/sibling separation is
+supported by actual mounts, environment-key and descriptor inventories, not by
+an ENOENT check against an invented path. No additional capabilities, mounts,
+credentials or production fault switches were granted for this inspection.
+
+Qualification corrections retained
+----------------------------------
+/tmp/nmrpeak-worker-grants-first failed because the first oracle incorrectly
+classified asyncio's child-created socketpair as unexpected inherited sockets.
+/tmp/nmrpeak-worker-grants-unix failed because the source probe selected an
+HF-specific file absent from the CHF image. Both were qualifier defects, not
+scientific failures. The corrected probe selects common nmrpeak_science.py and
+checks actual Unix socket family. /tmp/nmrpeak-worker-grants-common-source
+passed before the storage check was added; the final storage run above proves
+the complete current behavior. Later edits only tighten error-message scope.
+
+This closes the inspected grant and bounded-storage proof for the local process
+profile. General disclosure policy checks, handoff/acknowledgement fault cases,
+active sibling faults and pending-cleanup timing remain separate obligations.
+Repository checks remain enabled, deferred and excluded from acceptance.
