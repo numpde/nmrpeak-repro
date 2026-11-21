@@ -34,10 +34,9 @@ from nmrpeak_provider.interpreter_policy import InterpreterPolicy
 from nmrpeak_provider.openai_chat_interpreter import OpenAIChatEndpointSpec
 from provider_core.interpreter import Interpreter
 from nmrpeak_provider.canonical_json import canonical_json_bytes
-from nmrpeak_provider.generation_runtime import GenerationRuntime
 from nmrpeak_provider.product_result import canonical_result_bytes
 from nmrpeak_provider.provider_config import ObservationPolicy, ProviderProcessPolicy
-from nmrpeak_provider.provider_process import ProviderAnnouncement, ProviderProcess
+from nmrpeak_provider.provider_process import ProviderAnnouncement, ProviderLane, ProviderProcess
 from nmrpeak_provider.provider_readiness import ProviderReadiness, is_provider_ready
 from tests.fakes.model_http import LoopbackHTTP, Reply, reply
 from tests.fakes.shared_api import ApiTransport, SharedApi
@@ -648,8 +647,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
                               on_failure=Mock(), binding_status=lambda _endpoint: {"state": "inbox_only"})
         await inbox.start()
         service = ProviderProcess(
-            runtime=GenerationRuntime("sha256:" + "1" * 64, hf, chf),
-            hf_offering=hf_runner, chf_offering=chf_runner, interpreter=interpreter(),
+            lanes=(ProviderLane(hf, hf_runner), ProviderLane(chf, chf_runner)), interpreter=interpreter(),
             new_api=api.new_api,
             new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
             policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 0.1 if expires else 1, 30)),
@@ -721,8 +719,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
                               on_failure=Mock(), binding_status=lambda _endpoint: {"state": "inbox_only"})
         await inbox.start()
         service = ProviderProcess(
-            runtime=GenerationRuntime("sha256:" + "1" * 64, hf, chf),
-            hf_offering=hf_runner, chf_offering=chf_runner, interpreter=interpreter(),
+            lanes=(ProviderLane(hf, hf_runner), ProviderLane(chf, chf_runner)), interpreter=interpreter(),
             new_api=api.new_api,
             new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
             policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30)),
@@ -896,8 +893,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         endpoint = DeliveryEndpoint(api.origin, api.provider_ref, root / "report.sock")
         return ProviderProcess(
-            runtime=GenerationRuntime("sha256:" + "1" * 64, hf, chf),
-            hf_offering=hf_runner, chf_offering=chf_runner, interpreter=interpreter(),
+            lanes=(ProviderLane(hf, hf_runner), ProviderLane(chf, chf_runner)), interpreter=interpreter(),
             new_api=api.new_api,
             new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
             policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30)),
@@ -999,7 +995,6 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
     async def _two_lane_stop(self, *, fill_queue, unavailable=False, lost_ack=False):
         hf, hf_runner, hf_channel, _ = await self.enterAsyncContext(scientific_lane("hf"))
         chf, chf_runner, chf_channel, _ = await self.enterAsyncContext(scientific_lane("chf"))
-        runtime = GenerationRuntime("sha256:" + "1" * 64, hf, chf)
         api = SharedApi({"job:hf": (hf.generation.analysis_kind_ref, canonical_json_bytes(HF_VALUE)),
                          "job:chf": (chf.generation.analysis_kind_ref, canonical_json_bytes(VALUE))})
         for witness in (hf_channel, chf_channel):
@@ -1040,7 +1035,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
                 policy = ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30))
                 ready = Mock()
                 service = ProviderProcess(
-                    runtime=runtime, hf_offering=hf_runner, chf_offering=chf_runner,
+                    lanes=(ProviderLane(hf, hf_runner), ProviderLane(chf, chf_runner)),
                     interpreter=interpreter(), new_api=api.new_api,
                     new_delivery=lambda: SharedDeliveryClient(endpoint, publication, exchange_seconds=2,
                                                                retirement_seconds=0.2),

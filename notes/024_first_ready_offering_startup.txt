@@ -1,0 +1,84 @@
+First-ready offering startup
+=============================
+
+Starting revision: 5f838f4. The service previously waited for both scientific
+offerings before announcing or admitting work. A single failed or blocked startup
+therefore prevented healthy sibling service. Configured per-model initialization
+can allow 600 seconds; gathering both starts would not establish the already
+selected 240-second service startup budget.
+
+ProviderLane now retains the same generation, optional original offering,
+startup failure and Attempt owners from startup through service. Absence before
+offering acquisition does not fabricate an allocation or require its retirement.
+An acquired offering is assigned before awaiting model initialization. Availability
+continues to derive from that offering, without another mutable model-health flag.
+
+The composition retains both original preparation/start tasks in one TaskGroup.
+The service begins when either offering is ready; it does not await completion
+or cleanup of its peer first. An ordinary offering-local preparation/start
+failure, including an ordinary ExceptionGroup, records its exact cause, withdraws
+that lane and requests original SDK retirement. Shared metadata/identity/backend
+admission precedes these effects. Process-control exceptions and independently
+cancelled startup remain wider failures. No scientific replay or replacement is
+introduced.
+
+A late successful original startup becomes eligible through the existing lane
+loop. Readiness can disappear after the first offering withdraws, then return
+when the original peer finishes startup. This does not restore the withdrawn
+allocation. Hello and discovery use the same current lane availability.
+
+Stopping the service cancels pending original startup tasks before final offering
+retirement. Terminal errors retain contained startup causes together with later
+runtime and independent cleanup failures, avoiding duplicate startup identities
+already contained in the primary group. Confirmed deliberate startup stopping
+returns normally only after required cleanup is observed.
+
+Validation and corrections
+---------------------------
+make test/unit test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+/tmp/nmrpeak-startup-isolation-tests.log retained an earlier failed unit run:
+the fatal-runtime assertion expected the former outer exception identity, whereas
+the startup TaskGroup now retains it as a nested original. The test now checks
+that exact original remains reachable, without removing the owning group.
+/tmp/nmrpeak-startup-isolation-tests-2.log: 519 unit tests total, one ACL skip;
+60 integration tests passed.
+
+Independent split review then found missing contained-startup evidence when a
+later primary existed, and inconsistent scope for ordinary grouped scientific
+initialization errors. Both were corrected and targeted regressions added.
+The fixture also preserves test-body and cleanup failures independently.
+/tmp/nmrpeak-startup-isolation-tests-3.log: refreshed maintained command passes;
+520 unit tests total, 519 passed and one ACL-dependent skip; 61 integration tests
+passed. git diff --check passed. Repository checks remain enabled, deferred and
+excluded; neither selected target invokes them.
+
+Both directions exercise the real SDK runner/process_worker with checkpoint-free
+Contributions through _serve, real service controllers and shared-delivery IPC.
+They observe healthy sibling delivery after failed initialization, ordinary
+grouped initialization errors transported through the SDK wire, and delivery
+while original peer initialization is blocked. After first-offering withdrawal,
+the actual readiness file disappears and reappears when the original peer starts;
+that peer loads once and generates once. Original offerings and startup causes
+remain retained, and final retirement is observed. Unit cases additionally cover
+preparation failure before allocation, both starts failing, independent startup
+cancellation, signal stopping, and startup/runtime/retirement failure combinations.
+
+Qualification limits
+---------------------
+Tests patch preparation to supply pre-admitted scientific hosts; their calculations
+and API transport are fixtures. They do not exercise installed production
+entrypoint preparation, real-checkpoint startup faults or selected timing budgets.
+The unchanged preselected plan under /tmp/nmrpeak-installed-service-qualification
+still requires 240-second startup, 4-second healthy control, 10-second withdrawal
+and 10-second healthy fault overhead qualification through installed real paths.
+These values are not inferred to pass from the component tests.
+
+No new production image, wheel, resource grant or numerical profile is claimed.
+Resident model count remains two, within the existing separate runner grants;
+concurrent initialization still needs qualification under the selected enclosing
+budget. Pending analysis-cleanup isolation, idle native-death detection and
+bounded independent shutdown remain open; serial final retirement observations
+can still delay reaching the other owner. Other note013 requirements remain
+open, including installed faults/grants/disclosure, payload fit, complete handoff
+faults and deletion of superseded scientific execution machinery. No push or
+deployment occurred.

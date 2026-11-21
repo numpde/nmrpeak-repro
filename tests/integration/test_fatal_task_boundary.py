@@ -16,9 +16,8 @@ from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.canonical_json import canonical_json_bytes
-from nmrpeak_provider.generation_runtime import GenerationRuntime
 from nmrpeak_provider.provider_config import ObservationPolicy, ProviderProcessPolicy
-from nmrpeak_provider.provider_process import ProviderAnnouncement, ProviderProcess
+from nmrpeak_provider.provider_process import ProviderAnnouncement, ProviderLane, ProviderProcess
 from tests.fakes.shared_api import SharedApi
 from tests.unit.test_analysis_session import interpreter, scientific_lane
 from tests.fakes.interpreter_values import HF_VALUE
@@ -29,7 +28,6 @@ async def fatal_science_probe():
         events = []
         hf, hf_runner, hf_channel, _ = await owners.enter_async_context(scientific_lane("hf"))
         chf, chf_runner, _, _ = await owners.enter_async_context(scientific_lane("chf"))
-        runtime = GenerationRuntime("sha256:" + "1" * 64, hf, chf)
         api = SharedApi({"job:hf": (hf.generation.analysis_kind_ref, canonical_json_bytes(HF_VALUE))})
 
         execute = NmrpeakAnalysisSession.execute
@@ -56,7 +54,7 @@ async def fatal_science_probe():
                                   binding_status=lambda _endpoint: {"state": "inbox_only"})
             await inbox.start()
             service = ProviderProcess(
-                runtime=runtime, hf_offering=hf_runner, chf_offering=chf_runner,
+                lanes=(ProviderLane(hf, hf_runner), ProviderLane(chf, chf_runner)),
                 interpreter=interpreter(), new_api=api.new_api,
                 new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
                 policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30)),

@@ -45,9 +45,10 @@ identity_lock = ProviderIdentityLock(descriptor, "provider:nmrpeak")
 class Offering:
     def __init__(self):
         self.retirement_confirmed = False
+        self.available = False
 
     async def start(self):
-        pass
+        self.available = True
 
     async def retire(self):
         if mode == "blocked":

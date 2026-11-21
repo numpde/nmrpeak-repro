@@ -20,13 +20,12 @@ from provider_core.controller import ControllerFailed
 from provider_core.diagnostics import failure_evidence
 from provider_core.interpreter import ProseService
 
-from nmrpeak_provider.generation_runtime import GenerationRuntime
 from nmrpeak_provider.input_interpreter import InputInterpreter
 from nmrpeak_provider.interpreter_policy import InterpreterPolicy
 from nmrpeak_provider.interpreter import InterpreterUnavailable, InterpreterUnavailableReason
 from nmrpeak_provider.openai_chat_interpreter import OpenAIChatEndpointSpec
 from nmrpeak_provider.provider_config import ObservationPolicy, ProviderProcessPolicy
-from nmrpeak_provider.provider_process import ProviderAnnouncement, ProviderProcess
+from nmrpeak_provider.provider_process import ProviderAnnouncement, ProviderLane, ProviderProcess
 from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 from tests.fakes.interpreter_values import HF_VALUE
 from tests.fakes.model_http import LoopbackHTTP, reply
@@ -172,8 +171,7 @@ class ProseOutageCase(unittest.IsolatedAsyncioTestCase):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         endpoint = DeliveryEndpoint(self.jobs_api.origin, self.jobs_api.provider_ref, Path(directory) / "unused.sock")
         self.provider = ProviderProcess(
-            runtime=GenerationRuntime("sha256:" + "1" * 64, hf, chf),
-            hf_offering=hf_runner, chf_offering=chf_runner, interpreter=configured,
+            lanes=(ProviderLane(hf, hf_runner), ProviderLane(chf, chf_runner)), interpreter=configured,
             new_api=self.jobs_api.new_api,
             new_delivery=lambda: LocalOutageDelivery(endpoint, self.reports, self.report_changed),
             policy=ProviderProcessPolicy(

@@ -13,7 +13,7 @@ from tests.unit.test_scientific_execution import process_owner, DEADLINES
 
 @asynccontextmanager
 async def scientific_lane(name, *, rejected_validations=0, validate_seconds=5, generate_seconds=5,
-                          close_seconds=1, markers=()):
+                          close_seconds=1, markers=(), start=True):
     with process_owner(name) as (endpoint, scratch, witness, selected, model_input):
         lane = HF_LIFECYCLE_LANE if name == "hf" else CHF_LIFECYCLE_LANE
         configured = GenerationLane(lane, generation(lane.offering.analysis_kind_ref, name + "-scientific"), selected.result_facts)
@@ -29,7 +29,8 @@ async def scientific_lane(name, *, rejected_validations=0, validate_seconds=5, g
         offering.contribution_type = CheckpointFreeHf if name == "hf" else CheckpointFreeChf
         offering.constructor = "tests.fakes.scientific_contribution:construct_" + name
         try:
-            await offering.start()
+            if start:
+                await offering.start()
             yield configured, offering, witness, model_input
         finally:
             await offering.retire()

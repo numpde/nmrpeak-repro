@@ -24,7 +24,9 @@ from .provider_config import (
     JOURNAL_PATH, ProviderConfigurationRejected,
 )
 from .provider_identity_lock import ProviderIdentityLock
-from .provider_process import ProviderAnnouncement, ProviderProcess
+from .provider_process import ProviderAnnouncement, ProviderLane, ProviderProcess
+from .provider_events import bounded_exception_type
+from provider_core.task_boundary import contain_task_exit
 from .provider_readiness import ProviderReadiness
 from .provider_startup import load_provider_startup
 from .scientific_execution import prepare_scientific_offering
@@ -103,11 +105,13 @@ def _require_empty_legacy_journal(path):
 
 async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publication, outbox_socket,
                  announcement, readiness, identity_lock):
-    hf = chf = process = None
+    lanes = (ProviderLane(frozen.runtime.hf), ProviderLane(frozen.runtime.chf))
+    process = None
     primary = None
     startup_stop = object()
     task = asyncio.current_task()
     signal_requested = False
+    startup_stopping = False
 
     def stop(*_arguments):
         nonlocal signal_requested
@@ -130,24 +134,59 @@ async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publica
         return SharedDeliveryClient(endpoint, publication, exchange_seconds=settings.http.exchange_seconds,
                                     retirement_seconds=settings.http.retirement_seconds)
 
+    async def start_lane(lane, socket, name):
+        try:
+            if signal_requested or startup_stopping:
+                return
+            lane.offering = await prepare_scientific_offering(socket, lane.generation, policy.runner)
+            if signal_requested or startup_stopping:
+                return
+            await lane.offering.start()
+        except asyncio.CancelledError as cause:
+            if signal_requested or startup_stopping or task.cancelling():
+                raise
+            raise BaseExceptionGroup("Scientific startup was independently cancelled", [cause]) from None
+        except Exception as cause:
+            lane.startup_failure = cause
+            try:
+                if lane.offering is not None:
+                    lane.offering.withdraw(cause)
+                    lane.offering.request_retirement()
+                _LOG.warning("Scientific offering startup failed; offering=%s; exception_type=%s",
+                             name, bounded_exception_type(cause))
+            except BaseException as cleanup:
+                raise BaseExceptionGroup("Scientific startup and independent retirement or diagnostic failure",
+                                         [cause, cleanup]) from None
+
     try:
-        hf = await prepare_scientific_offering(HF_SOCKET_PATH, frozen.runtime.hf, policy.runner)
-        await hf.start()
-        chf = await prepare_scientific_offering(CHF_SOCKET_PATH, frozen.runtime.chf, policy.runner)
-        await chf.start()
-        process = ProviderProcess(
-            runtime=frozen.runtime, hf_offering=hf, chf_offering=chf, interpreter=interpreter,
-            new_api=new_api, new_delivery=new_delivery, policy=policy.process,
-            announcement=announcement,
-        )
-        if signal_requested:
-            process.request_stop()
-        await process.run(on_ready=readiness.publish, on_unready=readiness.withdraw)
+        async with asyncio.TaskGroup() as startups:
+            starting = (startups.create_task(contain_task_exit(start_lane, lanes[0], HF_SOCKET_PATH, "hf")),
+                        startups.create_task(contain_task_exit(start_lane, lanes[1], CHF_SOCKET_PATH, "chf")))
+            pending = set(starting)
+            while pending and not any(lane.available for lane in lanes):
+                _finished, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            if not any(lane.available for lane in lanes):
+                raise ExceptionGroup("Neither scientific offering could start",
+                                     [lane.startup_failure for lane in lanes])
+            process = ProviderProcess(
+                lanes=lanes, interpreter=interpreter,
+                new_api=new_api, new_delivery=new_delivery, policy=policy.process,
+                announcement=announcement,
+            )
+            try:
+                if signal_requested:
+                    process.request_stop()
+                await process.run(on_ready=readiness.publish, on_unready=readiness.withdraw)
+            finally:
+                startup_stopping = True
+                for original in starting:
+                    if not original.done():
+                        original.cancel(startup_stop)
     except BaseException as cause:
         primary = cause
     finally:
-        failures = await _retire_runners(hf, chf)
-        settled = (all(runner is None or runner.retirement_confirmed for runner in (hf, chf))
+        failures = await _retire_runners(*(lane.offering for lane in lanes))
+        settled = (all(lane.offering is None or lane.offering.retirement_confirmed for lane in lanes)
                    and (process is None or process.shutdown_ready))
         if settled:
             try:
@@ -161,18 +200,26 @@ async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publica
         # Unconfirmed SDK/native owners retain identity exclusion until process exit.
         for number, handler in previous.items():
             signal.signal(number, handler)
-    if failures:
-        raise BaseExceptionGroup("Provider startup/runtime and runner retirement failures",
-                                 ([primary] if primary is not None else []) + failures) from None
-    if primary is not None:
-        interruption = primary
-        expected_stop = (signal_requested and type(interruption) is asyncio.CancelledError
-                         and len(interruption.args) == 1 and interruption.args[0] is startup_stop
-                         and task.cancelling() == 1)
-        if expected_stop:
-            task.uncancel()
-        else:
-            raise primary
+    expected_stop = (signal_requested and type(primary) is asyncio.CancelledError
+                     and len(primary.args) == 1 and primary.args[0] is startup_stop
+                     and task.cancelling() == 1)
+    if expected_stop and not failures:
+        task.uncancel()
+        return
+    if primary is not None or failures:
+        causes = [primary] if primary is not None else []
+        for lane in lanes:
+            cause = lane.startup_failure
+            if cause is None or cause is primary:
+                continue
+            if (isinstance(primary, BaseExceptionGroup)
+                    and primary.subgroup(lambda member: member is cause) is not None):
+                continue
+            causes.append(cause)
+        causes.extend(failures)
+        if len(causes) == 1:
+            raise causes[0]
+        raise BaseExceptionGroup("Provider startup/runtime and runner retirement failures", causes) from None
 
 
 async def _retire_runners(hf, chf):

@@ -14,13 +14,12 @@ from provider_core.controller import ControllerFailed
 from provider_core.diagnostics import failure_evidence
 
 from nmrpeak_provider.input_interpreter import InputInterpreter
-from nmrpeak_provider.generation_runtime import GenerationRuntime
 from nmrpeak_provider.interpreter import InterpreterUnavailable, InterpreterUnavailableReason
 from nmrpeak_provider.product_result import RESULT_SCHEMA_ID, canonical_result_bytes
 from nmrpeak_provider.interpreter_policy import InterpreterPolicy
 from nmrpeak_provider.openai_chat_interpreter import OpenAIChatEndpointSpec
 from nmrpeak_provider.provider_config import ObservationPolicy, ProviderProcessPolicy
-from nmrpeak_provider.provider_process import ProviderAnnouncement, ProviderProcess
+from nmrpeak_provider.provider_process import ProviderAnnouncement, ProviderLane, ProviderProcess
 from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 from tests.fakes.model_http import LoopbackHTTP, Reply, reply
 from tests.fakes.interpreter_values import HF_VALUE
@@ -77,7 +76,6 @@ class ProseShutdownCase(unittest.IsolatedAsyncioTestCase):
     async def start_provider(self, *, hold_delivery_ack=False, answer=False):
         hf, hf_runner, hf_channel, _ = await self.enterAsyncContext(scientific_lane("hf"))
         chf, chf_runner, chf_channel, _ = await self.enterAsyncContext(scientific_lane("chf"))
-        runtime = GenerationRuntime("sha256:" + "1" * 64, hf, chf)
         self.science = (hf_runner, chf_runner)
         self.channels = (hf_channel, chf_channel)
         self.confirmed_provider_failure = None
@@ -88,7 +86,7 @@ class ProseShutdownCase(unittest.IsolatedAsyncioTestCase):
             return failure_evidence(failure, **policy)
 
         self.enterContext(patch("nmrpeak_provider.input_interpreter.failure_evidence", observe_failure))
-        hf_kind = runtime.hf.generation.analysis_kind_ref
+        hf_kind = hf.generation.analysis_kind_ref
         self.jobs_api = SharedApi({
             self.original_job: (hf_kind, b"Interpret these proton peaks."),
             self.next_job: (hf_kind, b"Interpret the next set of peaks."),
@@ -119,7 +117,7 @@ class ProseShutdownCase(unittest.IsolatedAsyncioTestCase):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         endpoint = DeliveryEndpoint(self.jobs_api.origin, self.jobs_api.provider_ref, Path(directory) / "unused.sock")
         self.provider = ProviderProcess(
-            runtime=runtime, hf_offering=self.science[0], chf_offering=self.science[1],
+            lanes=(ProviderLane(hf, self.science[0]), ProviderLane(chf, self.science[1])),
             interpreter=interpreter, new_api=self.jobs_api.new_api,
             new_delivery=lambda: LocalDeliveryRecorder(
                 endpoint, self.delivery_reports, self.delivery_received, self.allow_delivery_ack,

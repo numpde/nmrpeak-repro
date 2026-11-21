@@ -24,20 +24,27 @@ from tests.unit.test_runtime_config_v2 import RUNTIME
 
 
 def runner(name, events, *, start_failure=None, retire_failure=None):
-    owner = SimpleNamespace(retirement_confirmed=False)
+    owner = SimpleNamespace(retirement_confirmed=False, available=False, withdrawal_cause=None)
 
     async def start():
         events.append(name + ":start")
         if start_failure is not None:
             raise start_failure
+        owner.available = True
 
     async def retire():
         events.append(name + ":retire")
         if retire_failure is not None:
             raise retire_failure
         owner.retirement_confirmed = True
+        owner.available = False
+
+    def withdraw(cause):
+        owner.available = False
+        owner.withdrawal_cause = cause
 
     owner.start, owner.retire = start, retire
+    owner.withdraw, owner.request_retirement = withdraw, Mock()
     return owner
 
 
@@ -180,8 +187,12 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
             handlers[number] = handler
             return previous
 
+        def construct(**arguments):
+            process.lanes = arguments["lanes"]
+            return process
+
         with patch.object(provider_main, "prepare_scientific_offering", side_effect=[hf, chf]), \
-                patch.object(provider_main, "ProviderProcess", return_value=process), \
+                patch.object(provider_main, "ProviderProcess", side_effect=construct), \
                 patch.object(provider_main.signal, "signal", side_effect=install):
             await provider_main._serve(
                 policy=policy, frozen=frozen, interpreter=object(), settings=object(),
@@ -189,6 +200,87 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
                 readiness=SimpleNamespace(publish=Mock(), withdraw=Mock()), identity_lock=Mock(),
             )
         return process
+
+    async def test_preparation_failure_before_allocation_keeps_the_healthy_lane(self):
+        for index in (0, 1):
+            failure = OSError("fixture scientific endpoint unavailable")
+            healthy = runner("healthy", [])
+            selected = [healthy, healthy]
+            selected[index] = failure
+            async def run(*, on_ready, on_unready):
+                failed_lane = service.lanes[index]
+                self.assertIsNone(failed_lane.offering)
+                self.assertIs(failed_lane.startup_failure, failure)
+                self.assertFalse(failed_lane.available)
+                self.assertTrue(service.lanes[1 - index].available)
+            service = SimpleNamespace(run=AsyncMock(side_effect=run), request_stop=Mock(), shutdown_ready=True)
+            await self._serve(*selected, service=service)
+            service.run.assert_awaited_once()
+            self.assertTrue(healthy.retirement_confirmed)
+
+    async def test_one_ready_offering_does_not_wait_for_blocked_sibling_startup(self):
+        for index in (0, 1):
+            owners = [runner("hf", []), runner("chf", [])]
+            blocked = owners[index]
+            entered, release = asyncio.Event(), asyncio.Event()
+            start = blocked.start
+            async def blocked_start():
+                entered.set()
+                await release.wait()
+                await start()
+            blocked.start = blocked_start
+            async def run(*, on_ready, on_unready):
+                await asyncio.wait_for(entered.wait(), 1)
+                self.assertTrue(service.lanes[1 - index].available)
+                self.assertFalse(service.lanes[index].available)
+                self.assertIs(service.lanes[index].offering, blocked)
+                release.set()
+                async with asyncio.timeout(1):
+                    while not service.lanes[index].available:
+                        await asyncio.sleep(0)
+            service = SimpleNamespace(run=AsyncMock(side_effect=run), request_stop=Mock(), shutdown_ready=True)
+            await self._serve(*owners, service=service)
+            self.assertTrue(all(owner.retirement_confirmed for owner in owners))
+
+    async def test_stopping_service_cancels_original_pending_start_before_retirement(self):
+        owners = [runner("hf", []), runner("chf", [])]
+        entered, cancelled = asyncio.Event(), asyncio.Event()
+        async def blocked_start():
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+        owners[0].start = blocked_start
+        async def run(*, on_ready, on_unready):
+            await asyncio.wait_for(entered.wait(), 1)
+        service = SimpleNamespace(run=AsyncMock(side_effect=run), request_stop=Mock(), shutdown_ready=True)
+        await self._serve(*owners, service=service)
+        self.assertTrue(cancelled.is_set())
+        self.assertTrue(all(owner.retirement_confirmed for owner in owners))
+
+    async def test_both_startup_failures_preserve_original_causes_without_serving(self):
+        failures = [RuntimeError("fixture HF startup failed"), OSError("fixture CHF startup failed")]
+        owners = [runner(name, [], start_failure=cause) for name, cause in zip(("hf", "chf"), failures)]
+        service = SimpleNamespace(run=AsyncMock(), request_stop=Mock(), shutdown_ready=True)
+        with self.assertRaises(ExceptionGroup) as caught:
+            await self._serve(*owners, service=service)
+        service.run.assert_not_awaited()
+        for cause in failures:
+            self.assertIsNotNone(caught.exception.subgroup(lambda error: error is cause))
+        self.assertTrue(all(owner.retirement_confirmed for owner in owners))
+
+    async def test_independently_cancelled_startup_is_a_provider_failure(self):
+        owners = [runner("hf", []), runner("chf", [])]
+        cancellation = asyncio.CancelledError("fixture independently cancelled startup")
+        async def cancelled_start():
+            raise cancellation
+        owners[0].start = cancelled_start
+        with self.assertRaises(BaseExceptionGroup) as caught:
+            await self._serve(*owners)
+        self.assertIsNotNone(caught.exception.subgroup(lambda error: error is cancellation))
+        self.assertTrue(owners[0].retirement_confirmed)
 
     async def test_signal_during_startup_retires_the_retained_owner_without_admission(self):
         events, handlers = [], {}
@@ -219,15 +311,22 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
         service.request_stop.assert_called_once()
         self.assertTrue(hf.retirement_confirmed and chf.retirement_confirmed)
 
-    async def test_partial_startup_retires_both_original_owners_before_raising(self):
-        events = []
-        failure = RuntimeError("CHF READY failed")
-        hf, chf = runner("hf", events), runner("chf", events, start_failure=failure)
-        with self.assertRaises(RuntimeError) as caught:
-            await self._serve(hf, chf)
-        self.assertIs(caught.exception, failure)
-        self.assertEqual(events, ["hf:start", "chf:start", "hf:retire", "chf:retire"])
-        self.assertTrue(hf.retirement_confirmed and chf.retirement_confirmed)
+    async def test_partial_startup_keeps_the_healthy_offering_in_service(self):
+        for failed_index in (0, 1):
+            events = []
+            failure = RuntimeError("fixture offering READY failed")
+            owners = [runner(name, events, start_failure=failure if index == failed_index else None)
+                      for index, name in enumerate(("hf", "chf"))]
+            async def run(*, on_ready, on_unready):
+                self.assertFalse(owners[failed_index].available)
+                self.assertTrue(owners[1 - failed_index].available)
+                self.assertIs(owners[failed_index].withdrawal_cause, failure)
+                owners[failed_index].request_retirement.assert_called_once()
+                self.assertFalse(any(owner.retirement_confirmed for owner in owners))
+            service = SimpleNamespace(run=AsyncMock(side_effect=run), request_stop=Mock(), shutdown_ready=True)
+            await self._serve(*owners, service=service)
+            service.run.assert_awaited_once()
+            self.assertTrue(all(owner.retirement_confirmed for owner in owners))
 
     async def test_independent_retirement_failure_cannot_hide_primary_or_skip_sibling(self):
         events = []
@@ -240,6 +339,20 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
         self.assertEqual(caught.exception.exceptions, (primary, cleanup))
         self.assertTrue(chf.retirement_confirmed)
 
+    async def test_later_runtime_failure_keeps_contained_startup_and_independent_cleanup_causes(self):
+        for fails_cleanup in (False, True):
+            startup = RuntimeError("fixture earlier CHF startup fault")
+            runtime = OSError("fixture later shared API failure")
+            cleanup = RuntimeError("fixture independent HF retirement failure")
+            owners = (runner("hf", [], retire_failure=cleanup if fails_cleanup else None),
+                      runner("chf", [], start_failure=startup))
+            service = SimpleNamespace(run=AsyncMock(side_effect=runtime), request_stop=Mock(), shutdown_ready=True)
+            with self.assertRaises(BaseExceptionGroup) as caught:
+                await self._serve(*owners, service=service)
+            for cause in (startup, runtime, cleanup) if fails_cleanup else (startup, runtime):
+                self.assertIsNotNone(caught.exception.subgroup(lambda member: member is cause))
+            self.assertTrue(owners[1].retirement_confirmed)
+
     async def test_background_fatal_failure_retires_loaded_runners(self):
         events = []
         failure = BaseExceptionGroup("Background failure", [SystemExit(0)])
@@ -247,7 +360,7 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
         hf, chf = runner("hf", events), runner("chf", events)
         with self.assertRaises(BaseExceptionGroup) as caught:
             await self._serve(hf, chf, service=service)
-        self.assertIs(caught.exception, failure)
+        self.assertIsNotNone(caught.exception.subgroup(lambda cause: cause is failure))
         self.assertTrue(hf.retirement_confirmed and chf.retirement_confirmed)
 
     async def test_successful_service_run_still_retires_both_loaded_runners(self):

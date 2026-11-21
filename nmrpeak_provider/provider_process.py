@@ -39,29 +39,35 @@ class ProviderAnnouncement:
 
 
 @dataclass(slots=True)
-class _LaneOwner:
+class ProviderLane:
+    """Retain one generation from startup through its original Attempt owners."""
     generation: object
-    offering: object
+    offering: object | None = None
+    startup_failure: Exception | None = None
     controller: AttemptController | None = None
     cursor: str | None = None
+
+    @property
+    def available(self):
+        return self.offering is not None and self.offering.available
 
 
 class ProviderProcess:
     """Keep loaded science owners while SDK controllers own each live Attempt."""
 
-    def __init__(self, *, runtime, hf_offering, chf_offering, interpreter,
+    def __init__(self, *, lanes, interpreter,
                  new_api, new_delivery, policy, announcement):
         if type(policy) is not ProviderProcessPolicy:
             raise TypeError("Provider process requires admitted timing policy")
         self.policy, self.announcement, self.interpreter = policy, announcement, interpreter
         self._new_api, self._new_delivery = new_api, new_delivery
         self.api, self.hello_api, self.delivery = new_api(), new_api(), new_delivery()
-        self.lanes = (_LaneOwner(runtime.hf, hf_offering), _LaneOwner(runtime.chf, chf_offering))
+        self.lanes = lanes
         for lane in self.lanes:
-            if lane.offering.result_facts != lane.generation.result_facts:
+            if lane.offering is not None and lane.offering.result_facts != lane.generation.result_facts:
                 raise ValueError("Provider lane and scientific offering belong to different generations")
-        provider_ref = runtime.hf.generation.provider_ref
-        if (runtime.chf.generation.provider_ref != provider_ref
+        provider_ref = self.lanes[0].generation.generation.provider_ref
+        if (any(lane.generation.generation.provider_ref != provider_ref for lane in self.lanes)
                 or self.delivery.endpoint.provider_ref != provider_ref
                 or self.delivery.endpoint.api_origin != self.api.origin):
             raise ValueError("Provider lanes, API and delivery must share one provider binding")
@@ -103,7 +109,8 @@ class ProviderProcess:
             if not self._stop.is_set():
                 await self._announce()
             if not self._stop.is_set():
-                if self._available_offerings():
+                ready = bool(self._available_offerings())
+                if ready:
                     on_ready()
                 else:
                     on_unready()
@@ -111,7 +118,7 @@ class ProviderProcess:
                     tasks.create_task(contain_task_exit(self._lane_loop, self.lanes[0]))
                     tasks.create_task(contain_task_exit(self._lane_loop, self.lanes[1]))
                     tasks.create_task(contain_task_exit(self._hello_loop))
-                    tasks.create_task(contain_task_exit(self._availability_loop, on_unready))
+                    tasks.create_task(contain_task_exit(self._availability_loop, on_ready, on_unready, ready))
         except BaseException as cause:
             primary = cause
             self._scientific_stopping.set()
@@ -131,11 +138,11 @@ class ProviderProcess:
 
     async def _lane_loop(self, lane):
         while not self._stop.is_set():
-            if not lane.offering.available:
-                # Retain this lane's controller and claim without admitting a
-                # replacement allocation or stopping unrelated science.
-                await self._stop.wait()
-                return
+            if not lane.available:
+                # A sibling may still finish its original startup. Polling
+                # eligibility never restarts a withdrawn allocation.
+                await self._pause(self.policy.feed_interval_seconds)
+                continue
             selected = await self._select(lane)
             if selected is None:
                 await self._pause(max(self.policy.feed_interval_seconds, self._discovery_not_before - monotonic()))
@@ -148,7 +155,7 @@ class ProviderProcess:
             except ControllerFailed as failure:
                 duplicate = (type(failure.cause) is OwnershipRefused
                              and self._claims.owns_job(pending.scope, pending.input.job_ref))
-                if (not lane.offering.available and type(failure.cause) is ExecutionFailed
+                if (not lane.available and type(failure.cause) is ExecutionFailed
                         and type(failure.cause.cause) is AnalysisOutcomeUnresolved):
                     lane.controller.require_held_failure(pending, failure)
                     self._notice("Scientific completion remains unknown; this offering stays withdrawn", failure)
@@ -200,7 +207,7 @@ class ProviderProcess:
 
     async def _select(self, lane):
         async with self._admission:
-            if self._stop.is_set() or not lane.offering.available:
+            if self._stop.is_set() or not lane.available:
                 return None
             if monotonic() < self._discovery_not_before:
                 return None
@@ -225,7 +232,7 @@ class ProviderProcess:
                                                                 analysis_kind_ref=generation.analysis_kind_ref,
                                                                 owner=self)
                         if (self._stop.is_set() or self._admission_paused.is_set()
-                                or not lane.offering.available):
+                                or not lane.available):
                             return None
                         if self.interpreter.prose_retry_seconds(instructions.specification_bytes) > 0:
                             # Keep this Job unstarted. Another Job on this page
@@ -263,7 +270,7 @@ class ProviderProcess:
 
     def _available_offerings(self):
         kinds = {lane.generation.generation.analysis_kind_ref
-                 for lane in self.lanes if lane.offering.available}
+                 for lane in self.lanes if lane.available}
         return tuple(offering for offering in self.announcement.analysis_offerings
                      if offering.analysis_kind_ref in kinds)
 
@@ -285,12 +292,14 @@ class ProviderProcess:
                 self._notice("Provider Hello remains unconfirmed", cause)
                 await self._pause(max(self.policy.feed_interval_seconds, cause.retry_after_seconds or 0))
 
-    async def _availability_loop(self, on_unready):
+    async def _availability_loop(self, on_ready, on_unready, ready):
         # Hello recovery may remain in network backoff. Local readiness must
         # still withdraw while those original publication duties are retained.
         while not await self._pause(self.policy.feed_interval_seconds):
-            if not self._available_offerings():
-                on_unready()
+            available = bool(self._available_offerings())
+            if available != ready:
+                (on_ready if available else on_unready)()
+                ready = available
 
     async def _hello_loop(self):
         next_hello = monotonic() + self.policy.hello_interval_seconds

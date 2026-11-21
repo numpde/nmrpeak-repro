@@ -127,6 +127,8 @@ def initialize_stack(self) -> None:
             time.sleep(0.005)
     if (witness / "fail_initialization").exists():
         raise RuntimeError("fixture partial initialization failed")
+    if (witness / "fail_initialization_group").exists():
+        raise ExceptionGroup("fixture grouped initialization failure", [ValueError("fixture model asset fault")])
 
 
 class CheckpointFreeHf(HfContribution):
