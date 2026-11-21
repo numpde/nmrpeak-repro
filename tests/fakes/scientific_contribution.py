@@ -96,6 +96,9 @@ class Runtime:
         self._wait_for_release("generate")
         if (self.witness / "fail_generate").exists():
             raise RuntimeError("fixture scientific calculation failed")
+        result = self.witness / "generated_result.json"
+        if result.exists():
+            return json.loads(result.read_text())
         if (self.witness / "invalid_result").exists():
             return ["\x00"]
         if (self.witness / "empty_result").exists():

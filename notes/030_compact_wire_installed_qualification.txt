@@ -131,3 +131,31 @@ remain preserved with before-sdk-root-fix filenames; the other seven reports
 retain their original checker provenance. No suppression, runtime pin change,
 new checker build or full repository-suite run was involved. The selected checks
 are not green; the full suite remains enabled and deferred.
+
+Payload qualification: result-pressure behavior
+-----------------------------------------------
+The existing checkpoint-free scientific fixture can now return an explicit
+generated-result file. The production service adapter, SDK process host, result
+codec, transfer and cleanup remain real. No production limit or numerical
+behavior changed. The maintained unit lane exercised both families at:
+  70,002 SDK bytes: conservative backslash-heavy output within per-candidate
+  product bounds; transfer succeeds, public JSON escaping exceeds its byte cap.
+  1,048,576 SDK bytes: exact operation allowance; transfer succeeds, then the
+  public candidate-size validator rejects this synthetic out-of-domain result.
+  1,048,577 SDK bytes: one over the allowance; SDK result encoding fails.
+
+All six cases retain scientific outcome succeeded and return
+result_reporting_failed, withdraw the offering, and witness exactly one
+generation. Only transferred reports carry a service-owned digest. The public
+escape case retains the original RESULT_TOO_LARGE rejection reason; the SDK
+overflow retains ValueError in protected failure evidence. Analysis and native
+offering cleanup are awaited separately and run sequentially per case.
+
+Command:
+  make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Final log: /tmp/nmrpeak-payload-oversize-final-unit.log.
+Result: 491 tests OK, one existing ACL-related skip.
+The installed SDK remains the exact source/wheel candidate recorded above.
+These are controlled boundary/fault values, not scientific prediction claims.
+Domain-wide input/frame bounds and maximum failure-evidence fit are separate
+qualification work; this result-pressure proof does not establish them.

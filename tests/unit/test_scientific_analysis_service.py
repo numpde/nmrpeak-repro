@@ -6,20 +6,71 @@ import json
 import time
 import unittest
 from types import SimpleNamespace
+from hashlib import sha256
 from unittest.mock import patch
 
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess
-from provider_core.hosting import CleanupObservation, Failure, ResultConsumption, settle_cleanup
+from provider_core.hosting import CleanupObservation, Failure, ResultConsumption, ResultState, settle_cleanup
 
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.canonical_json import canonical_json_bytes
-from nmrpeak_provider.product_result import canonical_result_bytes
+from nmrpeak_provider.nmrpeak_science import GeneratedCandidates, NmrpeakContribution
+from nmrpeak_provider.product_result import (
+    MAX_CANDIDATES, MAX_GENERATED_BYTES, RunnerResultRejected,
+    RunnerResultRejectionReason, canonical_result_bytes,
+)
 from tests.fakes.interpreter_values import HF_VALUE, VALUE
 from tests.fakes.scientific_service import scientific_lane
 from tests.unit.test_analysis_session import admission, interpreter, phase_reporter
 
 
 class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_result_size_boundaries_preserve_completion_and_never_repeat_science(self):
+        for name, document in (("hf", HF_VALUE), ("chf", VALUE)):
+            for boundary in ("public_escape_expansion", "sdk_exact_limit", "sdk_one_over"):
+                with self.subTest(family=name, boundary=boundary):
+                    async with scientific_lane(name) as (configured, offering, witness, _):
+                        call = offering.call(NmrpeakContribution.generate)
+                        limit = offering.operation_policy("running").reject_encoded_result_over_bytes
+                        if boundary == "public_escape_expansion":
+                            candidates = ["\\" * MAX_GENERATED_BYTES] * MAX_CANDIDATES
+                        else:
+                            overhead = len(call.encode_result(GeneratedCandidates(("",))))
+                            candidates = ["C" * (limit - overhead + (boundary == "sdk_one_over"))]
+                        payload = call.encode_result(GeneratedCandidates(tuple(candidates)))
+                        (witness / "generated_result.json").write_text(json.dumps(candidates))
+                        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+                        acknowledged, instructions = admission(configured, canonical_json_bytes(document))
+                        try:
+                            prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+                            outcome = await asyncio.wait_for(owner.execute(prepared, report_condition=phase_reporter()), 5)
+                            self.assertIsInstance(outcome, AnalysisFailure)
+                            self.assertEqual(outcome.code, "result_reporting_failed")
+                            evidence = json.loads(outcome.evidence.content)
+                            self.assertEqual(evidence["science"]["outcome"], "succeeded")
+                            if boundary == "public_escape_expansion":
+                                self.assertIsInstance(offering.withdrawal_cause, RunnerResultRejected)
+                                self.assertIs(offering.withdrawal_cause.reason, RunnerResultRejectionReason.RESULT_TOO_LARGE)
+                            if boundary == "sdk_one_over":
+                                self.assertEqual(len(payload), limit + 1)
+                                self.assertEqual(evidence["science"]["result_state"], ResultState.ENCODING_FAILED.value)
+                                self.assertNotIn("scientific_report_sha256", evidence)
+                                self.assertEqual(evidence["science"]["failures"][0]["exception_type"], "ValueError")
+                            else:
+                                self.assertLessEqual(len(payload), limit)
+                                if boundary == "sdk_exact_limit":
+                                    self.assertEqual(len(payload), limit)
+                                self.assertEqual(evidence["science"]["result_state"], ResultState.AVAILABLE.value)
+                                self.assertEqual(evidence["scientific_report_sha256"], "sha256:" + sha256(payload).hexdigest())
+                            self.assertFalse(offering.available)
+                            print(json.dumps({"payload_boundary": boundary, "family": name,
+                                              "encoded_bytes": len(payload), "limit": limit,
+                                              "science": evidence["science"]["outcome"],
+                                              "result_state": evidence["science"]["result_state"]}), flush=True)
+                        finally:
+                            await owner.retire()
+                        self.assertEqual((witness / "generated").read_text().splitlines(), ["generated"])
+
     async def test_stalled_encoding_after_science_preserves_known_completion_without_recalculation(self):
         configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane(
             "hf", generate_seconds=0.05, close_seconds=0.1, markers=("block_encoding",),
