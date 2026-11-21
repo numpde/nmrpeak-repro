@@ -11,6 +11,10 @@ import time
 from provider_core.scientific import AssetAccess
 from provider_core.contribution import CallBinding
 from provider_core.contribution_errors import ScientificRejection
+from provider_core.process_wire import (
+    MAX_DIAGNOSTIC_CHARACTERS, MAX_FAILURE_NODES, MAX_TRACEBACK_FRAMES,
+    MAX_TRACEBACK_LOCATION_CHARACTERS,
+)
 
 from nmrpeak_provider.chf_science import ChfContribution
 from nmrpeak_provider.hf_science import HfContribution
@@ -25,14 +29,17 @@ if ("NMRPEAK_FIXTURE_WITNESS" in os.environ
 
 
 # Fault injection stays in the SDK worker. The real SDK records scientific
-# success before this scientific result encoding boundary is deliberately held.
+# success before this result-encoding boundary is deliberately held or failed.
 if ("NMRPEAK_FIXTURE_WITNESS" in os.environ
-        and (Path(os.environ["NMRPEAK_FIXTURE_WITNESS"]) / "block_encoding").exists()):
+        and any((Path(os.environ["NMRPEAK_FIXTURE_WITNESS"]) / name).exists()
+                for name in ("block_encoding", "large_encoding_failure"))):
     _encode_result = CallBinding.encode_result
 
     def blocked_encoding(self, value):
         if type(value) is GeneratedCandidates:
             witness = Path(os.environ["NMRPEAK_FIXTURE_WITNESS"])
+            if (witness / "large_encoding_failure").exists():
+                raise maximal_remote_failure((witness / "large_encoding_failure").read_text())
             (witness / "encoding_entered").touch()
             deadline = time.monotonic() + 5
             while not (witness / "release_encoding").exists():
@@ -42,6 +49,21 @@ if ("NMRPEAK_FIXTURE_WITNESS" in os.environ
         return _encode_result(self, value)
 
     CallBinding.encode_result = blocked_encoding
+
+
+def maximal_remote_failure(sensitive_text=""):
+    """Synthetic SDK-legal diagnostic metadata, not an observed model traceback."""
+    name = "\U00010400" * MAX_TRACEBACK_LOCATION_CHARACTERS
+    namespace = {}
+    source = f"def {name}(depth, message):\n    if depth:\n        return {name}(depth - 1, message)\n    raise RuntimeError(message)\n"
+    exec(compile(source, name, "exec"), namespace)
+    errors = []
+    for _ in range(MAX_FAILURE_NODES):
+        try:
+            namespace[name](MAX_TRACEBACK_FRAMES, sensitive_text + "\U00010400" * (MAX_DIAGNOSTIC_CHARACTERS - len(sensitive_text)))
+        except RuntimeError as error:
+            errors.append(error)
+    return ExceptionGroup("Conservative scientific diagnostic envelope", errors)
 
 
 def installed_sdk_receipt():

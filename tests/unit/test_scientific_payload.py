@@ -5,12 +5,9 @@ from decimal import MAX_EMAX, getcontext
 import json
 import unittest
 
-from provider_core.attempt_record import MAX_EVIDENCE_BYTES, ProtectedEvidence
-from provider_core.diagnostics import failure_evidence
 from provider_core.hosting import settle_cleanup
 from provider_core.process_wire import (
-    MAX_DIAGNOSTIC_CHARACTERS, MAX_FAILURE_NODES, MAX_FRAME_BYTES,
-    MAX_TRACEBACK_FRAMES, MAX_TRACEBACK_LOCATION_CHARACTERS, decode_frame, frame,
+    MAX_FRAME_BYTES, frame,
 )
 from provider_core.submission import Submission
 
@@ -44,21 +41,6 @@ def full_request(name, shape):
         spectra["13C"]["peaks"] *= 1 + (MAX_JOB_INPUT_BYTES - len(canonical_json_bytes(document))) // 14
     model["formula"] += "1" * (MAX_JOB_INPUT_BYTES - len(canonical_json_bytes(document)))
     return document
-
-
-def maximal_remote_failure():
-    """Synthetic SDK-legal diagnostic metadata, not an observed model traceback."""
-    name = "\U00010400" * MAX_TRACEBACK_LOCATION_CHARACTERS
-    namespace = {}
-    source = f"def {name}(depth, message):\n    if depth:\n        return {name}(depth - 1, message)\n    raise RuntimeError(message)\n"
-    exec(compile(source, name, "exec"), namespace)
-    errors = []
-    for _ in range(MAX_FAILURE_NODES):
-        try:
-            namespace[name](MAX_TRACEBACK_FRAMES, "\U00010400" * MAX_DIAGNOSTIC_CHARACTERS)
-        except RuntimeError as error:
-            errors.append(error)
-    return ExceptionGroup("Conservative scientific diagnostic envelope", errors)
 
 
 class ScientificPayloadTests(unittest.IsolatedAsyncioTestCase):
@@ -116,11 +98,3 @@ class ScientificPayloadTests(unittest.IsolatedAsyncioTestCase):
                 self.assertLessEqual(len(reply) - 4, MAX_FRAME_BYTES)
                 print(json.dumps({"family": name, "result_upper_bound_bytes": len(payload),
                                   "result_frame_bytes": len(reply)}), flush=True)
-
-    def test_remote_failure_envelope_fits_protected_evidence(self):
-        encoded = frame({"ok": True, "value": maximal_remote_failure()})
-        decoded = decode_frame(encoded[4:])["value"]
-        content = canonical_json_bytes({"science": {"outcome": "succeeded", "failures": [failure_evidence(decoded, secrets=())]}})
-        print(json.dumps({"failure_frame_bytes": len(encoded), "protected_failure_bytes": len(content),
-                          "protected_evidence_limit": MAX_EVIDENCE_BYTES}), flush=True)
-        ProtectedEvidence("nmrpeak.analysis_evidence.v1", content)

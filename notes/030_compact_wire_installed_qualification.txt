@@ -215,3 +215,60 @@ the shared diagnostic projection and complete protected-evidence-root budget,
 preserving known outcome/cause/ownership facts and redaction. That SDK boundary
 work is pending; runtime pin and scientific limits remain unchanged. Qualification
 is not accepted while this test remains red.
+
+Complete-root diagnostic budgeting: combined SDK adoption
+--------------------------------------------------------
+The SDK root fix is now consumed through failure_evidence_json. The adapter
+passes original exceptions in one safe fact root and uses the returned bytes
+directly as ProtectedEvidence, with MAX_EVIDENCE_BYTES as the aggregate budget.
+Outcome, result state, Attempt identity and transferred-report digest remain
+service facts. Diagnostic prose/locations can shorten; required structure cannot
+silently disappear. Required-structure overflow still refuses. No provider-side
+truncation, fallback, retry or change of scientific admission limits was added.
+
+The initial evidence-only 5d1beeb8 candidate failed consumer qualification:
+/tmp/nmrpeak-sdk-evidence-budget-unit.log records 48 errors because that source
+lacked startup_not_after. It also lacked the existing close-on-exec lease fix.
+The provider did not remove either requirement to accommodate that candidate.
+
+Replacement source: 701fa6f2f4bb7e0a2eff93a7639a3e4021a15c93, a descendant of
+both 384faf46 and b1b92fef. Original unpublished wheel:
+/tmp/nmr-sdk-combined-evidence.czvrCR2G/provider_core-0.6.20-py3-none-any.whl
+SHA-256 923309b567cd181b9137c4ed9854c0914336f08e136b484b93a47cde122caf04.
+Source release record SHA-256:
+02d5d9d9478f17a59af4ade9eee51db09064280c36ade09ad16befeaac0e9635.
+Selected wheel: provider_core-0.6.20-1g701fa6f2-py3-none-any.whl
+SHA-256 23b5babb089fda86343549529d8f1251aae097a16526213a8d2610e7d338b7f6.
+Only WHEEL and RECORD differ from the original wheel; all packaged Python
+members were compared with source, including the generated type-requirements
+copy against its canonical package source. Dependency requirements are unchanged.
+Derivation record: /tmp/nmrpeak-sdk-combined-tagged/build-tag-record.json
+SHA-256 01142106370c82e6c42b7d6b490b9add3dfe54480e9a87f51dbb4469e143f8cb.
+Both locks and the source selection use the same wheel hash.
+
+Maintained commands (DOCKER_CONTEXT=science and the designated wheelhouse):
+  make test-image/base/build NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Logs: /tmp/nmrpeak-combined-test-image.log, /tmp/nmrpeak-combined-unit.log,
+/tmp/nmrpeak-combined-integration.log. Results: 494 unit tests OK (one existing
+ACL-related skip); 51 integration tests OK. The new process-backed HF/CHF
+regression observes 260,272 protected bytes against the 262,144-byte budget,
+retains succeeded/encoding_failed and a group-member RuntimeError relationship,
+redacts an artificial secret, withdraws the affected offering and witnesses one
+generation. The former isolated SDK-budget test is replaced by this consumer
+regression; the SDK owns generic graph-budget algorithm tests. Historical failure
+artifacts and the red qualification commit remain available.
+
+These tests use checkpoint-free scientific initialization with real contribution
+declarations, SDK children and service adapters. They qualify the consumer fault
+boundary, not checkpoint calculations or general channel/log privacy. Matching
+parent/runner images and real-checkpoint reruns for this candidate are pending.
+The input/result bounds above remain transport claims; the entire supported
+public-document domain is not asserted to pass the separate model-token limit.
+
+The regression additionally retires the offering explicitly and checks its
+scientific close witness exactly once before fixture containment, alongside the
+one-generation witness. Final unit rerun after this addition:
+/tmp/nmrpeak-combined-final-unit.log, 494 tests OK (one existing skip).
+No scratch-release or general privacy claim is inferred from that close witness.

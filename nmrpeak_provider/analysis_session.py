@@ -9,10 +9,10 @@ import time
 from provider_core.analysis import (
     AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess, ObservedWorkerCrash, PreparedAnalysis,
 )
-from provider_core.attempt_record import ProtectedEvidence
+from provider_core.attempt_record import MAX_EVIDENCE_BYTES, ProtectedEvidence
 from provider_core.contribution import NoInput
 from provider_core.contribution_errors import ScientificRejection
-from provider_core.diagnostics import failure_evidence
+from provider_core.diagnostics import failure_evidence_json
 from provider_core.hosting import DispatchState, NotAdmitted, Outcome, ResultConsumption, ResultState, StartDeadlineExpired, settle_cleanup
 from provider_core.interpreter import ModelWindowExpired
 from provider_core.submission import Submission
@@ -358,7 +358,7 @@ class NmrpeakAnalysisSession:
         self.offering.withdraw(cause if cause is not None else self._observation)
         facts = {}
         if cause is not None:
-            facts["reporting_failure"] = failure_evidence(cause, secrets=self.interpreter.diagnostic_secrets)
+            facts["reporting_failure"] = cause
         evidence = self._evidence("scientific_failure", **facts)
         self._phase = "finished"
         return AnalysisFailure(code, message, evidence)
@@ -388,22 +388,22 @@ class NmrpeakAnalysisSession:
             facts["science"] = {
                 "outcome": observed.outcome.value if observed.outcome is not None else None,
                 "result_state": observed.result_state.value,
-                "failures": [failure_evidence(failure.cause, secrets=self.interpreter.diagnostic_secrets)
-                             for failure in observed.failures],
+                "failures": [failure.cause for failure in observed.failures],
             }
         if self._native_observation_failure is not None:
-            facts["native_observation"] = failure_evidence(
-                self._native_observation_failure, secrets=self.interpreter.diagnostic_secrets,
-            )
+            facts["native_observation"] = self._native_observation_failure
         if self._received_report is not None:
             facts["scientific_report_sha256"] = "sha256:" + sha256(self._received_report).hexdigest()
-        return ProtectedEvidence("nmrpeak.analysis_evidence.v1", canonical_json_bytes({
+        root = {
             "stage": stage,
             "execution_attempt_ref": self._acknowledged.admission.execution_attempt_ref,
             "input_fingerprint": self._acknowledged.start.input.input_fingerprint,
             "generation": run_generation_fingerprint(self.generation.generation),
             **facts,
-        }))
+        }
+        return ProtectedEvidence("nmrpeak.analysis_evidence.v1", failure_evidence_json(
+            root, secrets=self.interpreter.diagnostic_secrets, maximum_bytes=MAX_EVIDENCE_BYTES,
+        ))
 
     async def retire(self):
         self._closed = True

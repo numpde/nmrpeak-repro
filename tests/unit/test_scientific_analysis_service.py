@@ -10,6 +10,7 @@ from hashlib import sha256
 from unittest.mock import patch
 
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess
+from provider_core.attempt_record import MAX_EVIDENCE_BYTES
 from provider_core.hosting import CleanupObservation, Failure, ResultConsumption, ResultState, settle_cleanup
 
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
@@ -25,6 +26,42 @@ from tests.unit.test_analysis_session import admission, interpreter, phase_repor
 
 
 class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_large_remote_diagnostics_keep_completed_science_within_evidence_budget(self):
+        for name, document in (("hf", HF_VALUE), ("chf", VALUE)):
+            with self.subTest(family=name):
+                async with scientific_lane(name, markers=("large_encoding_failure",)) as (configured, offering, witness, _):
+                    sensitive_text = "NMRPeak-fixture-diagnostic-secret"
+                    (witness / "large_encoding_failure").write_text(sensitive_text)
+                    translator = interpreter()
+                    translator.diagnostic_secrets = (sensitive_text,)
+                    owner = NmrpeakAnalysisSession(configured, offering, translator)
+                    acknowledged, instructions = admission(configured, canonical_json_bytes(document))
+                    try:
+                        prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+                        outcome = await asyncio.wait_for(owner.execute(prepared, report_condition=phase_reporter()), 5)
+                        self.assertIsInstance(outcome, AnalysisFailure)
+                        self.assertEqual(outcome.code, "result_reporting_failed")
+                        self.assertLessEqual(len(outcome.evidence.content), MAX_EVIDENCE_BYTES)
+                        self.assertNotIn(sensitive_text, outcome.evidence.content.decode())
+                        self.assertIn("[redacted]", outcome.evidence.content.decode())
+                        evidence = json.loads(outcome.evidence.content)
+                        self.assertEqual(evidence["science"]["outcome"], "succeeded")
+                        self.assertEqual(evidence["science"]["result_state"], ResultState.ENCODING_FAILED.value)
+                        projected = evidence["science"]["failures"][0]
+                        self.assertEqual(projected["exception_type"], "ExceptionGroup")
+                        self.assertTrue(any(member["relationship"] == "group member"
+                                            and member["failure"]["exception_type"] == "RuntimeError"
+                                            for member in projected["relationships"]))
+                        self.assertNotIn("scientific_report_sha256", evidence)
+                        self.assertFalse(offering.available)
+                        print(json.dumps({"large_remote_failure": name, "protected_bytes": len(outcome.evidence.content),
+                                          "limit": MAX_EVIDENCE_BYTES, "science": evidence["science"]["outcome"]}), flush=True)
+                    finally:
+                        await owner.retire()
+                    await offering.retire()
+                    self.assertEqual((witness / "closed").read_text().splitlines(), ["closed"])
+                    self.assertEqual((witness / "generated").read_text().splitlines(), ["generated"])
+
     async def test_result_size_boundaries_preserve_completion_and_never_repeat_science(self):
         for name, document in (("hf", HF_VALUE), ("chf", VALUE)):
             for boundary in ("public_escape_expansion", "sdk_exact_limit", "sdk_one_over"):
