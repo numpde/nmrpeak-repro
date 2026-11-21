@@ -246,7 +246,10 @@ class NmrpeakAnalysisSession:
         # The preparation report is now service-owned; its state has a separate
         # SDK lifetime. Release this report before reserving generation capacity.
         try:
-            await consumer.consume()
+            control = consumer.release
+            if control is None:
+                control = consumer.operation.release_result(consumer.result)
+            await self._settle_scientific_cleanup(control)
         except asyncio.CancelledError:
             raise
         except Exception as cause:
@@ -258,6 +261,11 @@ class NmrpeakAnalysisSession:
         except BaseException as cause:
             self.offering.withdraw(cause)
             raise
+        if self.offering.retirement_requested:
+            return self._scientific_failure(
+                "result_reporting_failed",
+                "Scientific preparation completed, but its model allocation is retiring. Generation did not start.",
+            )
         return prepared
 
     async def execute(self, prepared, *, report_condition):

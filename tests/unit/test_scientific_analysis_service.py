@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess
-from provider_core.hosting import CleanupObservation, Failure, Outcome, ResultConsumption
+from provider_core.hosting import CleanupObservation, Failure, Outcome, ResultConsumption, settle_cleanup
 
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.canonical_json import canonical_json_bytes
@@ -110,6 +110,64 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(type(offering.withdrawal_cause), TimeoutError)
         self.assertEqual((witness / "generated").read_text().splitlines(), ["generated"])
         self.assertEqual(len(owner._submissions), 2)
+
+    async def test_overdue_preparation_release_retires_without_returning_usable_input(self):
+        for release_fails in (False, True):
+            configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("hf"))
+            owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+            acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
+            retired = asyncio.Event()
+            failure = OSError("Original preparation release failed")
+            original_receive, original_retire = owner._receive, offering.request_retirement
+
+            def retire():
+                retired.set()
+                return original_retire()
+
+            async def receive(*arguments):
+                consumer = await original_receive(*arguments)
+                original_release = consumer.operation.release_result
+
+                def release(result):
+                    original = original_release(result)
+
+                    async def observe(*, after, wait_seconds):
+                        if after is None and not retired.is_set():
+                            return CleanupObservation(1, False, True, ())
+                        await retired.wait()
+                        await settle_cleanup(original)
+                        failures = (Failure("cleanup", failure),) if release_fails else ()
+                        return CleanupObservation(2, not release_fails, True, failures)
+
+                    return SimpleNamespace(observe=observe)
+
+                consumer.operation.release_result = Mock(side_effect=release)
+                return consumer
+
+            owner._receive = receive
+            owner._scientific_failure = Mock(wraps=owner._scientific_failure)
+            offering.request_retirement = Mock(side_effect=retire)
+            try:
+                outcome = await asyncio.wait_for(owner.prepare(
+                    acknowledged, instructions, report_condition=phase_reporter(),
+                ), 2)
+                self.assertIsInstance(outcome, AnalysisFailure)
+                self.assertEqual(outcome.code, "result_reporting_failed")
+                self.assertIn("Generation did not start", outcome.message)
+                self.assertTrue(retired.is_set())
+                self.assertFalse(offering.available)
+                if release_fails:
+                    evidence = json.loads(outcome.evidence.content)
+                    self.assertIs(owner._scientific_failure.call_args.kwargs["cause"], failure)
+                    self.assertEqual(evidence["reporting_failure"]["exception_type"], "OSError")
+                    self.assertEqual(evidence["science"]["outcome"], "succeeded")
+                self.assertFalse((witness / "generated").exists())
+                self.assertEqual(len(owner._submissions), 1)
+                consumer = owner._consumers[-1]
+                consumer.operation.release_result.assert_called_once_with(consumer.result)
+            finally:
+                retired.set()
+                await owner.retire()
 
     async def test_retirement_joins_original_receiver_before_release_or_close(self):
         for receiver_fails in (False, True):
