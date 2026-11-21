@@ -574,6 +574,7 @@ test/scientific-service: private export SCIENTIFIC_STARTUP_FAULT_INPUT := $(valu
 test/scientific-service: private export SCIENTIFIC_BASELINE_INPUT := $(value SCIENTIFIC_BASELINE)
 test/scientific-service: private export SCIENTIFIC_HANDOFF_KILL_INPUT := $(value SCIENTIFIC_HANDOFF_KILL)
 test/scientific-service: private export SCIENTIFIC_DELIVERY_LOSS_INPUT := $(value SCIENTIFIC_DELIVERY_LOSS)
+test/scientific-service: private export SCIENTIFIC_ACTIVE_KILL_INPUT := $(value SCIENTIFIC_ACTIVE_KILL)
 test/scientific-service: check/test-image
 	@test "$(origin SCIENTIFIC_IMAGES)" = command\ line || { echo 'SCIENTIFIC_IMAGES must be selected on the command line' >&2; exit 2; }
 	@test "$(origin SCIENTIFIC_OUTPUT)" = command\ line || { echo 'SCIENTIFIC_OUTPUT must be selected on the command line' >&2; exit 2; }
@@ -581,8 +582,10 @@ test/scientific-service: check/test-image
 	@test "$(origin SCIENTIFIC_BASELINE)" = undefined -o "$(origin SCIENTIFIC_BASELINE)" = command\ line || { echo 'SCIENTIFIC_BASELINE must be selected on the command line' >&2; exit 2; }
 	@test "$(origin SCIENTIFIC_HANDOFF_KILL)" = undefined -o "$(origin SCIENTIFIC_HANDOFF_KILL)" = command\ line || { echo 'SCIENTIFIC_HANDOFF_KILL must be selected on the command line' >&2; exit 2; }
 	@test "$(origin SCIENTIFIC_DELIVERY_LOSS)" = undefined -o "$(origin SCIENTIFIC_DELIVERY_LOSS)" = command\ line || { echo 'SCIENTIFIC_DELIVERY_LOSS must be selected on the command line' >&2; exit 2; }
+	@test "$(origin SCIENTIFIC_ACTIVE_KILL)" = undefined -o "$(origin SCIENTIFIC_ACTIVE_KILL)" = command\ line || { echo 'SCIENTIFIC_ACTIVE_KILL must be selected on the command line' >&2; exit 2; }
 	@$(PYTHON) -P "$(REPOSITORY_ROOT)/scripts/scientific-service-test.py" \
 		--images "$$SCIENTIFIC_IMAGES_INPUT" --output "$$SCIENTIFIC_OUTPUT_INPUT" \
 		--fixture-image "$(NMRPEAK_TEST_IMAGE)" \
 		--startup-fault "$${SCIENTIFIC_STARTUP_FAULT_INPUT:-none}" --baseline "$$SCIENTIFIC_BASELINE_INPUT" \
-		--handoff-kill "$${SCIENTIFIC_HANDOFF_KILL_INPUT:-none}" --delivery-loss "$${SCIENTIFIC_DELIVERY_LOSS_INPUT:-none}"
+		--handoff-kill "$${SCIENTIFIC_HANDOFF_KILL_INPUT:-none}" --delivery-loss "$${SCIENTIFIC_DELIVERY_LOSS_INPUT:-none}" \
+		--active-kill "$${SCIENTIFIC_ACTIVE_KILL_INPUT:-none}"

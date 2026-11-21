@@ -97,7 +97,7 @@ async def serve(selection, provider_ref):
     from provider_core.attempt_record import TerminalOperation
     from provider_core.delivery_store import DeliveryQueue, QueueLimits
     from provider_core.shared_delivery_ipc import SharedDeliveryInbox, SharedDeliverySocket
-    from provider_core.validation.upstream.nmr.v1.attempt_request import read_complete_body
+    from provider_core.validation.upstream.nmr.v1.attempt_request import read_complete_body, read_fail_body
     from nmrpeak_provider.canonical_json import canonical_json_bytes
     from nmrpeak_provider.provider_config import api_input_target, decode_provider_template, render_provider_runtime_config
     from tests.fakes.model_http import LoopbackHTTP, reply
@@ -134,7 +134,7 @@ async def serve(selection, provider_ref):
                 'target': 'cpu-x86_64', 'device': 'cpu', 'decode_policy_id': selection[name]['decode_policy']}}
             prose[source] = value
     api = SharedApi({})
-    released = False
+    released = healthy_released = False
     delivered = {'hf': [], 'chf': []}
     write_json(ROOT / 'selected-inputs.json', {job: {'kind': kind, 'utf8': raw.decode()}
                                               for job, (kind, raw) in inputs.items()})
@@ -142,19 +142,27 @@ async def serve(selection, provider_ref):
     api.provider_ref = provider_ref
     calls, reports, start_times = [], {}, {}
     announcements = []
-    fault = selection.get('startup_fault')
+    active_fault = selection.get('active_fault')
+    fault = selection.get('startup_fault') or active_fault
     unavailable = (fault['family'] if fault is not None and fault['action'] == 'kill' else None)
     required = {job for job in expected if unavailable is None or not job.startswith('job:' + unavailable + '-')}
+    if active_fault is not None:
+        required.add(sequences[active_fault['family']][0])
     healthy = ('chf' if fault['family'] == 'hf' else 'hf') if fault is not None else None
     delivery_family = selection.get('delivery_loss_family')
     lost_ack_job = sequences[delivery_family][0] if delivery_family is not None else None
     dropped_ack = None
 
     def api_reply(request, _index):
-        nonlocal released
+        nonlocal released, healthy_released
         if not released and (ROOT / 'release-jobs').exists():
             released = True
-            api.inputs.update({jobs[0]: inputs[jobs[0]] for jobs in sequences.values()})
+            families = (active_fault['family'],) if active_fault is not None else sequences
+            api.inputs.update({sequences[name][0]: inputs[sequences[name][0]] for name in families})
+        if active_fault is not None and not healthy_released and (ROOT / 'release-healthy').exists():
+            healthy_released = True
+            api.inputs[sequences[healthy][0]] = inputs[sequences[healthy][0]]
+            write_json(ROOT / 'healthy-offered.json', {'at': asyncio.get_running_loop().time()})
         api_server.script.append(api_reply)
         wire = httpx.Request(request.method, api.origin + request.target, content=request.content, headers=request.headers)
         now = asyncio.get_running_loop().time()
@@ -215,6 +223,15 @@ async def serve(selection, provider_ref):
         with (ROOT / 'handoffs.jsonl').open('a') as stream:
             stream.write(json.dumps({'job_ref': item.job_ref, 'attempt_ref': item.execution_attempt_ref,
                 'operation': item.operation.value, 'exact_body_base64': b64encode(item.body).decode()}) + '\n')
+        if active_fault is not None and item.job_ref == sequences[active_fault['family']][1]:
+            if item.operation is not TerminalOperation.FAIL or item.execution_attempt_ref != api.started[item.job_ref]:
+                raise AssertionError('Active worker death must not manufacture a successful report or a new Attempt')
+            code, _message = read_fail_body(item.body, execution_attempt_ref=item.execution_attempt_ref)
+            if code != 'worker_crashed':
+                raise AssertionError('Active worker death was not classified from a confirmed worker exit')
+            write_json(ROOT / 'active-failure.json', {'job_ref': item.job_ref, 'attempt_ref': item.execution_attempt_ref,
+                'failure_code': code})
+            return
         if item.job_ref not in required or item.operation is not TerminalOperation.COMPLETE:
             raise AssertionError('Actual service did not return the selected completed calculation')
         _schema, content = read_complete_body(item.body, execution_attempt_ref=item.execution_attempt_ref)

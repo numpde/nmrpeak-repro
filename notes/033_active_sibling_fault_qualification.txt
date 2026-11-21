@@ -1,0 +1,98 @@
+Active scientific child faults and sibling service
+==================================================
+
+Scope and preselected limits
+-----------------------------
+Criterion 5 in note 013 requires active-child death, a live unresponsive child
+and pending cleanup in both directions. These are separate from startup faults
+and post-capture report survival. This slice qualifies active-child death only.
+
+The installed runtime remains 8e1664f and SDK 0.6.20/source 701fa6f2, with exact
+images/wheel/assets recorded in note 032 and
+/tmp/nmrpeak-retirement-installed-images.json. Each runner has 4 CPUs, 12 GiB
+memory, zero extra swap and 256 PIDs; the adapter has 1 CPU, 256 MiB and 64 PIDs.
+The aggregate separate ceilings are 9 CPUs / 24.25 GiB, not a shared cgroup.
+The independently capped fixture remains outside that service budget.
+
+Before starting each fault campaign the selection records a maximum four-second
+healthy Attempt-read gap, ten-second per-route overhead above the matching normal
+run, ten-second offering-withdrawal allowance and 31-second native-retirement
+allowance. The gate observer has 120 seconds. These are qualification thresholds,
+not promises that arbitrary cleanup succeeds or every control effect is bounded
+by the Attempt-read sampling gap. No production capacity or numerical profile
+changed. Actual cgroup ceilings are checked in every campaign.
+
+Causal fault boundary
+----------------------
+An explicit SCIENTIFIC_ACTIVE_KILL=hf|chf selects a test-only constructor through
+the existing read-only parent wrapper. One additional read-only child module is
+mounted in the selected runner. It delegates the installed constructor and model
+initialization, wrapping only that child's runtime.generate. On the second
+generation (medium B), after entry through the SDK consume operation and before
+neural calculation, it records its phase/PID then self-stops with SIGSTOP.
+Contribution lifecycle and operation declarations stay unchanged. The normal SDK
+process worker and its lease close-on-exec boundary remain the entry point.
+This does not claim to interrupt a neural kernel already doing computation.
+
+The peer initially offers only target A then B. The driver confirms stopped
+state T and correlates the original PID, native operation, process start time,
+cgroup and original Attempt submission. A pidfd binds the SIGKILL and confirmed
+death to that worker. Only afterward does it offer the healthy sibling's A-B-A
+history. Both families' complete ordered successful reports are checked against
+the pinned calculations. The target B must instead produce the original
+Attempt's decoded worker_crashed failure. The lane requires native settlement,
+scratch release, SIGKILL exit, unavailable allocation, retained worker/analysis
+cleanup causes, one target generation submission and no replacement. It keeps
+strict provider exit-zero and empty-worker/scratch shutdown requirements.
+
+Baseline and preserved failed probe
+------------------------------------
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-retirement-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-active-baseline DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+This passed all six reference routes and two interpreter calls, using the same
+installed images, resource/numerical environment and scientific policy. The
+fault campaigns compare those fields, exact input/reference documents and SDK
+identity before work. The permitted entrypoint difference is the exact read-only
+test wrapper delegating provider_main.main; the target's single read-only module
+mount is checked separately against its source snapshot.
+
+/tmp/nmrpeak-active-kill-hf-first is a preserved RED harness run. Its initial
+factory tried replacing the contribution instance's initializer, while the SDK
+had already bound the class initializer. The gate was never installed; B ran
+normally and the peer rejected that unexpected success. The observer eventually
+expired; no active-child kill was performed or qualified. The corrected factory
+wraps the runtime class method in the child, and polling now fails promptly on
+fixture rejection. This correction changes no production scientific behavior.
+
+Successful installed cases
+---------------------------
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-retirement-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-active-kill-hf-runtimegate SCIENTIFIC_BASELINE=/tmp/nmrpeak-active-baseline/result.json SCIENTIFIC_ACTIVE_KILL=hf DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-retirement-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-active-kill-chf-runtimegate SCIENTIFIC_BASELINE=/tmp/nmrpeak-active-baseline/result.json SCIENTIFIC_ACTIVE_KILL=chf DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Both exited zero. Each produced target A plus three healthy exact reference
+reports, one interpreter call and the original target B's worker_crashed handoff.
+Native receipts confirm settled resources, scratch release and returncode -9,
+with original cleanup/worker causes retained. The healthy original worker was
+reused; no replacement appeared. All owned test resources were removed after
+clean shutdown. Central API publication is not claimed.
+
+Largest observed healthy Attempt-read gaps: 0.149749 seconds for CHF during HF
+death, 0.153495 seconds for HF during CHF death, below the chosen four seconds.
+All six healthy per-route overheads were negative relative to baseline, ranging
+from -1.011284 to -0.056773 seconds; these single comparisons are not speedup or
+statistical performance claims. Withdrawal was observed within about 0.502 and
+0.508 seconds of the driver's pre-signal deadline anchor respectively, below
+the ten-second allowance. Native retirement met the selected 31-second deadline.
+
+Raw commands, source snapshots, receipts, public reports and 52-artifact hash
+manifests are in the two successful directories. The baseline and failed probe
+have 41- and 42-artifact manifests. Each outer log has the directory name plus
+.log. Exact reviewed six-file source hashes:
+/tmp/nmrpeak-active-kill-reviewed-sources.json.
+  make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Log: /tmp/nmrpeak-active-kill-unit.log, 494 tests run, OK with one existing skip.
+Subsequent test-seam/oracle corrections were exercised by both successful
+installed campaigns; production code is unchanged from the earlier 51-test
+integration pass recorded in note 032.
+
+Live unresponsive-child and pending-original-cleanup timing cases remain open.
+These results do not establish broad diagnostic privacy, arbitrary fault matrices,
+thread execution, production-profile performance or complete migration readiness.

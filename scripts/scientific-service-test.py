@@ -35,11 +35,16 @@ class LocalServiceQualification:
         self.startup_fault = None
         self.handoff_family = None if args.handoff_kill == 'none' else args.handoff_kill
         self.delivery_family = None if args.delivery_loss == 'none' else args.delivery_loss
+        self.active_fault = None if args.active_kill == 'none' else {'family': args.active_kill, 'action': 'kill'}
         if self.handoff_family is not None and args.startup_fault != 'none':
             raise ValueError('Select one startup or handoff fault per qualification campaign')
         if self.delivery_family is not None and (self.handoff_family is not None or args.startup_fault != 'none'):
             raise ValueError('Select one delivery, startup or child-death fault per qualification campaign')
+        if self.active_fault is not None and (self.delivery_family is not None or self.handoff_family is not None
+                                              or args.startup_fault != 'none'):
+            raise ValueError('Select one active, delivery, startup or handoff fault per qualification campaign')
         self._handoff_death = None
+        self._active_death = None
         if args.startup_fault != 'none':
             family, action = args.startup_fault.split('-')
             self.startup_fault = {'family': family, 'action': action}
@@ -90,9 +95,10 @@ class LocalServiceQualification:
         pinned = re.search(r'--hash=sha256:([0-9a-f]{64})', (self.repo / 'dependencies/provider-core-source.txt').read_text()).group(1)
         if len(revisions) != 1 or wheel_hashes != {pinned}:
             raise ValueError('Parent and children must identify one coherent source/installed SDK candidate')
-        if self.startup_fault is not None:
+        fault = self.startup_fault or self.active_fault
+        if fault is not None:
             if not args.baseline:
-                raise ValueError('Startup fault qualification requires an explicit prior normal-run result')
+                raise ValueError('Sibling fault qualification requires an explicit prior normal-run result')
             baseline_path = Path(args.baseline).resolve(strict=True)
             baseline = json.loads(baseline_path.read_text())
             stopped = json.loads(baseline_path.with_name('stopped.json').read_text())
@@ -102,14 +108,14 @@ class LocalServiceQualification:
                     raise ValueError('Startup fault baseline must use these exact installed runtime images')
             if len(baseline['reports']) != 6 or baseline['model_requests'] != 2:
                 raise ValueError('Startup fault baseline must contain all six normal reference reports')
-            self.startup_fault['baseline_route_seconds'] = {
+            fault['baseline_route_seconds'] = {
                 job: report['start_to_local_acceptance_seconds'] for job, report in baseline['reports'].items()}
-            self.startup_fault['baseline_sha256'] = sha256(baseline_path.read_bytes()).hexdigest()
-            self.startup_fault['baseline_path'] = str(baseline_path)
+            fault['baseline_sha256'] = sha256(baseline_path.read_bytes()).hexdigest()
+            fault['baseline_path'] = str(baseline_path)
             self.baseline_directory = baseline_path.parent
             if not (self.baseline_directory / 'fixture-artifacts/scientific-profile.json').is_file():
                 raise ValueError('Startup fault baseline must record its actual scientific/observation profile')
-            selection['startup_fault'] = self.startup_fault
+            selection['startup_fault' if self.startup_fault is not None else 'active_fault'] = fault
         if self.delivery_family is not None:
             selection['delivery_loss_family'] = self.delivery_family
         self.refuse_existing_qualification()
@@ -125,26 +131,38 @@ class LocalServiceQualification:
         self.env['SCIENTIFIC_TEST_SELECTION'] = str(selected)
         self.compose = [*self.docker, 'compose', '--env-file', '/dev/null', '-p', self.owner,
             '-f', str(self.repo / 'compose/provider.yml'), '-f', str(self.repo / 'compose/scientific-service-test.yml')]
-        if self.handoff_family is not None or self.delivery_family is not None:
+        if self.handoff_family is not None or self.delivery_family is not None or self.active_fault is not None:
             helper = snapshot / 'tests/installed/handoff_fault.py'
-            family = self.handoff_family or self.delivery_family
-            mode = 'capture-kill' if self.handoff_family is not None else 'ack-loss'
-            self.handoff_job = 'job:' + family + ('-2-small-prose' if mode == 'capture-kill' else '-0-small-structured')
+            family = self.handoff_family or self.delivery_family or self.active_fault['family']
+            mode = ('capture-kill' if self.handoff_family is not None else
+                    'ack-loss' if self.delivery_family is not None else 'active-kill')
+            suffix = {'capture-kill': '-2-small-prose', 'ack-loss': '-0-small-structured',
+                      'active-kill': '-1-medium-structured'}[mode]
+            self.handoff_job = 'job:' + family + suffix
             overlay = self.output / 'handoff-compose.json'
-            overlay.write_text(json.dumps({'services': {'provider': {
+            services = {'provider': {
                 'entrypoint': ['python', '-P', '-B', '/run/qualification/handoff_fault.py',
                                '--root', self.handoff_root, '--job', self.handoff_job, '--mode', mode],
                 'volumes': [{'type': 'bind', 'source': str(helper),
                              'target': '/run/qualification/handoff_fault.py', 'read_only': True,
-                             'bind': {'create_host_path': False}}]}}}) + '\n')
+                             'bind': {'create_host_path': False}}]}}
+            if self.active_fault is not None:
+                services[family + '-runner'] = {'volumes': [{'type': 'bind',
+                    'source': str(snapshot / 'tests/installed/active_science_fault.py'),
+                    'target': '/opt/nmrpeak/nmrpeak_provider/qualification_fault.py', 'read_only': True,
+                    'bind': {'create_host_path': False}}]}
+            overlay.write_text(json.dumps({'services': services}) + '\n')
             self.compose.extend(('-f', str(overlay)))
             parameters = ({'withdrawal_seconds': 10, 'stage': 'captured_success_before_retirement_and_delivery'}
                           if mode == 'capture-kill' else
                           {'hold_seconds': 2, 'observation_seconds': 4, 'retry_seconds': 5,
-                           'stage': 'lost_ack_after_durable_enqueue'})
+                           'stage': 'lost_ack_after_durable_enqueue'} if mode == 'ack-loss' else
+                          {'control_gap_seconds': 4, 'route_overhead_seconds': 10, 'withdrawal_seconds': 10,
+                           'retirement_seconds': 31, 'observer_seconds': 120,
+                           'stage': 'scientific_generate_entered_before_neural_calculation'})
             self.write('handoff-selection.json', {'family': family, 'job_ref': self.handoff_job, 'mode': mode,
                 'helper_sha256': sha256(helper.read_bytes()).hexdigest(),
-                'gate_seconds': 30, **parameters})
+                **({'gate_seconds': 30} if mode != 'active-kill' else {}), **parameters})
         self.write('identity.json', {'project': self.owner, 'image_source_revisions': sorted(revisions),
             'snapshot': materialize.stdout.strip(), 'engine': engine})
 
@@ -401,7 +419,14 @@ print(json.dumps({'resources':resources,'workers':workers,'grants':grants,'inter
         if scientific:
             role = container['Config']['Labels']['com.docker.compose.service'].removesuffix('-runner')
             mounts = {mount['Destination']: mount for mount in container['Mounts']}
-            if (set(mounts) != {'/checkpoint', '/run/nmrpeak'}
+            expected_mounts = {'/checkpoint', '/run/nmrpeak'}
+            if self.active_fault is not None and role == self.active_fault['family']:
+                target = '/opt/nmrpeak/nmrpeak_provider/qualification_fault.py'
+                expected_mounts.add(target)
+                if (target not in mounts or mounts[target]['RW'] or mounts[target]['Type'] != 'bind'
+                        or mounts[target]['Source'] != str(self.output / 'source/tests/installed/active_science_fault.py')):
+                    raise AssertionError('Active-science fault must grant only the exact read-only test constructor')
+            if (set(mounts) != expected_mounts
                     or mounts['/checkpoint']['RW'] or not mounts['/run/nmrpeak']['RW']
                     or mounts['/checkpoint']['Name'] != self.env[role.upper() + '_CHECKPOINT_VOLUME']
                     or mounts['/run/nmrpeak']['Name'] != self.owner + '_' + role + '-session'
@@ -511,6 +536,13 @@ print(json.dumps(value))
         if any(row['job_ref'] == self.handoff_job for row in received):
             raise AssertionError('Target report was already delivered before the held handoff fault')
         original, = before[self.handoff_family + '-runner']['workers']
+        self._handoff_withdrawal_not_after = time.monotonic() + 10
+        self._handoff_death = self.kill_original_worker(started[self.handoff_family + '-runner'], original)
+        self.write('handoff-killed.json', self._handoff_death)
+        self.run_command([*self.docker, 'exec', provider['Id'], 'python', '-I', '-B', '-c',
+                          'import pathlib,sys; (pathlib.Path(sys.argv[1])/"release").touch()', self.handoff_root])
+
+    def kill_original_worker(self, container, original):
         program = r'''import json,os,pathlib,select,signal,sys,time
 expected=json.loads(sys.argv[1])
 proc=pathlib.Path('/proc')/str(expected['pid'])
@@ -529,17 +561,61 @@ try:
     signal.pidfd_send_signal(descriptor,signal.SIGKILL)
     if not poller.poll(5000):
         raise TimeoutError('Original handoff worker death was not confirmed')
-    print(json.dumps({'worker':expected,'signal':'SIGKILL','original_death_observed':True,'at':time.monotonic()}))
+    print(json.dumps({'worker':expected,'signal':'SIGKILL','original_death_observed':True,'at':time.monotonic(),
+        'clock_basis':{'boot_id':pathlib.Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
+                       'offsets':pathlib.Path('/proc/self/timens_offsets').read_text()}}))
 finally:
     os.close(descriptor)
 '''
-        self._handoff_withdrawal_not_after = time.monotonic() + 10
-        killed = self.run_command([*self.docker, 'exec', started[self.handoff_family + '-runner']['Id'],
+        killed = self.run_command([*self.docker, 'exec', container['Id'],
                                   'python', '-I', '-B', '-c', program, json.dumps(original)])
-        self._handoff_death = json.loads(killed.stdout)
-        self.write('handoff-killed.json', self._handoff_death)
-        self.run_command([*self.docker, 'exec', provider['Id'], 'python', '-I', '-B', '-c',
-                          'import pathlib,sys; (pathlib.Path(sys.argv[1])/"release").touch()', self.handoff_root])
+        return json.loads(killed.stdout)
+
+    def kill_active_science(self, started, before, peer):
+        family = self.active_fault['family']
+        target = started[family + '-runner']
+        program = '''import json,pathlib
+root=pathlib.Path('/tmp/nmrpeak-active-science')
+path=root/'held.json'
+held=json.loads(path.read_text()) if path.exists() else None
+if held is not None:
+    held['process_state']=(pathlib.Path('/proc')/str(held['pid'])/'stat').read_text().rsplit(')',1)[1].split()[0]
+print(json.dumps(held))
+'''
+        def stopped():
+            failed = self.peer_file(peer, 'failed.json')
+            if failed:
+                raise RuntimeError('Active-science fixture failed before injection: ' + str(failed))
+            state, = self.engine_json('container', 'inspect', started['provider']['Id'])
+            if not state['State']['Running']:
+                raise RuntimeError('Provider exited before the active scientific gate')
+            sampled = self.run_command([*self.docker, 'exec', target['Id'], 'python', '-I', '-B', '-c', program])
+            held = json.loads(sampled.stdout)
+            return held if held is not None and held['process_state'] == 'T' else None
+        held = self.wait(stopped, 120)
+        original, = before[family + '-runner']['workers']
+        client = self.handoff_status(started['provider'])
+        starts = self.peer_file(peer, 'started-attempts.json')
+        if (held['pid'] != original['pid'] or held['generation'] != 2
+                or client['generation_submissions'] != [{'job_ref': self.handoff_job,
+                                                          'attempt_ref': starts[self.handoff_job]}]
+                or any(not job.startswith('job:' + family + '-') for job in starts)):
+            raise AssertionError('Active gate does not own the original target generation before healthy admission')
+        self._active_withdrawal_not_after = time.monotonic() + 10
+        self._active_retirement_not_after = time.monotonic() + 31
+        self._active_death = self.kill_original_worker(target, original)
+        self.write('active-killed.json', {'held': held, 'client': client, **self._active_death})
+        self.run_command([*self.docker, 'exec', peer['Id'], 'python', '-I', '-B', '-c',
+                          "from pathlib import Path; Path('/fixture-state/release-healthy').touch()"])
+        healthy = 'chf' if family == 'hf' else 'hf'
+        ready = self.peer_file(peer, 'ready.json')
+        def withdrawn():
+            announcements = self.peer_file(peer, 'announcements.json') or []
+            return announcements and announcements[-1]['kinds'] == [ready['analysis_kinds'][healthy]]
+        self.wait(withdrawn, max(0, self._active_withdrawal_not_after - time.monotonic()))
+        self.write('active-withdrawal.json', {'observed_at': time.monotonic(),
+            'not_after': self._active_withdrawal_not_after,
+            'announcements': self.peer_file(peer, 'announcements.json')})
 
     def arm_startup_fault(self, container):
         program = (self.repo / 'tests/installed/startup_fault.py').read_text()
@@ -565,14 +641,17 @@ finally:
 
     def verify_healthy_service(self, result, peer_ready, injected):
         self.require_comparable_clocks(peer_ready['clock_basis'], injected['clock_basis'])
-        family = self.startup_fault['family']
+        fault = self.startup_fault or self.active_fault
+        family = fault['family']
         healthy = 'chf' if family == 'hf' else 'hf'
-        expected = {job for job in self.startup_fault['baseline_route_seconds']
+        expected = {job for job in fault['baseline_route_seconds']
                     if job.startswith('job:' + healthy + '-')}
-        if set(result['reports']) != expected or set(result['started']) != expected:
+        started = {job for job in result['started'] if self.active_fault is None or job.startswith('job:' + healthy + '-')}
+        if set(result['reports']) != expected or started != expected:
             raise AssertionError('Startup fault must allow only the healthy original three-job history')
         kinds = {peer_ready['analysis_kinds'][healthy]}
-        if not result['announcements'] or any(set(row['kinds']) != kinds for row in result['announcements']):
+        if (not result['announcements'] or (self.active_fault is None
+                and any(set(row['kinds']) != kinds for row in result['announcements']))):
             raise AssertionError('Startup fault was not held before the unavailable offering could be announced')
         measurements = {}
         for job, report in result['reports'].items():
@@ -584,13 +663,13 @@ finally:
             boundaries = [report['started_at'], *reads, report['at']]
             control_gap = max(later - earlier for earlier, later in zip(boundaries, boundaries[1:]))
             overhead = (report['start_to_local_acceptance_seconds']
-                        - self.startup_fault['baseline_route_seconds'][job])
+                        - fault['baseline_route_seconds'][job])
             if control_gap > 4 or overhead > 10:
                 raise AssertionError('Healthy service exceeded its preselected control or fault-overhead budget')
             if report['started_at'] < injected['at']:
                 raise AssertionError('Healthy calculation began before startup injection was confirmed')
             measurements[job] = {'control_gap_seconds': control_gap, 'fault_overhead_seconds': overhead}
-        self.write('healthy-service.json', {'measurements': measurements, 'baseline': self.startup_fault,
+        self.write('healthy-service.json', {'measurements': measurements, 'baseline': fault,
                                            'observed_at': time.monotonic()})
 
     @staticmethod
@@ -607,8 +686,17 @@ finally:
         baseline = json.loads((self.baseline_directory / 'compose.json').read_text())
         fields = ('cpus', 'mem_limit', 'memswap_limit', 'pids_limit', 'environment', 'entrypoint', 'command')
         for role in ('provider', 'hf-runner', 'chf-runner'):
-            if ({key: baseline['services'][role].get(key) for key in fields}
-                    != {key: rendered['services'][role].get(key) for key in fields}):
+            original = {key: baseline['services'][role].get(key) for key in fields}
+            current = {key: rendered['services'][role].get(key) for key in fields}
+            if self.active_fault is not None and role == 'provider':
+                stopped = json.loads((self.baseline_directory / 'stopped.json').read_text())
+                if (original['entrypoint'] is not None
+                        or stopped['provider']['Config']['Entrypoint'] != ['python', '-m', 'nmrpeak_provider.provider_main']
+                        or current['entrypoint'] != ['python', '-P', '-B', '/run/qualification/handoff_fault.py',
+                            '--root', self.handoff_root, '--job', self.handoff_job, '--mode', 'active-kill']):
+                    raise AssertionError('Active-fault baseline must differ only by the explicit installed-service wrapper')
+                current['entrypoint'] = original['entrypoint']
+            if original != current:
                 raise AssertionError('Fault baseline resource, numerical environment or execution profile differs')
         records = {}
         for name in ('scientific-profile.json', 'selected-inputs.json', 'expected-references.json'):
@@ -639,6 +727,8 @@ finally:
             peer = self.containers()['fixture']
             peer_ready = self.wait(lambda: self.peer_file(peer, 'ready.json'),
                                    min(30, max(0, campaign_not_after - time.monotonic())))
+            if self.active_fault is not None:
+                self.verify_baseline_profile(rendered, peer)
             if self.startup_fault is not None:
                 self.verify_baseline_profile(rendered, peer)
                 self.compose_run('up', '-d', '--pull', 'never', 'hf-runner', 'chf-runner')
@@ -669,6 +759,8 @@ finally:
             if self.startup_fault is not None:
                 injected = self.wait(lambda: self.fault_status(target).get('injected.json'), 10)
             def expected_workers(role):
+                if self._active_death is not None and role == self.active_fault['family'] + '-runner':
+                    return 0
                 if self._handoff_death is not None and role == self.handoff_family + '-runner':
                     return 0
                 return (0 if self.startup_fault is not None and self.startup_fault['action'] == 'kill'
@@ -686,6 +778,8 @@ finally:
                 self.kill_after_capture(started, before, peer)
             if self.delivery_family is not None:
                 self.release_lost_ack(started, peer)
+            if self.active_fault is not None:
+                self.kill_active_science(started, before, peer)
 
             def completed():
                 failed = self.peer_file(peer, 'failed.json')
@@ -713,6 +807,26 @@ finally:
                         raise AssertionError('Original worker was not observed stopped through healthy completion')
 
             self.write('result.json', self.wait(completed, max(0, campaign_not_after - time.monotonic())))
+            if self.active_fault is not None:
+                healthy = self.peer_file(peer, 'healthy-passed.json')
+                self.verify_healthy_service(healthy, peer_ready, self._active_death)
+                def retired_active():
+                    status = self.handoff_status(started['provider'])
+                    return status if 'retirement.json' in status else None
+                status = self.wait(retired_active, max(0, self._active_retirement_not_after - time.monotonic()))
+                retired = status['retirement.json']
+                if (retired['operation'] != self._active_death['worker']['operation'] or not retired['settled']
+                        or not retired['scratch_released'] or retired['returncode'] != -signal.SIGKILL
+                        or retired['available'] or status['generation_submissions'] != [{
+                            'job_ref': self.handoff_job, 'attempt_ref': retired['attempt_ref']}]
+                        or not any(failure['phase'] == 'worker' for failure in retired['failures'])):
+                    raise AssertionError('Active child death lacks original submission and confirmed native retirement')
+                failure = self.wait(lambda: self.peer_file(peer, 'active-failure.json'),
+                                    max(0, self._active_retirement_not_after - time.monotonic()))
+                if failure != {'job_ref': self.handoff_job, 'attempt_ref': retired['attempt_ref'],
+                               'failure_code': 'worker_crashed'}:
+                    raise AssertionError('Confirmed worker death did not deliver its original Attempt failure')
+                self.write('active-finished.json', status)
             if self.delivery_family is not None:
                 self.verify_lost_ack(started['provider'], peer)
             if self.handoff_family is not None:
@@ -761,6 +875,8 @@ print(json.dumps({'job_ref':held['job_ref'],'attempt_ref':held['attempt_ref'],'e
                      for role in ('provider', 'hf-runner', 'chf-runner')}
             self.write('completed-runtime.json', after)
             for role in ('hf-runner', 'chf-runner'):
+                if self._active_death is not None and role == self.active_fault['family'] + '-runner':
+                    continue
                 if self._handoff_death is not None and role == self.handoff_family + '-runner':
                     continue
                 if before[role]['workers'] != after[role]['workers']:
@@ -874,6 +990,7 @@ def main():
     parser.add_argument('--baseline', default='')
     parser.add_argument('--handoff-kill', choices=('none', 'hf', 'chf'), default='none')
     parser.add_argument('--delivery-loss', choices=('none', 'hf', 'chf'), default='none')
+    parser.add_argument('--active-kill', choices=('none', 'hf', 'chf'), default='none')
     args = parser.parse_args()
     owner = LocalServiceQualification(args)
     def stop(_number, _frame):

@@ -16,6 +16,7 @@ from provider_core.shared_delivery_client import SharedDeliveryClient
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.nmrpeak_science import NmrpeakContribution
 from nmrpeak_provider.provider_main import main
+from nmrpeak_provider.scientific_execution import ScientificOffering
 
 
 def install_probe(root, job, mode):
@@ -24,6 +25,7 @@ def install_probe(root, job, mode):
     submit = NmrpeakAnalysisSession._submit
     retire = NmrpeakAnalysisSession.retire
     shared_submit = SharedDeliveryClient.submit
+    start = ScientificOffering.start
 
     def write(name, content):
         temporary = root / (name + '.next')
@@ -92,19 +94,28 @@ def install_probe(root, job, mode):
               'receipt': receipt, 'at': time.monotonic()})
         return receipt
 
+    async def start_active_probe(self):
+        family = job.split(':', 1)[1].split('-', 1)[0]
+        if self.result_facts.identity.runner_ref == 'nmrpeak_' + family + '_v1':
+            self.constructor = 'nmrpeak_provider.qualification_fault:construct_' + family
+        await start(self)
+
     NmrpeakAnalysisSession._submit = count_submission
     if mode == 'capture-kill':
         NmrpeakAnalysisSession.retire = record_retirement
         AttemptExecutor._execute_session = hold_captured_report
-    else:
+    elif mode == 'ack-loss':
         SharedDeliveryClient.submit = observe_delivery
+    else:
+        ScientificOffering.start = start_active_probe
+        NmrpeakAnalysisSession.retire = record_retirement
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--job', required=True)
-    parser.add_argument('--mode', choices=('capture-kill', 'ack-loss'), required=True)
+    parser.add_argument('--mode', choices=('capture-kill', 'ack-loss', 'active-kill'), required=True)
     arguments = parser.parse_args()
     install_probe(arguments.root, arguments.job, arguments.mode)
     raise SystemExit(main())
