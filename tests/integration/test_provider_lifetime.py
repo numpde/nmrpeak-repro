@@ -66,7 +66,7 @@ class Process:
     def request_stop(self):
         pass
 
-    async def run(self, *, on_ready):
+    async def run(self, *, on_ready, on_unready):
         if mode == "blocked":
             raise RuntimeError("Injected service failure with unconfirmed owner cleanup")
 

@@ -21,6 +21,7 @@ from nmrpeak_provider.interpreter_policy import InterpreterPolicy
 from nmrpeak_provider.openai_chat_interpreter import OpenAIChatEndpointSpec
 from nmrpeak_provider.provider_config import ObservationPolicy, ProviderProcessPolicy
 from nmrpeak_provider.provider_process import ProviderAnnouncement, ProviderProcess
+from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 from tests.fakes.model_http import LoopbackHTTP, Reply, reply
 from tests.fakes.interpreter_values import HF_VALUE
 from tests.unit.test_analysis_session import scientific_lane, calls
@@ -130,12 +131,14 @@ class ProseShutdownCase(unittest.IsolatedAsyncioTestCase):
                     poll_interval_seconds=0.01, retry_max_seconds=0.02, gap_seconds=10,
                 ),
             ),
-            announcement=ProviderAnnouncement("NMRPeak", "Prose shutdown test", ()),
+            announcement=ProviderAnnouncement("NMRPeak", "Prose shutdown test", tuple(
+                AnalysisOffering(lane.generation.analysis_kind_ref, "Fixture offering")
+                for lane in (hf, chf))),
         )
         ready = asyncio.Event()
         self.provider_run = None
         self.addAsyncCleanup(self._finish_provider)
-        self.provider_run = asyncio.create_task(self.provider.run(on_ready=ready.set))
+        self.provider_run = asyncio.create_task(self.provider.run(on_ready=ready.set, on_unready=ready.clear))
         await asyncio.wait_for(ready.wait(), 3)
 
     async def _finish_provider(self):

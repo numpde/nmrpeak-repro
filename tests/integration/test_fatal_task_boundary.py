@@ -68,7 +68,7 @@ async def fatal_science_probe():
                 with patch.object(NmrpeakAnalysisSession, "retire", retire), \
                      patch.object(NmrpeakAnalysisSession, "execute", fatal_generation):
                     try:
-                        await service.run(on_ready=Mock())
+                        await service.run(on_ready=Mock(), on_unready=Mock())
                     except BaseException:
                         events.append("provider_observed_failure")
                 if not service.shutdown_ready:

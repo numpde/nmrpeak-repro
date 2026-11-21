@@ -10,6 +10,18 @@ from nmrpeak_provider.provider_readiness import ProviderReadiness, is_provider_r
 
 
 class ProviderReadinessTests(unittest.TestCase):
+    def test_withdrawal_removes_readiness_before_retained_work_closes(self) -> None:
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary) / "ready"
+            readiness = ProviderReadiness.begin(path)
+            readiness.publish()
+            readiness.withdraw()
+            self.assertFalse(is_provider_ready(path))
+            os.fstat(readiness._parent_fd)
+            readiness.withdraw()
+            readiness.close()
+            self.assertFalse(path.exists())
+
     def test_stale_marker_is_cleared_then_this_boot_publishes_and_retires(self) -> None:
         with TemporaryDirectory() as temporary:
             path = Path(temporary) / "ready"

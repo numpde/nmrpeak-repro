@@ -186,7 +186,7 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
             await provider_main._serve(
                 policy=policy, frozen=frozen, interpreter=object(), settings=object(),
                 provider_ref="provider:nmrpeak", publication=object(), outbox_socket="/outbox/http.sock", announcement=object(),
-                readiness=SimpleNamespace(publish=Mock()), identity_lock=Mock(),
+                readiness=SimpleNamespace(publish=Mock(), withdraw=Mock()), identity_lock=Mock(),
             )
         return process
 
@@ -210,7 +210,7 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
         events, handlers = [], {}
         hf, chf = runner("hf", events), runner("chf", events)
 
-        async def run(*, on_ready):
+        async def run(*, on_ready, on_unready):
             on_ready()
             handlers[signal.SIGTERM](signal.SIGTERM, None)
 

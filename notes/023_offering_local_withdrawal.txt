@@ -1,0 +1,70 @@
+Offering-local withdrawal in the service adapter
+================================================
+
+Starting point: e667bde. A completed scientific fault could retire one allocation,
+then escape its lane loop and cancel the healthy sibling through the shared task
+group. Discovery and announcements did not consume offering availability.
+
+ScientificOffering remains the model-health authority. A withdrawn lane retains
+its controller/allocation and stops selecting new Jobs, without replacement or
+scientific replay. Discovery checks availability before I/O and after awaited
+input reads. Hello projects the current available offerings and refreshes after
+withdrawal rather than waiting for its normal periodic interval.
+
+For unknown science, the service delegates original pending/claim/failure and
+quiescence checks to SDK controller.require_held_failure. It does not copy the
+SDK's independent-failure graph or infer settlement from an exception type.
+An independent delivery retirement failure still stops the enclosing service.
+Verified server revocation uses the SDK's separate settle_revocation operation.
+
+Local readiness observation runs independently of Hello network recovery. With
+no available offerings, it removes the exact owned marker while retaining the
+directory authority needed by unsettled work. Readiness remains while a healthy
+sibling is available. No allocation becomes healthy merely because its
+analysis settled.
+
+Performed validation
+----------------------
+make test/unit test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+/tmp/nmrpeak-lane-withdrawal-tests.log retained the first earlier-snapshot failure:
+missed fixture callback updates and a new test's incorrect CHF kind spelling.
+/tmp/nmrpeak-lane-withdrawal-tests-2.log: unit suite passed, 514 total tests,
+513 passed and one ACL-dependent skip. Integration failed: older prose fixtures
+announced no offerings but awaited readiness; the new unknown-history assertion
+treated a delivery inventory dictionary as an object. Both fixture issues were
+corrected rather than weakening the production availability rule.
+
+make test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+/tmp/nmrpeak-lane-withdrawal-tests-3.log: all 58 integration tests pass. Unchanged
+unit evidence from run2 remains applicable; only integration fixtures/assertions
+changed afterward. git diff --check passed. Repository checks remain enabled,
+deferred and excluded; neither selected command invokes them.
+
+Both directions exercise actual installed SDK runner/process_worker allocations,
+the service adapter/controllers and durable delivery IPC, with checkpoint-free
+science. They observe a subsequent healthy result after scientific failure;
+filtered/empty announcements; no fresh admission after withdrawal; and retained
+original controller, failure and claim while a quiescent unknown's sibling
+delivers. The unknown calculation is not published or repeated. A separate
+mixed delivery-retirement failure retains wider scope. A real readiness marker
+is removed while Hello remains in a 30-second retry interval. Existing original
+handoff, cancellation, fatal-task and provider-lifetime tests remain enabled.
+
+Review and limits
+-------------------
+Three independent fresh reviewers found two defects in the first version:
+readiness depended on Hello retry progress, and a provider-local partial failure
+predicate could overlook independent cleanup/control evidence. Both corrections
+were independently rechecked before the refreshed tests. Initial dissent and
+low ratings are not replaced by a passing suite or a whole-migration claim.
+
+This establishes service composition for completed failure and quiescent unknown
+holds. It does not establish healthy-sibling availability during nonquiescent
+cleanup; the SDK's held-failure gate deliberately refuses that case. Startup
+still requires both offerings, idle native-death detection remains absent, and
+actual service-entrypoint fault timing with both real checkpoints is unproved.
+No new installed production image, numerical profile, resource grant, wheel or
+deployment is claimed by these component tests. SDK source/wheel pin remains
+the exact candidate recorded in notes021/022. Full note013 qualification remains
+open, including payload boundaries, disclosure/grants, handoff faults and removal
+of the superseded scientific worker machinery.

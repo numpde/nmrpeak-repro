@@ -71,9 +71,8 @@ class ProviderReadiness:
                 pass
             raise
 
-    def close(self) -> None:
-        """Remove only this boot's published marker and close directory authority."""
-
+    def withdraw(self) -> None:
+        """Remove this boot's marker while unsettled work retains directory authority."""
         try:
             if self._published_fd >= 0:
                 owned = os.fstat(self._published_fd)
@@ -93,6 +92,12 @@ class ProviderReadiness:
             if self._published_fd >= 0:
                 os.close(self._published_fd)
                 self._published_fd = -1
+
+    def close(self) -> None:
+        """Withdraw readiness and close this boot's directory authority."""
+        try:
+            self.withdraw()
+        finally:
             os.close(self._parent_fd)
             self._parent_fd = -1
 

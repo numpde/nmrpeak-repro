@@ -7,13 +7,13 @@ import secrets
 from time import monotonic
 
 from provider_core.api import ApiFailure
-from provider_core.analysis import AnalysisFailure, AnalysisSuccess
+from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess
 from provider_core.attempt_record import RecoveryScope, StartPending
 from provider_core.adapters.nmr.v1.attempt_request import start_body
 from provider_core.controller import AttemptController, ControllerFailed, LiveStartPolicy
 from provider_core.task_boundary import contain_task_exit
 from provider_core.diagnostics import failure_evidence
-from provider_core.execution import AttemptExecutor, ConditionRecovery, ExecutionRefused, ObservationRecovery
+from provider_core.execution import AttemptExecutor, ConditionRecovery, ExecutionFailed, ExecutionRefused, ObservationRecovery
 from provider_core.ownership import AttemptClaims, LiveAttemptLimits, LiveCapacityFull, OwnershipRefused
 from provider_core.producer_checkpoint import DeliveryAcceptedCheckpoint
 
@@ -74,6 +74,7 @@ class ProviderProcess:
         self._scientific_stopping = asyncio.Event()
         self._state = "new"
         self._shutdown_not_after = None
+        self._announced_offerings = None
         self.diagnostic_failure = None
 
     def _controllers(self):
@@ -91,7 +92,7 @@ class ProviderProcess:
         self._admission_paused.set()
         self._stop.set()
 
-    async def run(self, *, on_ready):
+    async def run(self, *, on_ready, on_unready):
         if self._state != "new":
             raise ValueError("Provider process accepts only its original invocation")
         self._state = "running"
@@ -102,11 +103,15 @@ class ProviderProcess:
             if not self._stop.is_set():
                 await self._announce()
             if not self._stop.is_set():
-                on_ready()
+                if self._available_offerings():
+                    on_ready()
+                else:
+                    on_unready()
                 async with asyncio.TaskGroup() as tasks:
                     tasks.create_task(contain_task_exit(self._lane_loop, self.lanes[0]))
                     tasks.create_task(contain_task_exit(self._lane_loop, self.lanes[1]))
                     tasks.create_task(contain_task_exit(self._hello_loop))
+                    tasks.create_task(contain_task_exit(self._availability_loop, on_unready))
         except BaseException as cause:
             primary = cause
             self._scientific_stopping.set()
@@ -126,6 +131,11 @@ class ProviderProcess:
 
     async def _lane_loop(self, lane):
         while not self._stop.is_set():
+            if not lane.offering.available:
+                # Retain this lane's controller and claim without admitting a
+                # replacement allocation or stopping unrelated science.
+                await self._stop.wait()
+                return
             selected = await self._select(lane)
             if selected is None:
                 await self._pause(max(self.policy.feed_interval_seconds, self._discovery_not_before - monotonic()))
@@ -138,15 +148,20 @@ class ProviderProcess:
             except ControllerFailed as failure:
                 duplicate = (type(failure.cause) is OwnershipRefused
                              and self._claims.owns_job(pending.scope, pending.input.job_ref))
-                if failure.cleanup_failures or not (type(failure.cause) is LiveCapacityFull or duplicate):
+                if (not lane.offering.available and type(failure.cause) is ExecutionFailed
+                        and type(failure.cause.cause) is AnalysisOutcomeUnresolved):
+                    lane.controller.require_held_failure(pending, failure)
+                    self._notice("Scientific completion remains unknown; this offering stays withdrawn", failure)
+                elif await lane.controller.settle_revocation(failure) is not None:
+                    pass
+                elif failure.cleanup_failures or not (type(failure.cause) is LiveCapacityFull or duplicate):
                     raise
-                await lane.controller.settle()
-                await self._pause(self.policy.feed_interval_seconds)
+                else:
+                    await lane.controller.settle()
+                    await self._pause(self.policy.feed_interval_seconds)
             else:
                 if type(result) is DeliveryAcceptedCheckpoint:
                     self._delivery_waiters.discard(lane.controller)
-                if lane.offering.retirement_requested:
-                    raise RuntimeError("The loaded NMR lane retired; retain its owners before replacing it")
             finally:
                 if session.diagnostic_failure is not None:
                     try:
@@ -185,7 +200,7 @@ class ProviderProcess:
 
     async def _select(self, lane):
         async with self._admission:
-            if self._stop.is_set():
+            if self._stop.is_set() or not lane.offering.available:
                 return None
             if monotonic() < self._discovery_not_before:
                 return None
@@ -209,7 +224,8 @@ class ProviderProcess:
                         instructions = await self.api.job_input(job.input,
                                                                 analysis_kind_ref=generation.analysis_kind_ref,
                                                                 owner=self)
-                        if self._stop.is_set() or self._admission_paused.is_set():
+                        if (self._stop.is_set() or self._admission_paused.is_set()
+                                or not lane.offering.available):
                             return None
                         if self.interpreter.prose_retry_seconds(instructions.specification_bytes) > 0:
                             # Keep this Job unstarted. Another Job on this page
@@ -245,14 +261,22 @@ class ProviderProcess:
         if not self._delivery_waiters and not self._stop.is_set():
             self._admission_paused.clear()
 
+    def _available_offerings(self):
+        kinds = {lane.generation.generation.analysis_kind_ref
+                 for lane in self.lanes if lane.offering.available}
+        return tuple(offering for offering in self.announcement.analysis_offerings
+                     if offering.analysis_kind_ref in kinds)
+
     async def _announce(self):
         while not self._stop.is_set():
             try:
+                offerings = self._available_offerings()
                 await self.hello_api.publish_hello(
                     provider_ref=self.lanes[0].generation.generation.provider_ref,
                     display_name=self.announcement.display_name, description=self.announcement.description,
-                    analysis_offerings=self.announcement.analysis_offerings, owner=self,
+                    analysis_offerings=offerings, owner=self,
                 )
+                self._announced_offerings = offerings
                 return
             except ApiFailure as cause:
                 await self.hello_api.retire(owner=self)
@@ -261,9 +285,21 @@ class ProviderProcess:
                 self._notice("Provider Hello remains unconfirmed", cause)
                 await self._pause(max(self.policy.feed_interval_seconds, cause.retry_after_seconds or 0))
 
+    async def _availability_loop(self, on_unready):
+        # Hello recovery may remain in network backoff. Local readiness must
+        # still withdraw while those original publication duties are retained.
+        while not await self._pause(self.policy.feed_interval_seconds):
+            if not self._available_offerings():
+                on_unready()
+
     async def _hello_loop(self):
-        while not await self._pause(self.policy.hello_interval_seconds):
-            await self._announce()
+        next_hello = monotonic() + self.policy.hello_interval_seconds
+        while not await self._pause(min(self.policy.feed_interval_seconds,
+                                        max(0, next_hello - monotonic()))):
+            offerings = self._available_offerings()
+            if offerings != self._announced_offerings or monotonic() >= next_hello:
+                await self._announce()
+                next_hello = monotonic() + self.policy.hello_interval_seconds
 
     async def _pause(self, seconds):
         try:

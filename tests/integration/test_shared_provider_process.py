@@ -38,6 +38,7 @@ from nmrpeak_provider.generation_runtime import GenerationRuntime
 from nmrpeak_provider.product_result import canonical_result_bytes
 from nmrpeak_provider.provider_config import ObservationPolicy, ProviderProcessPolicy
 from nmrpeak_provider.provider_process import ProviderAnnouncement, ProviderProcess
+from nmrpeak_provider.provider_readiness import ProviderReadiness, is_provider_ready
 from tests.fakes.model_http import LoopbackHTTP, Reply, reply
 from tests.fakes.shared_api import ApiTransport, SharedApi
 from provider_core.network import NetworkIOObservation
@@ -49,6 +50,116 @@ from tests.unit.test_provider_startup_inputs import credential_bytes
 
 
 class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
+    async def test_readiness_withdraws_while_hello_remains_in_recovery(self):
+        service = await self._idle_process()
+        path = service.delivery.endpoint.socket_path.parent / "ready"
+        readiness = ProviderReadiness.begin(path)
+        recovering = asyncio.Event()
+        publish = service.hello_api.publish_hello
+        count = 0
+        async def hello(**arguments):
+            nonlocal count
+            count += 1
+            if count == 1:
+                return await publish(**arguments)
+            recovering.set()
+            raise ApiFailure("hello", "fixture rate limit", response=SimpleNamespace(
+                status=429, headers=((b"retry-after", b"30"),)))
+        original = None
+        try:
+            with patch.object(service.hello_api, "publish_hello", side_effect=hello), \
+                 patch.object(service.hello_api, "can_refresh_hello", return_value=True):
+                original = asyncio.create_task(service.run(on_ready=readiness.publish,
+                                                           on_unready=readiness.withdraw))
+                async with asyncio.timeout(5):
+                    while not is_provider_ready(path):
+                        await asyncio.sleep(0.01)
+                    service.lanes[0].offering.withdraw(RuntimeError("fixture first withdrawal"))
+                    await recovering.wait()
+                    service.lanes[1].offering.withdraw(RuntimeError("fixture last withdrawal"))
+                    while is_provider_ready(path):
+                        await asyncio.sleep(0.01)
+                self.assertFalse(original.done())
+                self.assertFalse(service._stop.is_set())
+                self.assertEqual(count, 2)
+        finally:
+            service.request_stop()
+            try:
+                if original is not None:
+                    await asyncio.wait_for(original, 5)
+            finally:
+                readiness.close()
+
+    async def test_scientific_failure_withdraws_only_its_offering_and_updates_readiness(self):
+        for index in (0, 1):
+            with self.subTest(failed_lane=index):
+                service = await self._idle_process()
+                failed, healthy = service.lanes[index], service.lanes[1 - index]
+                backend = service.api._transport.api
+                def source(lane):
+                    kind = lane.generation.generation.analysis_kind_ref
+                    value = HF_VALUE if lane is service.lanes[0] else VALUE
+                    return kind, canonical_json_bytes(value)
+                backend.inputs["job:failing"] = source(failed)
+                (failed.offering.witness / "fail_generate").touch()
+                root = service.delivery.endpoint.socket_path.parent
+                (root / "state").mkdir(mode=0o700)
+                queue = DeliveryQueue(root / "state", limits=QueueLimits(4, 1048576, 4, 1048576))
+                inbox = DeliveryInbox(queue, (service.delivery.endpoint,), request_seconds=2,
+                                      on_accepted=Mock(), on_failure=Mock(),
+                                      binding_status=lambda _endpoint: {"state": "inbox_only"})
+                await inbox.start()
+                ready, unready = Mock(), Mock()
+                original = asyncio.create_task(service.run(on_ready=ready, on_unready=unready))
+                async def wait_until(predicate):
+                    async with asyncio.timeout(5):
+                        while not predicate():
+                            if original.done():
+                                await original
+                                self.fail("Provider exited before the offering-local observation")
+                            await asyncio.sleep(0.01)
+                def announced(kinds):
+                    return any(path == "/provider/v1/hello" and
+                               {item['analysis_kind_ref'] for item in body['analysis_offerings']} == kinds
+                               for _method, path, body in backend.calls)
+                try:
+                    healthy_kind = healthy.generation.generation.analysis_kind_ref
+                    await wait_until(lambda: not failed.offering.available and announced({healthy_kind}))
+                    self.assertFalse(service._stop.is_set())
+                    unready.assert_not_called()
+                    backend.inputs["job:healthy"] = source(healthy)
+                    backend.inputs["job:withdrawn"] = source(failed)
+                    await wait_until(lambda: len(queue.inventory(backend.origin, backend.provider_ref)) == 2)
+                    self.assertEqual(set(backend.started), {"job:failing", "job:healthy"})
+                    self.assertEqual(calls(healthy.offering.witness, "generated"), ["generated"])
+                    self.assertEqual(calls(healthy.offering.witness, "loads"), ["loaded"])
+                    self.assertFalse(original.done())
+                    healthy.offering.withdraw(RuntimeError("fixture second offering withdrawal"))
+                    await wait_until(lambda: unready.called and announced(set()))
+                    ready.assert_called_once()
+                    self.assertFalse(service._stop.is_set())
+                finally:
+                    service.request_stop()
+                    try:
+                        await asyncio.wait_for(original, 5)
+                    finally:
+                        await inbox.close()
+                        queue.close()
+
+    async def test_withdrawal_while_reading_input_prevents_new_attempt_admission(self):
+        service = await self._idle_process(with_job=True)
+        lane = service.lanes[0]
+        read = service.api.job_input
+        async def withdraw_after_input(*args, **kwargs):
+            instructions = await read(*args, **kwargs)
+            lane.offering.withdraw(RuntimeError("fixture withdrawal during input read"))
+            return instructions
+        with patch.object(service.api, "job_input", side_effect=withdraw_after_input):
+            self.assertIsNone(await service._select(lane))
+        self.assertFalse(service.api._transport.api.started)
+        self.assertTrue(service.lanes[1].offering.available)
+        await service._drain()
+
     async def test_diagnostic_sink_failure_does_not_block_next_selected_job(self):
         service = await self._idle_process()
         lane = service.lanes[0]
@@ -431,7 +542,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
         service = await self._idle_process()
         ready = Mock(side_effect=service.request_stop)
         with patch.object(service.delivery, "pending", AsyncMock(side_effect=AssertionError("push-only intake"))):
-            await asyncio.wait_for(service.run(on_ready=ready), 5)
+            await asyncio.wait_for(service.run(on_ready=ready, on_unready=Mock()), 5)
         ready.assert_called_once()
         self.assertTrue(service.shutdown_ready)
 
@@ -571,7 +682,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(NmrpeakAnalysisSession, "execute", stop_before_submission), \
                  patch.object(ApiTransport, "exchange", unavailable_after_preparation):
                 with self.assertRaises(BaseExceptionGroup) as caught:
-                    await asyncio.wait_for(service.run(on_ready=Mock()), 10)
+                    await asyncio.wait_for(service.run(on_ready=Mock(), on_unready=Mock()), 10)
             self.assertTrue(entered.is_set())
             controller = service.lanes[0].controller
             self.assertIsNotNone(caught.exception.subgroup(lambda error: error is controller.last_failure))
@@ -641,7 +752,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(NmrpeakAnalysisSession, "execute", stop_after_result), \
                  patch.object(service, "_notice", bounded_notice), disposition:
                 with self.assertRaises(BaseExceptionGroup) as caught:
-                    await asyncio.wait_for(service.run(on_ready=Mock()), 10)
+                    await asyncio.wait_for(service.run(on_ready=Mock(), on_unready=Mock()), 10)
             self.assertIsNone(caught.exception.subgroup(lambda error: isinstance(error, AssertionError)))
             controller = service.lanes[0].controller
             self.assertTrue(calls(channel, "generated"))
@@ -664,61 +775,93 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             await inbox.close()
             queue.close()
 
-    async def test_unconfirmed_generation_keeps_claim_and_never_hands_off_failure(self):
-        hf, hf_runner, channel, _ = await self.enterAsyncContext(scientific_lane("hf", generate_seconds=0.05))
-        chf, chf_runner, _, _ = await self.enterAsyncContext(scientific_lane("chf"))
+    async def test_unconfirmed_generation_retains_its_claim_while_sibling_completes(self):
+        for index in (0, 1):
+            with self.subTest(unconfirmed_lane=index):
+                await self._unconfirmed_generation(index, shared_cleanup_failure=False)
+
+    async def test_unconfirmed_generation_does_not_hide_shared_delivery_retirement_failure(self):
+        await self._unconfirmed_generation(0, shared_cleanup_failure=True)
+
+    async def _unconfirmed_generation(self, index, *, shared_cleanup_failure):
+        service = await self._idle_process()
+        failed, healthy = service.lanes[index], service.lanes[1 - index]
+        failed.offering.deadlines = replace(failed.offering.deadlines, generate_seconds=0.05)
+        channel = failed.offering.witness
         (channel / "block_generate").touch()
-        api = SharedApi({"job:hf": (hf.generation.analysis_kind_ref, canonical_json_bytes(HF_VALUE))})
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        backend = service.api._transport.api
+        value = HF_VALUE if index == 0 else VALUE
+        backend.inputs["job:unconfirmed"] = (failed.generation.generation.analysis_kind_ref,
+                                            canonical_json_bytes(value))
+        root = service.delivery.endpoint.socket_path.parent
         (root / "state").mkdir(mode=0o700)
-        (root / "ipc").mkdir(mode=0o700)
-        endpoint = DeliveryEndpoint(api.origin, api.provider_ref, root / "ipc/report.sock")
         queue = DeliveryQueue(root / "state", limits=QueueLimits(4, 1048576, 4, 1048576))
-        inbox = DeliveryInbox(queue, (endpoint,), request_seconds=2, on_accepted=Mock(),
-                              on_failure=Mock(), binding_status=lambda _endpoint: {"state": "inbox_only"})
+        inbox = DeliveryInbox(queue, (service.delivery.endpoint,), request_seconds=2,
+                              on_accepted=Mock(), on_failure=Mock(),
+                              binding_status=lambda _endpoint: {"state": "inbox_only"})
         await inbox.start()
-        service = ProviderProcess(
-            runtime=GenerationRuntime("sha256:" + "1" * 64, hf, chf),
-            hf_offering=hf_runner, chf_offering=chf_runner, interpreter=interpreter(),
-            new_api=api.new_api,
-            new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
-            policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30)),
-            announcement=ProviderAnnouncement("NMRPeak", "Unconfirmed fixture", tuple(
-                AnalysisOffering(lane.generation.analysis_kind_ref, "Fixture offering") for lane in (hf, chf))),
-        )
-        loop = asyncio.get_running_loop()
-        previous_handler = loop.get_exception_handler()
-        loop_errors = []
-        loop.set_exception_handler(lambda _loop, context: loop_errors.append(context))
         wait_for_science = NmrpeakAnalysisSession._wait_for_science
+        cleanup_failure = OSError("fixture independent shared delivery retirement failure")
 
         async def observe_original(owner, operation):
             try:
                 return await wait_for_science(owner, operation)
             finally:
-                if owner._phase == "running":
+                if owner.offering is failed.offering and owner._phase == "running":
                     (channel / "release_generate").touch()
 
+        async def wait_until(predicate):
+            async with asyncio.timeout(5):
+                while not predicate():
+                    if original.done():
+                        await original
+                        self.fail("Provider exited before unrelated work completed")
+                    await asyncio.sleep(0.01)
+
+        original = None
         try:
-            with patch.object(NmrpeakAnalysisSession, "_wait_for_science", observe_original), \
-                 self.assertRaises(BaseExceptionGroup) as caught:
-                await asyncio.wait_for(service.run(on_ready=Mock()), 10)
-            controller = service.lanes[0].controller
-            self.assertIsNotNone(controller)
-            self.assertIs(type(controller.last_failure), ControllerFailed)
-            self.assertIsInstance(controller.last_failure.cause.cause, AnalysisOutcomeUnresolved)
-            self.assertIn(controller, service._claims.live_owners())
-            self.assertTrue(hf_runner.retirement_confirmed)
-            self.assertTrue(service.shutdown_ready)
-            self.assertFalse(queue.inventory(api.origin, api.provider_ref))
-            self.assertFalse(any(path.endswith(("/complete", "/fail")) for _, path, _ in api.calls))
-            self.assertIsNotNone(caught.exception.subgroup(lambda error: error is controller.last_failure))
-            await asyncio.sleep(0)
-            self.assertEqual(loop_errors, [])
+            with patch.object(NmrpeakAnalysisSession, "_wait_for_science", observe_original):
+                original = asyncio.create_task(service.run(on_ready=Mock(), on_unready=Mock()))
+                await wait_for_call(channel, "generated")
+                controller = failed.controller
+                if shared_cleanup_failure:
+                    controller.operation.delivery.retire = AsyncMock(side_effect=cleanup_failure)
+                    with self.assertRaises(BaseExceptionGroup) as caught:
+                        await asyncio.wait_for(asyncio.shield(original), 5)
+                    self.assertIsNotNone(caught.exception.subgroup(lambda cause: cause is controller.last_failure))
+                    self.assertIn(cleanup_failure, controller.last_failure.cause.cleanup_failures)
+                    self.assertTrue(service._stop.is_set())
+                    self.assertFalse(queue.inventory(backend.origin, backend.provider_ref))
+                else:
+                    await wait_until(lambda: controller.last_failure is not None and controller.shutdown_ready)
+                    retained = controller.last_failure
+                    self.assertIs(type(retained.cause.cause), AnalysisOutcomeUnresolved)
+                    self.assertIn(controller, service._claims.live_owners())
+                    self.assertTrue(failed.offering.retirement_confirmed)
+                    value = VALUE if index == 0 else HF_VALUE
+                    backend.inputs["job:healthy"] = (healthy.generation.generation.analysis_kind_ref,
+                                                     canonical_json_bytes(value))
+                    await wait_until(lambda: len(queue.inventory(backend.origin, backend.provider_ref)) == 1)
+                    self.assertIs(failed.controller, controller)
+                    self.assertIs(controller.last_failure, retained)
+                    self.assertIn(controller, service._claims.live_owners())
+                    self.assertEqual(calls(channel, "generated"), ["generated"])
+                    self.assertEqual(calls(healthy.offering.witness, "generated"), ["generated"])
+                    item, = queue.inventory(backend.origin, backend.provider_ref)
+                    self.assertEqual(item["job_ref"], "job:healthy")
+                    self.assertFalse(service._stop.is_set())
+                    service.request_stop()
+                    await asyncio.wait_for(asyncio.shield(original), 5)
+                    self.assertTrue(service.shutdown_ready)
         finally:
-            loop.set_exception_handler(previous_handler)
-            await inbox.close()
-            queue.close()
+            service.request_stop()
+            (channel / "release_generate").touch()
+            try:
+                if original is not None and not original.done():
+                    await asyncio.wait_for(original, 5)
+            finally:
+                await inbox.close()
+                queue.close()
 
     async def test_stop_before_run_performs_no_inventory_or_hello_exchange(self):
         service = await self._idle_process()
@@ -726,7 +869,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(service.delivery, "pending", new=AsyncMock()) as pending, \
                 patch.object(service, "_announce", new=AsyncMock()) as announce:
             service.request_stop()
-            await service.run(on_ready=ready)
+            await service.run(on_ready=ready, on_unready=Mock())
         pending.assert_not_awaited()
         announce.assert_not_awaited()
         ready.assert_not_called()
@@ -740,7 +883,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             service.request_stop()
 
         with patch.object(service, "_announce", side_effect=announce) as called:
-            await service.run(on_ready=ready)
+            await service.run(on_ready=ready, on_unready=Mock())
         called.assert_awaited_once()
         ready.assert_not_called()
         self.assertTrue(service.shutdown_ready)
@@ -837,7 +980,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(service, "_announce", AsyncMock(side_effect=primary)), \
              patch.object(service.api, "retire", AsyncMock(side_effect=cleanup)):
             with self.assertRaises(BaseExceptionGroup) as caught:
-                await service.run(on_ready=Mock())
+                await service.run(on_ready=Mock(), on_unready=Mock())
         self.assertIs(caught.exception.exceptions[0], primary)
         self.assertTrue(service.shutdown_ready)
 
@@ -916,7 +1059,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
                         pressure.set()
 
                 with patch.object(service, '_delivery_retry', side_effect=retain_pressure):
-                    original = asyncio.create_task(service.run(on_ready=ready))
+                    original = asyncio.create_task(service.run(on_ready=ready, on_unready=Mock()))
                     try:
                         await asyncio.gather(wait_for_call(hf_channel, "generated"),
                                              wait_for_call(chf_channel, "generated"))

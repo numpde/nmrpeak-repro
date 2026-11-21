@@ -142,7 +142,7 @@ async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publica
         )
         if signal_requested:
             process.request_stop()
-        await process.run(on_ready=readiness.publish)
+        await process.run(on_ready=readiness.publish, on_unready=readiness.withdraw)
     except BaseException as cause:
         primary = cause
     finally:
