@@ -109,3 +109,65 @@ The final integration follow-up specifically checks that the SDK retirement
 observation retains a worker-phase failure and original native return code 17
 after confirmed settlement. Log:
 /tmp/nmrpeak-settled-retirement-final-integration.log, 51 tests OK.
+
+Installed post-fix qualification: HF and CHF
+-------------------------------------------
+Runtime commit: 8e1664f0a07c1f2ae307cc8a839b568dbe061814.
+SDK remains source 701fa6f2 and the exact 23b5babb...8b7f6 wheel from note 030.
+Matching installed image receipt: /tmp/nmrpeak-retirement-installed-images.json.
+  parent sha256:22cd4f32f010a81105dfc29940bee9763bbe65958792c6909b58655e7285aa9b
+  HF     sha256:5311c65af20896981fedb3cf82e4133d35c98529cb73b4e9bb643516e3f0b702
+  CHF    sha256:03a458fca7d57e24757accace219476a706a8d5c9c2de14aa49b8b7d25a99f0f
+Build logs: /tmp/nmrpeak-retirement-{parent,hf,chf}-build.log. All installed
+SDK/source inventories were checked against their wheel and committed manifests.
+
+The wrapper now also observes the original AnalysisSession.retire call without
+changing its behavior. It exports the actual SDK retirement observation/native
+receipt and retained per-analysis causes using the SDK's bounded evidence
+encoder. The driver correlates original Attempt and native operation, verifies
+settled resources, scratch release, SIGKILL return code, unavailable offering and
+retained worker/cleanup causes. The original death receipt replaces a separate
+killed Boolean in the controller. Public result bytes are decoded by the SDK in
+the peer container and compared byte-for-byte with the captured report.
+
+An intermediate qualifier run at /tmp/nmrpeak-handoff-hf-fixed is also RED. The
+new receipt recorder omitted the evidence encoder's required maximum_bytes
+argument and raised TypeError in its own finally block. This was a test helper
+fault, not another production-retirement failure. The source snapshot and
+provider TypeError frame at handoff_fault.py:63 identify it; the diagnostic
+projection correctly does not expose arbitrary raw TypeError prose. Its journal,
+logs and post-inspection containment receipt remain preserved. The helper now
+uses the SDK's MAX_EVIDENCE_BYTES explicitly.
+
+Successful commands:
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-retirement-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-handoff-hf-budget SCIENTIFIC_HANDOFF_KILL=hf DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-retirement-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-handoff-chf-fixed SCIENTIFIC_HANDOFF_KILL=chf DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Each exited zero, produced six complete ordered reference reports and two
+interpreter calls, and recorded exactly one provider generation submission for
+the target original Attempt. The target was absent from durable handoff receipts
+while held. Original child death was confirmed before gate release and enqueue;
+the exact captured report bytes were then delivered under the original Attempt.
+Local durable acceptance is proved; central API publication is not claimed.
+
+In both directions the owner-bound native receipt reports returncode=-9,
+scratch_released=true and settled=true, with original per-analysis cleanup and
+worker-phase diagnostics still retained. The failed allocation is unavailable;
+no replacement worker appears. Only the healthy sibling remains announced.
+Withdrawal was observed within the preselected 10-second allowance, about
+1.030 seconds (HF) and 1.122 seconds (CHF) from the controller's kill request.
+Both providers stopped with exit zero; both runners had no remaining scientific
+workers or scratch. The established service budget remains 9 CPUs / 24.25 GiB
+aggregate separate ceilings, not a new shared cgroup or a production claim.
+
+Raw evidence, full commands, source snapshots and 47-file hash manifests are in
+the two successful output directories; outer logs have the same names with .log.
+Frozen source hashes: /tmp/nmrpeak-handoff-final-review-sources.json. The test
+helper intentionally depends on the identified SDK's private capture seam to
+exercise the interval before retirement begins; a different SDK candidate must
+requalify that seam. This does not introduce a production extension point.
+
+These results close the selected post-capture child-death cases. Lost delivery
+acknowledgement and controlled active-sibling death/unresponsiveness/pending-
+cleanup timing remain open; completion of six jobs alone does not prove those
+causal timing requirements. Broad privacy/encoded-prose obligations and complete
+migration qualification are not inferred from this handoff result.

@@ -36,7 +36,7 @@ class LocalServiceQualification:
         self.handoff_family = None if args.handoff_kill == 'none' else args.handoff_kill
         if self.handoff_family is not None and args.startup_fault != 'none':
             raise ValueError('Select one startup or handoff fault per qualification campaign')
-        self._handoff_killed = False
+        self._handoff_death = None
         if args.startup_fault != 'none':
             family, action = args.startup_fault.split('-')
             self.startup_fault = {'family': family, 'action': action}
@@ -466,8 +466,8 @@ finally:
         self._handoff_withdrawal_not_after = time.monotonic() + 10
         killed = self.run_command([*self.docker, 'exec', started[self.handoff_family + '-runner']['Id'],
                                   'python', '-I', '-B', '-c', program, json.dumps(original)])
-        self.write('handoff-killed.json', json.loads(killed.stdout))
-        self._handoff_killed = True
+        self._handoff_death = json.loads(killed.stdout)
+        self.write('handoff-killed.json', self._handoff_death)
         self.run_command([*self.docker, 'exec', provider['Id'], 'python', '-I', '-B', '-c',
                           'import pathlib,sys; (pathlib.Path(sys.argv[1])/"release").touch()', self.handoff_root])
 
@@ -599,7 +599,7 @@ finally:
             if self.startup_fault is not None:
                 injected = self.wait(lambda: self.fault_status(target).get('injected.json'), 10)
             def expected_workers(role):
-                if self._handoff_killed and role == self.handoff_family + '-runner':
+                if self._handoff_death is not None and role == self.handoff_family + '-runner':
                     return 0
                 return (0 if self.startup_fault is not None and self.startup_fault['action'] == 'kill'
                         and role == self.startup_fault['family'] + '-runner' else 1)
@@ -642,9 +642,20 @@ finally:
 
             self.write('result.json', self.wait(completed, max(0, campaign_not_after - time.monotonic())))
             if self.handoff_family is not None:
-                status = self.handoff_status(started['provider'])
+                def retired():
+                    status = self.handoff_status(started['provider'])
+                    return status if 'retirement.json' in status else None
+                status = self.wait(retired, max(0, self._handoff_withdrawal_not_after - time.monotonic()))
                 self.write('handoff-finished.json', status)
                 held = status['held.json']
+                retirement = status['retirement.json']
+                if (retirement['attempt_ref'] != held['attempt_ref']
+                        or retirement['operation'] != self._handoff_death['worker']['operation']
+                        or not retirement['settled'] or not retirement['scratch_released']
+                        or retirement['returncode'] != -signal.SIGKILL or retirement['available']
+                        or not retirement['analysis_cleanup_failure']
+                        or not any(failure['phase'] == 'worker' for failure in retirement['failures'])):
+                    raise AssertionError('Post-capture death lacks owner-bound retirement and retained cleanup evidence')
                 delivered = self.peer_file(peer, 'reports.json')[self.handoff_job]
                 if delivered['attempt'] != held['attempt_ref'] or delivered['sha256'] != held['content_sha256']:
                     raise AssertionError('Delivered report differs from the service-owned report before child death')
@@ -676,7 +687,7 @@ print(json.dumps({'job_ref':held['job_ref'],'attempt_ref':held['attempt_ref'],'e
                      for role in ('provider', 'hf-runner', 'chf-runner')}
             self.write('completed-runtime.json', after)
             for role in ('hf-runner', 'chf-runner'):
-                if self._handoff_killed and role == self.handoff_family + '-runner':
+                if self._handoff_death is not None and role == self.handoff_family + '-runner':
                     continue
                 if before[role]['workers'] != after[role]['workers']:
                     raise AssertionError('Sampled scientific worker process changed across the request history')
