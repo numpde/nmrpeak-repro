@@ -28,6 +28,7 @@ class LocalServiceLaneTests(unittest.TestCase):
         owner.write = Mock()
         owner._containing = owner._stop_requested = False
         owner.startup_fault = None
+        owner.delivery_family = None
         return owner
 
     def test_observation_cannot_accept_a_late_success(self):

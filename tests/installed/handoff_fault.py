@@ -1,4 +1,4 @@
-"""Hold one captured report before retirement or delivery in the real service."""
+"""Observe report custody and delivery receipts in the real installed service."""
 
 import argparse
 import asyncio
@@ -12,27 +12,32 @@ from provider_core.analysis import AnalysisSuccess
 from provider_core.attempt_record import MAX_EVIDENCE_BYTES
 from provider_core.diagnostics import failure_evidence_json
 from provider_core.execution import AttemptExecutor
+from provider_core.shared_delivery_client import SharedDeliveryClient
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.nmrpeak_science import NmrpeakContribution
 from nmrpeak_provider.provider_main import main
 
 
-def install_gate(root, job):
+def install_probe(root, job, mode):
     root.mkdir(mode=0o700)
     execute = AttemptExecutor._execute_session
     submit = NmrpeakAnalysisSession._submit
     retire = NmrpeakAnalysisSession.retire
+    shared_submit = SharedDeliveryClient.submit
 
     def write(name, content):
         temporary = root / (name + '.next')
         temporary.write_bytes(content)
         temporary.replace(root / name)
 
+    def event(name, value):
+        with (root / name).open('a') as output:
+            output.write(json.dumps(value) + '\n')
+
     def count_submission(self, method, *args, **kwargs):
         if self._acknowledged.start.input.job_ref == job and method is NmrpeakContribution.generate:
-            with (root / 'submissions.jsonl').open('a') as output:
-                output.write(json.dumps({'job_ref': job,
-                    'attempt_ref': self._acknowledged.admission.execution_attempt_ref}) + '\n')
+            event('submissions.jsonl', {'job_ref': job,
+                  'attempt_ref': self._acknowledged.admission.execution_attempt_ref})
         return submit(self, method, *args, **kwargs)
 
     async def hold_captured_report(self, *args, **kwargs):
@@ -72,15 +77,34 @@ def install_gate(root, job):
                     'scratch_released': native.scratch_released if native is not None else False,
                 }, secrets=self.interpreter.diagnostic_secrets, maximum_bytes=MAX_EVIDENCE_BYTES))
 
+    async def observe_delivery(self, item):
+        if item.job_ref != job:
+            return await shared_submit(self, item)
+        identity = {'job_ref': job, 'attempt_ref': item.execution_attempt_ref, 'body_sha256': item.body_sha256}
+        event('delivery-events.jsonl', {'event': 'submit', **identity, 'at': time.monotonic()})
+        try:
+            receipt = await shared_submit(self, item)
+        except Exception as cause:
+            event('delivery-events.jsonl', {'event': 'failed', **identity,
+                  'exception_type': type(cause).__name__, 'at': time.monotonic()})
+            raise
+        event('delivery-events.jsonl', {'event': 'accepted', **identity,
+              'receipt': receipt, 'at': time.monotonic()})
+        return receipt
+
     NmrpeakAnalysisSession._submit = count_submission
-    NmrpeakAnalysisSession.retire = record_retirement
-    AttemptExecutor._execute_session = hold_captured_report
+    if mode == 'capture-kill':
+        NmrpeakAnalysisSession.retire = record_retirement
+        AttemptExecutor._execute_session = hold_captured_report
+    else:
+        SharedDeliveryClient.submit = observe_delivery
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--job', required=True)
+    parser.add_argument('--mode', choices=('capture-kill', 'ack-loss'), required=True)
     arguments = parser.parse_args()
-    install_gate(arguments.root, arguments.job)
+    install_probe(arguments.root, arguments.job, arguments.mode)
     raise SystemExit(main())

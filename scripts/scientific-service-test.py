@@ -34,8 +34,11 @@ class LocalServiceQualification:
         self.probe_number = 0
         self.startup_fault = None
         self.handoff_family = None if args.handoff_kill == 'none' else args.handoff_kill
+        self.delivery_family = None if args.delivery_loss == 'none' else args.delivery_loss
         if self.handoff_family is not None and args.startup_fault != 'none':
             raise ValueError('Select one startup or handoff fault per qualification campaign')
+        if self.delivery_family is not None and (self.handoff_family is not None or args.startup_fault != 'none'):
+            raise ValueError('Select one delivery, startup or child-death fault per qualification campaign')
         self._handoff_death = None
         if args.startup_fault != 'none':
             family, action = args.startup_fault.split('-')
@@ -107,6 +110,8 @@ class LocalServiceQualification:
             if not (self.baseline_directory / 'fixture-artifacts/scientific-profile.json').is_file():
                 raise ValueError('Startup fault baseline must record its actual scientific/observation profile')
             selection['startup_fault'] = self.startup_fault
+        if self.delivery_family is not None:
+            selection['delivery_loss_family'] = self.delivery_family
         self.refuse_existing_qualification()
         self.installation_records, self.pinned_wheel = records, pinned
         fixture, = self.engine_json('image', 'inspect', args.fixture_image)
@@ -120,21 +125,26 @@ class LocalServiceQualification:
         self.env['SCIENTIFIC_TEST_SELECTION'] = str(selected)
         self.compose = [*self.docker, 'compose', '--env-file', '/dev/null', '-p', self.owner,
             '-f', str(self.repo / 'compose/provider.yml'), '-f', str(self.repo / 'compose/scientific-service-test.yml')]
-        if self.handoff_family is not None:
+        if self.handoff_family is not None or self.delivery_family is not None:
             helper = snapshot / 'tests/installed/handoff_fault.py'
-            self.handoff_job = 'job:' + self.handoff_family + '-2-small-prose'
+            family = self.handoff_family or self.delivery_family
+            mode = 'capture-kill' if self.handoff_family is not None else 'ack-loss'
+            self.handoff_job = 'job:' + family + ('-2-small-prose' if mode == 'capture-kill' else '-0-small-structured')
             overlay = self.output / 'handoff-compose.json'
             overlay.write_text(json.dumps({'services': {'provider': {
                 'entrypoint': ['python', '-P', '-B', '/run/qualification/handoff_fault.py',
-                               '--root', self.handoff_root, '--job', self.handoff_job],
+                               '--root', self.handoff_root, '--job', self.handoff_job, '--mode', mode],
                 'volumes': [{'type': 'bind', 'source': str(helper),
                              'target': '/run/qualification/handoff_fault.py', 'read_only': True,
                              'bind': {'create_host_path': False}}]}}}) + '\n')
             self.compose.extend(('-f', str(overlay)))
-            self.write('handoff-selection.json', {'family': self.handoff_family, 'job_ref': self.handoff_job,
+            parameters = ({'withdrawal_seconds': 10, 'stage': 'captured_success_before_retirement_and_delivery'}
+                          if mode == 'capture-kill' else
+                          {'hold_seconds': 2, 'observation_seconds': 4, 'retry_seconds': 5,
+                           'stage': 'lost_ack_after_durable_enqueue'})
+            self.write('handoff-selection.json', {'family': family, 'job_ref': self.handoff_job, 'mode': mode,
                 'helper_sha256': sha256(helper.read_bytes()).hexdigest(),
-                'gate_seconds': 30, 'withdrawal_seconds': 10,
-                'stage': 'captured_success_before_retirement_and_delivery'})
+                'gate_seconds': 30, **parameters})
         self.write('identity.json', {'project': self.owner, 'image_source_revisions': sorted(revisions),
             'snapshot': materialize.stdout.strip(), 'engine': engine})
 
@@ -417,11 +427,14 @@ print(json.dumps({'resources':resources,'workers':workers,'grants':grants,'inter
         return status
 
     def handoff_status(self, provider):
-        program = ('import json,pathlib,sys; root=pathlib.Path(sys.argv[1]); '
-                   'value={p.name:json.loads(p.read_text()) for p in root.glob("*.json")}; '
-                   'p=root/"submissions.jsonl"; value["generation_submissions"]='
-                   '[json.loads(line) for line in p.read_text().splitlines()] if p.is_file() else []; '
-                   'print(json.dumps(value))')
+        program = '''import json,pathlib,sys
+root=pathlib.Path(sys.argv[1])
+value={p.name:json.loads(p.read_text()) for p in root.glob('*.json')}
+for key,name in (('generation_submissions','submissions.jsonl'),('delivery_events','delivery-events.jsonl')):
+    path=root/name
+    value[key]=[json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
+print(json.dumps(value))
+'''
         result = self.run_command([*self.docker, 'exec', provider['Id'], 'python', '-I', '-B', '-c',
                                    program, self.handoff_root])
         return json.loads(result.stdout)
@@ -431,6 +444,63 @@ print(json.dumps({'resources':resources,'workers':workers,'grants':grants,'inter
                    'print(json.dumps([json.loads(line) for line in p.read_text().splitlines()] if p.is_file() else []))')
         result = self.run_command([*self.docker, 'exec', peer['Id'], 'python', '-I', '-B', '-c', program])
         return json.loads(result.stdout)
+
+    def release_lost_ack(self, started, peer):
+        def retry_held():
+            failed = self.peer_file(peer, 'failed.json')
+            if failed:
+                raise RuntimeError('Delivery-loss fixture failed: ' + str(failed))
+            return self.peer_file(peer, 'ack-retry-held.json')
+        retry = self.wait(retry_held, 120)
+        dropped = self.peer_file(peer, 'ack-dropped.json')
+        receipt, row = dropped['receipt'], dropped['queue_row']
+        if (retry['receipt'] != receipt or not 0 <= retry['since_drop_seconds'] <= 5 or row['state'] != 'pending'
+                or row['body_sha256'] != receipt['body_sha256'] or not dropped['next_job_offered']):
+            raise AssertionError('Lost acknowledgement does not name the original durable pending item')
+        next_job = 'job:' + self.delivery_family + '-1-medium-structured'
+        hold_started = time.monotonic()
+        latest = {}
+        def unconfirmed():
+            state = self.handoff_status(started['provider'])
+            events = state['delivery_events']
+            identity = {'job_ref': self.handoff_job, 'attempt_ref': receipt['execution_attempt_ref']}
+            starts = self.peer_file(peer, 'started-attempts.json') or {}
+            if (state['generation_submissions'] != [identity] or next_job in starts
+                    or any(event['event'] == 'accepted' for event in events)
+                    or not any(event['event'] == 'failed' and event['exception_type'] == 'DeliveryUnavailable'
+                               for event in events)
+                    or len([event for event in events if event['event'] == 'submit']) != 2
+                    or any(event['attempt_ref'] != receipt['execution_attempt_ref']
+                           or event['body_sha256'] != receipt['body_sha256'] for event in events)):
+                raise AssertionError('Unconfirmed delivery advanced the Attempt, science or receipt')
+            latest.update({'client': state, 'started_attempts': starts, 'at': time.monotonic()})
+            return time.monotonic() - hold_started >= 2
+        self.wait(unconfirmed, 4)
+        self.write('delivery-held.json', {'dropped': dropped, 'retry': retry,
+            'hold_started_at': hold_started, 'hold_finished_at': time.monotonic(), 'last_observation': latest})
+        self.run_command([*self.docker, 'exec', peer['Id'], 'python', '-I', '-B', '-c',
+                          "from pathlib import Path; Path('/fixture-state/release-ack').touch()"])
+
+    def verify_lost_ack(self, provider, peer):
+        client = self.handoff_status(provider)
+        events = client['delivery_events']
+        accepted = [event for event in events if event['event'] == 'accepted']
+        receipt = self.peer_file(peer, 'ack-dropped.json')['receipt']
+        rows = self.accepted_handoffs(peer)
+        target_rows = [row for row in rows if row['job_ref'] == self.handoff_job]
+        result = self.peer_file(peer, 'passed.json')
+        if (len(accepted) != 1 or accepted[0]['receipt'] != receipt
+                or len([event for event in events if event['event'] == 'submit']) != 2
+                or any(event['attempt_ref'] != receipt['execution_attempt_ref']
+                       or event['body_sha256'] != receipt['body_sha256'] for event in events)
+                or client['generation_submissions'] != [{'job_ref': self.handoff_job,
+                                                         'attempt_ref': receipt['execution_attempt_ref']}]
+                or len(target_rows) != 2 or len({row['exact_body_base64'] for row in target_rows}) != 1
+                or len(result['queue_rows']) != 6
+                or {row['job_ref'] for row in result['queue_rows']} != set(result['reports'])):
+            raise AssertionError('Lost-ACK recovery changed science, report bytes or durable queue identity')
+        self.write('delivery-finished.json', {'client': client, 'receipt': receipt,
+            'target_handoffs': target_rows, 'queue_rows': result['queue_rows']})
 
     def kill_after_capture(self, started, before, peer):
         provider = started['provider']
@@ -614,6 +684,8 @@ finally:
                 "from pathlib import Path; Path('/fixture-state/release-jobs').touch()"])
             if self.handoff_family is not None:
                 self.kill_after_capture(started, before, peer)
+            if self.delivery_family is not None:
+                self.release_lost_ack(started, peer)
 
             def completed():
                 failed = self.peer_file(peer, 'failed.json')
@@ -641,6 +713,8 @@ finally:
                         raise AssertionError('Original worker was not observed stopped through healthy completion')
 
             self.write('result.json', self.wait(completed, max(0, campaign_not_after - time.monotonic())))
+            if self.delivery_family is not None:
+                self.verify_lost_ack(started['provider'], peer)
             if self.handoff_family is not None:
                 def retired():
                     status = self.handoff_status(started['provider'])
@@ -709,6 +783,12 @@ print(json.dumps({'job_ref':held['job_ref'],'attempt_ref':held['attempt_ref'],'e
         owned = self.containers()
         self.write('before-stop.json', owned)
         failures, timings = [], {}
+        if self.delivery_family is not None and 'fixture' in owned and owned['fixture']['State']['Running']:
+            try:
+                self.run_command([*self.docker, 'exec', owned['fixture']['Id'], 'python', '-I', '-B', '-c',
+                                  "from pathlib import Path; Path('/fixture-state/release-ack').touch()"])
+            except BaseException as cause:
+                failures.append(cause)
         if self.startup_fault is not None and self.startup_fault['family'] + '-runner' in owned:
             target = owned[self.startup_fault['family'] + '-runner']
             try:
@@ -759,6 +839,11 @@ print(json.dumps({'job_ref':held['job_ref'],'attempt_ref':held['attempt_ref'],'e
             try:
                 self.run_command([*self.docker, 'cp', stopped['fixture']['Id'] + ':/fixture-state/.',
                                   str(self.output / 'fixture-artifacts')])
+                if self.delivery_family is not None:
+                    artifacts = self.output / 'fixture-artifacts'
+                    closed = json.loads((artifacts / 'inbox-closed.json').read_text())
+                    if closed['failed'] or (artifacts / 'failed.json').exists():
+                        failures.append(RuntimeError('Delivery inbox retained an asynchronous callback or transport failure'))
             except BaseException as cause:
                 failures.append(cause)
         if failures:
@@ -788,6 +873,7 @@ def main():
     parser.add_argument('--startup-fault', choices=('none', 'hf-hold', 'chf-hold', 'hf-kill', 'chf-kill'), default='none')
     parser.add_argument('--baseline', default='')
     parser.add_argument('--handoff-kill', choices=('none', 'hf', 'chf'), default='none')
+    parser.add_argument('--delivery-loss', choices=('none', 'hf', 'chf'), default='none')
     args = parser.parse_args()
     owner = LocalServiceQualification(args)
     def stop(_number, _frame):

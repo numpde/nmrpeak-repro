@@ -146,6 +146,9 @@ async def serve(selection, provider_ref):
     unavailable = (fault['family'] if fault is not None and fault['action'] == 'kill' else None)
     required = {job for job in expected if unavailable is None or not job.startswith('job:' + unavailable + '-')}
     healthy = ('chf' if fault['family'] == 'hf' else 'hf') if fault is not None else None
+    delivery_family = selection.get('delivery_loss_family')
+    lost_ack_job = sequences[delivery_family][0] if delivery_family is not None else None
+    dropped_ack = None
 
     def api_reply(request, _index):
         nonlocal released
@@ -158,6 +161,7 @@ async def serve(selection, provider_ref):
         response = api.response(wire)
         if wire.url.path.endswith('/execution-attempts/start'):
             start_times.setdefault(json.loads(wire.content)['job_ref'], now)
+            write_json(ROOT / 'started-attempts.json', api.started)
         if wire.url.path == '/provider/v1/hello':
             announcements.append({'at': now, 'kinds': [entry['analysis_kind_ref']
                                   for entry in json.loads(wire.content)['analysis_offerings']]})
@@ -216,8 +220,13 @@ async def serve(selection, provider_ref):
         _schema, content = read_complete_body(item.body, execution_attempt_ref=item.execution_attempt_ref)
         if item.api_origin != api.origin or item.provider_ref != provider_ref:
             raise AssertionError('Terminal handoff belongs to a different provider binding')
-        if item.execution_attempt_ref != api.started[item.job_ref] or item.job_ref in reports:
+        if item.execution_attempt_ref != api.started[item.job_ref]:
             raise AssertionError('Terminal handoff changed the original Attempt or duplicated its report')
+        if item.job_ref in reports:
+            if (item.job_ref != lost_ack_job or dropped_ack is None
+                    or any(dropped_ack['receipt'][key] != value for key, value in item.acceptance().items())):
+                raise AssertionError('Repeated handoff differs from the original lost-ACK outcome')
+            return
         decoded = json.loads(content)
         selected = expected[item.job_ref]
         if (set(decoded) != {'schema_id', 'candidates', 'provenance'}
@@ -253,12 +262,41 @@ async def serve(selection, provider_ref):
             if len(model_server.requests) != (1 if unavailable is not None else 2):
                 raise AssertionError('Only the selected available prose routes may invoke the interpretation peer')
             write_json(ROOT / 'passed.json', {'reports': reports, 'calls': calls,
-                'model_requests': len(model_server.requests), 'api_publication_claimed': False})
+                'model_requests': len(model_server.requests), 'api_publication_claimed': False,
+                'queue_rows': queue.inventory(api.origin, provider_ref)})
 
     (ROOT / 'queue').mkdir(mode=0o700)
     (IPC / 'proxy-status').mkdir(mode=0o700)
     queue = DeliveryQueue(ROOT / 'queue', limits=QueueLimits(8, 1048576, 8, 1048576))
-    inbox = SharedDeliveryInbox(queue, SharedDeliverySocket(IPC / 'outbox.sock', None), request_seconds=5,
+    inbox_type = SharedDeliveryInbox
+    if lost_ack_job is not None:
+        class LostAcknowledgementInbox(SharedDeliveryInbox):
+            async def _respond(self, connection, writer, status, response_payload):
+                nonlocal dropped_ack
+                if status == 200 and response_payload['job_ref'] == lost_ack_job:
+                    if dropped_ack is None:
+                        row = await self.storage(self.queue.status, api.origin, provider_ref,
+                                                 response_payload['execution_attempt_ref'])
+                        dropped_ack = {'receipt': response_payload, 'queue_row': row,
+                                       'next_job_offered': sequences[delivery_family][1] in api.inputs,
+                                       'at': asyncio.get_running_loop().time()}
+                        write_json(ROOT / 'ack-dropped.json', dropped_ack)
+                        writer.close()
+                        return
+                    if response_payload != dropped_ack['receipt']:
+                        self.on_failure(AssertionError('Retry changed the original durable acceptance receipt'),
+                                        {'event': 'lost_ack_retry_changed'})
+                        writer.close()
+                        return
+                    write_json(ROOT / 'ack-retry-held.json', {'receipt': response_payload,
+                               'at': asyncio.get_running_loop().time(),
+                               'since_drop_seconds': asyncio.get_running_loop().time() - dropped_ack['at']})
+                    async with asyncio.timeout(30):
+                        while not (ROOT / 'release-ack').exists():
+                            await asyncio.sleep(0.01)
+                await super()._respond(connection, writer, status, response_payload)
+        inbox_type = LostAcknowledgementInbox
+    inbox = inbox_type(queue, SharedDeliverySocket(IPC / 'outbox.sock', None), request_seconds=5,
                                on_accepted=accepted, on_failure=lambda cause, _context: write_json(ROOT / 'failed.json', {'error': str(cause)}))
     await inbox.start()
     proxy_log = (ROOT / 'proxy.log').open('wb')
@@ -289,6 +327,8 @@ async def serve(selection, provider_ref):
         await asyncio.to_thread(proxy.wait, 10)
         proxy_log.close()
         await inbox.close()
+        write_json(ROOT / 'inbox-closed.json', {'failed': inbox.failed.is_set(),
+                   'failure_type': type(inbox.failure).__name__ if inbox.failure is not None else None})
         queue.close()
         await api_server.close()
         await model_server.close()

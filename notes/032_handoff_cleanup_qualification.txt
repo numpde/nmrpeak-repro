@@ -171,3 +171,58 @@ acknowledgement and controlled active-sibling death/unresponsiveness/pending-
 cleanup timing remain open; completion of six jobs alone does not prove those
 causal timing requirements. Broad privacy/encoded-prose obligations and complete
 migration qualification are not inferred from this handoff result.
+
+Installed lost-acknowledgement qualification: HF and CHF
+--------------------------------------------------------
+The same maintained lane now accepts SCIENTIFIC_DELIVERY_LOSS=hf|chf,
+mutually exclusive with startup and capture-kill faults. It targets the first
+small structured job, leaving its next real job offered during the observation.
+The installed service still runs provider_main.main. The read-only wrapper
+observes SharedDeliveryClient.submit and actual provider generation submissions;
+the peer uses the SDK DeliveryQueue and SharedDeliveryInbox. There is no second
+outbox or production fault extension point.
+
+After the SDK commits the original pending item, the peer closes the first
+successful response before sending its bytes. On retry it checks the complete
+original receipt and holds the response. Before execution, the selection records
+a five-second first-retry ceiling, a two-second observation hold, a four-second
+observation allowance and a 30-second fixture gate. These are qualification
+choices, not new SDK transport guarantees. During the hold the driver requires
+one generation submission for the original Attempt, DeliveryUnavailable from the
+lost reply, two delivery submissions with the same body digest, no verified
+acceptance and no start of the next offered job. After release it checks the
+same complete receipt, byte-identical handoffs and six unique durable queue rows.
+Inbox shutdown must retain no asynchronous failure.
+
+Commands:
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-retirement-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-lost-ack-hf-first SCIENTIFIC_DELIVERY_LOSS=hf DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-retirement-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-lost-ack-chf-first SCIENTIFIC_DELIVERY_LOSS=chf DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Both exited zero with six exact ordered reference reports, two interpreter calls,
+stable original workers, one target generation submission, identical report bytes
+on the duplicate handoff and one verified receipt after release. First retry was
+observed after 0.040882 seconds (HF) and 0.051946 seconds (CHF), using the fixture's
+single clock. Driver observation held unconfirmed delivery for 2.148106 and
+2.152526 seconds respectively. Both inboxes closed without retained failure;
+providers exited zero, workers/scratch were absent and owned resources removed.
+This proves local durable acceptance; central API publication is not claimed.
+
+Both campaigns use the unchanged 8e1664f runtime images and source-701fa6f2
+SDK 0.6.20 candidate identified above. Test-only source snapshots are archived
+with the commands and 48-file manifests in each output directory. The exact
+reviewed five-file dirty-source hash record is
+/tmp/nmrpeak-lost-ack-review-sources.json. Matching current multi-mode source also
+passed the capture-kill cases in /tmp/nmrpeak-handoff-hf-finalmode and
+/tmp/nmrpeak-handoff-chf-finalmode, with 49-file manifests and the same strict
+six-report, byte-custody, retirement, withdrawal and clean-stop requirements.
+Outer logs have each output directory's name with .log.
+
+Command: make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse.
+Log: /tmp/nmrpeak-lost-ack-unit.log, 494 tests run, OK with one existing skip.
+Production source did not change after the previously recorded 51-test final
+integration pass; that evidence is reused for the unchanged retirement fix.
+
+These cases close the selected acknowledgement-loss obligation independently
+of post-capture child death. They do not prove arbitrary outage recovery,
+central publication, active-sibling fault response times or general privacy.
+The helper's SDK capture and inbox response seams are candidate-specific and
+must be requalified for another SDK. No larger deployment budget was introduced.
