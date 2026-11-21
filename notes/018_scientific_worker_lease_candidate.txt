@@ -1,0 +1,99 @@
+Scientific worker lease: corrected SDK candidate
+================================================
+
+The SDK runner passes its lifetime lease with Popen(pass_fds), which clears
+close-on-exec. The scientific worker previously only fstat'ed that descriptor.
+An unrelated executed process could consequently retain the lease after its
+legitimate owners retired.
+
+SDK correction b1b92feff9f467847166dab119324b02146f7b72 replaces that fstat
+with os.set_inheritable(lease_fd, False), before scientific startup. This keeps
+the descriptor open for worker lifetime and executor unwinding, validates it,
+and restores noninheritance across exec. No restart/replay authority is added.
+Ordinary exec policy does not establish descendant containment or prevent
+intentional descriptor passing by trusted scientific code.
+
+The correction is on isolated SDK branch codex/nmrpeak-scientific-lease in
+/tmp/nmrpeak-sdk-lease, based on committed f0151b00. The original SDK checkout's
+unrelated working changes are not incorporated or edited. A subsequent test-only
+correction is 54efda379e0baddb9b6852a9c86f1b90f02f28fc; SDK library code is
+unchanged by that commit.
+
+Installed exec proof
+----------------------
+make tests/native/provider-core DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse PRIVACY_TESTS=0
+Initial /tmp/nmrpeak-sdk-lease-native-red.log: 198 total, one failure proving
+the unrelated exec inherited the lease. The initial corrected run
+/tmp/nmrpeak-sdk-lease-native-green.log exposed a test assumption: worker
+retirement leaves the supervisor's legitimate lease open. The final test reaps
+both legitimate owners while the independent exec remains alive, then obtains
+the same lease's exclusive nonblocking flock before releasing that probe.
+/tmp/nmrpeak-sdk-lease-native-green-2.log: all 198 passed. Three independent
+scoped reviews found no remaining actionable lease-change defect.
+
+Canonical build and installed build tag
+----------------------------------------
+mkdir -m 0700 /tmp/nmrpeak-sdk-lease-package
+make package/build DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse OUTPUT=/tmp/nmrpeak-sdk-lease-package
+Successful log /tmp/nmrpeak-sdk-lease-package-build-3.log. Earlier build attempts
+refused an absent output directory and then its nonprivate mode; those logs
+remain with unsuffixed and -2 names. No failed attempt is counted as a build.
+
+Source revision b1b92feff9f467847166dab119324b02146f7b72, SDK version 0.6.20.
+Canonical wheel provider_core-0.6.20-py3-none-any.whl SHA-256:
+c32e3a3f49c86949e54f04b12b8c6c6468b37b7afbe1af4d7f20ff0cabf97aa9
+Canonical release record SHA-256:
+c424543557eb32557078739b76f5203556926bfebabaf6a246fde085a963a280
+
+The wheelhouse already contains another 0.6.20 candidate. Its pinned tool allows
+only authorized flat pool members, so an attempted nested candidate location
+was refused. Its task-created copy was removed; pool validation was not relaxed.
+The original canonical candidate 9b679c4c... remains untouched.
+
+python3 -B /tmp/nmrpeak-sdk-lease-buildtag.py
+The derivation assigns build 1gb1b92fef in the filename and WHEEL
+metadata and regenerates RECORD. It changes exactly WHEEL and RECORD; all Python
+source files and other payload bytes remain identical to the canonical build.
+Record /tmp/nmrpeak-sdk-lease-tagged/build-tag-record.json SHA-256:
+503e7567fc967ba0596affc000180b56d0cd162900f1ed8cb89c03887e79a4d3
+Installed candidate provider_core-0.6.20-1gb1b92fef-py3-none-any.whl SHA-256:
+4e85d72a1910843474f660d7824993f979b163120b59f49bbc5cfc7f14a8d466
+It is a local derived candidate, not a published SDK release. Wheel build-tag
+and WHEEL/RECORD rules: https://packaging.python.org/en/latest/specifications/binary-distribution-format/
+
+SDK and provider qualification
+-------------------------------
+From the isolated SDK worktree:
+make tests/contract/provider-core tests/unit/provider-core tests/native/provider-core tests/integration/provider-core DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse PRIVACY_TESTS=0
+/tmp/nmrpeak-sdk-lease-campaign.log: contract 16 passed/two skips; full unit
+1024 passed/92 skips; unit target's minimal native 198 passed; explicit native
+198 passed. Initial integration: 408 passed/30 skips/one obsolete sentence
+assertion, not a scientific failure. Keep that failed campaign result visible.
+
+The reference example still refused a missing native session. Its correction
+requires ValueError, actual process_session=None evidence, and zero process or
+thread host construction rather than retired explanatory prose.
+make tests/integration/provider-core DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse PRIVACY_TESTS=0
+/tmp/nmrpeak-sdk-lease-integration-2.log: 409 passed/30 skips. The final operand
+assertion was added after that snapshot and passed all four focused cases:
+make tests/integration/provider-core TEST_PATTERN=test_reference_backends.py DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse PRIVACY_TESTS=0
+/tmp/nmrpeak-sdk-lease-reference-focused.log: four passed.
+These SDK runs install canonical c32e3a3f...; they are not archive-digest proof
+of the tagged 4e85d72a... installation. Their code payloads are identical.
+
+Provider test image:
+make test-image/base/build DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse NETWORK_INTERFACE=system
+/tmp/nmrpeak-sdk-lease-test-image-build-2.log: successful. Earlier attempts are
+retained: unit refused a missing exact dependency image; test-image build then
+refused the unsupported nested pool selection. The final flat artifact is used.
+make test/unit test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+/tmp/nmrpeak-sdk-lease-provider-tests-2.log: 495 unit total, 494 passed, one ACL
+skip; all 53 integrations passed. Selection tests keep a same-version wheel
+available while proving exact tagged selection and refusal if that tag is absent.
+
+Parent/HF/CHF image builds, installed-byte readbacks and real scientific process
+qualification against the tagged candidate follow the pinning commit. Existing
+HF/CHF science evidence uses the preceding SDK and does not silently qualify a
+new installation. Actual service migration and the remaining note 013 obligations
+remain open. Focused disclosure checks are still required despite privacy skips.
+Repository checks stay enabled, deferred and excluded. No push/live deployment.

@@ -51,6 +51,35 @@ class ProviderCoreCandidateTests(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             report(self.source, self.pool, self.hashes, "provider")
 
+    def distinct_build_candidate(self):
+        candidate = self.pool / "provider_core-0.6.20-1source-py3-none-any.whl"
+        with zipfile.ZipFile(self.wheel) as original, zipfile.ZipFile(candidate, "w") as wheel:
+            for name in original.namelist():
+                data = original.read(name)
+                if name.endswith("/WHEEL"):
+                    data += b"Build: 1source\n"
+                wheel.writestr(name, data)
+        digest = sha256(candidate.read_bytes()).hexdigest()
+        (self.source / "dependencies/provider-core-source.txt").write_text(
+            f"provider-core @ file:///wheelhouse/{candidate.name} --hash=sha256:{digest}\n")
+        (self.source / "dependencies/provider-core-api.lock").write_text(
+            f"provider-core==0.6.20 --hash=sha256:{digest}\n")
+        self.hashes = [sha256((self.source / name).read_bytes()).hexdigest() for name in LOCKS["provider"]]
+        return candidate, digest
+
+    def test_explicit_build_selects_new_bytes_without_overwriting_same_version(self):
+        candidate, digest = self.distinct_build_candidate()
+        selected, = json.loads(report(self.source, self.pool, self.hashes, "provider"))["install"]
+        self.assertEqual(selected["download_info"]["url"], candidate.as_uri())
+        self.assertEqual(selected["download_info"]["archive_info"]["hashes"]["sha256"], digest)
+        self.assertEqual(sha256(self.wheel.read_bytes()).hexdigest(), self.digest)
+
+    def test_missing_explicit_build_never_falls_back_to_same_version(self):
+        candidate, _ = self.distinct_build_candidate()
+        candidate.unlink()
+        with self.assertRaises(subprocess.CalledProcessError):
+            report(self.source, self.pool, self.hashes, "provider")
+
 
 if __name__ == "__main__":
     unittest.main()
