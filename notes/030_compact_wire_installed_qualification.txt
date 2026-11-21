@@ -159,3 +159,59 @@ The installed SDK remains the exact source/wheel candidate recorded above.
 These are controlled boundary/fault values, not scientific prediction claims.
 Domain-wide input/frame bounds and maximum failure-evidence fit are separate
 qualification work; this result-pressure proof does not establish them.
+
+Payload qualification: input/result bounds and diagnostic blocker
+-----------------------------------------------------------------
+The maintained unit lane now measures public admission -> family binding ->
+registered SDK call codec -> complete submit frame. Both structured and
+interpreted-candidate admission paths produce equal input DTOs. Every witness is
+exactly 65,536 source bytes; one additional source byte is refused. Formula,
+dense protons/couplings, engineering-exponent growth and CHF carbon cases are
+covered. These are admitted-document transport witnesses; they do not claim
+that every witness passes the separate model-token limit or represents chemistry.
+
+The bound applies to successfully projected inputs under Decimal precision 28.
+Source bytes S pay disjoint minimum costs: 75 per proton object P, 13 per carbon
+object C, and three per coupling scalar J. Hence 75P + 13C + 3J <= S. Formula,
+category, integral and normalized numeric DTO fields are ASCII. A source scalar
+pays for its coefficient digits. Engineering notation adds at most two padding
+zeroes, a point/sign and an exponent with at most 20 digits on this runtime;
+near-zero fixed notation has at most six leading fractional zero positions.
+Allow 32 additional bytes per carbon/coupling, 64 per derived precision-28
+centroid, 128 per fixed proton DTO structure, and 2,048 for root/array overhead.
+Then growth 32(C+J)+192P <= (32/3)*(13C+3J+75P) <= 32S/3, so the conservative
+encoded input bound is S + ceil(32S/3) + 2,048 = 766,635 bytes, below 1 MiB.
+It is an enclosing bound, not the largest observed or a new admission limit.
+
+The immutable installed parent was probed after importing provider_main:
+precision 28, Emax 999999, Emin -999999 and the pinned 594f71...672eb6 SDK wheel.
+Artifact: /tmp/nmrpeak-payload-boundary/installed-parent-context.json.
+Provider and pinned SDK sources contain no Decimal-context mutators. This does
+not promise the bound under a caller-modified context or an unqualified runtime.
+
+Refined run: /tmp/nmrpeak-payload-domain-refined-unit.log.
+Largest observed input payload/frame: 73,637 / 99,329 bytes (HF exponent case).
+Framing a placeholder at the conservative payload bound with actual SDK
+Invocation metadata produces 1,023,325 bytes including the four-byte prefix,
+below the 8 MiB frame-body cap. The placeholder is not submitted as model input.
+Conservative generated-result output at product-derived count/byte bounds,
+including worst JSON escaping, is 70,002 SDK bytes and 93,384 framed bytes.
+All input/result measurement tests pass.
+
+The same run has a required, deliberately non-green qualification counterexample.
+An SDK-accepted synthetic error graph uses its actual node/message/traceback
+limits with supplementary Unicode metadata. SDK frame/decode succeeds at
+3,821,765 bytes; failure_evidence then produces 402,268 canonical bytes, exceeding
+ProtectedEvidence's 262,144-byte cap. The constructor raises. This is accepted
+channel stress evidence, not an observed NMR-model error. It blocks a general
+failure-evidence-fit claim and must not be dismissed because ordinary errors
+are smaller or repaired by hiding the failed measurement.
+
+Command: make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse.
+Result: 494 tests, 492 passed, one known diagnostic-cap error, one existing skip.
+Reproducer: tests/unit/test_scientific_payload.py, maximal_remote_failure and
+test_remote_failure_envelope_fits_protected_evidence. Closure requires reconciling
+the shared diagnostic projection and complete protected-evidence-root budget,
+preserving known outcome/cause/ownership facts and redaction. That SDK boundary
+work is pending; runtime pin and scientific limits remain unchanged. Qualification
+is not accepted while this test remains red.
