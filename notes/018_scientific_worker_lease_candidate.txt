@@ -91,9 +91,46 @@ make test/unit test/integration DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downl
 skip; all 53 integrations passed. Selection tests keep a same-version wheel
 available while proving exact tagged selection and refusal if that tag is absent.
 
-Parent/HF/CHF image builds, installed-byte readbacks and real scientific process
-qualification against the tagged candidate follow the pinning commit. Existing
-HF/CHF science evidence uses the preceding SDK and does not silently qualify a
-new installation. Actual service migration and the remaining note 013 obligations
-remain open. Focused disclosure checks are still required despite privacy skips.
+Installed qualification of the pinning commit
+----------------------------------------------
+Provider source fbb3f7fd16a0d1daa0a9c8b78611f4e5822e3477.
+make provider/image/build DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+make runner/image/build RUNNER=nmrpeak_hf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+make runner/image/build RUNNER=nmrpeak_chf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Logs /tmp/nmrpeak-sdk-lease-{provider,hf,chf}-image-build.log: successful.
+Parent image sha256:568fd0a6694beabb8271882bb3ad1b6ca1205a6588a6278b4c8c3e71435d713d
+Parent input sha256:fac03c225feeae6f2a646d9dd2214f6b5cb578c7d1b3162208d63a73d7fb8d92
+HF image sha256:7d4c0f6c8b9b1a0018ebf8d12cd34fa9d57509c97cc2feca279f4860361e3797
+HF input sha256:8d5e7720b76c819dcc59e23aaf823e917e484ba69b0229ad8729149fc48507c9
+CHF image sha256:4ceac95c9d167ad06aaf3825cd4e24530c25da5da714eccb66c8f1976344bdfa
+CHF input sha256:c0f0e6715802b3eefe08c0ce499ca49516fe351fa36ee599856a0b77b22810a8
+
+Evidence /tmp/nmrpeak-sdk-lease-installed: readback.py and verify.py, exact
+commands in each receipt, provider.json/hf.json/chf.json, verification.json,
+cases.json/outputs.jsonl, witness.py, commands.sh, hf-1.log/chf-1.log and
+artifacts.sha256. All 138 installed SDK Python files in every image match tagged
+4e85d72a...; all 69 parent and 24 files per runner match the provider revision
+and declared source membership. Metadata imports leave the model stack unloaded.
+
+bash /tmp/nmrpeak-sdk-lease-installed/commands.sh hf
+bash /tmp/nmrpeak-sdk-lease-installed/commands.sh chf
+Executed sequentially, exit 0. Each real checkpoint loads once, calculates
+small/medium/small with an intervening rejected and abandoned preparation,
+preserves exact complete ordered references, and disposes four encoded states.
+Tensor IDs/type/shape/padding and same-object generation are checked; no new
+tokenization occurs during generation. Model references release and scratch
+empties. Checkpoint identities and numerical/container profiles are as in 017.
+
+Each installed model worker additionally records lease_close_on_exec=true and
+executes a separate descriptor probe with close_fds=False. Both executed probes
+observe lease_inherited=false. These short probes do not outlive retirement;
+the canonical SDK's separate installed regression above proves that survival
+case. Canonical and tagged SDK code bytes are identical. Three fresh split
+reviews independently checked the lineage, installed bytes and calculation
+evidence and found no actionable bounded candidate-installation defect.
+
+Actual service migration and the remaining note 013 obligations remain open.
+These probes construct the SDK host directly and do not qualify the legacy
+service's execution, permission, handoff, availability or disclosure paths.
+Focused disclosure checks are still required despite privacy skips.
 Repository checks stay enabled, deferred and excluded. No push/live deployment.
