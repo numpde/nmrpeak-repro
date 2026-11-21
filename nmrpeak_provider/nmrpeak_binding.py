@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+import math
 import re
+import sys
 
 from .product_input import NmrpeakModelInput
 
@@ -19,7 +21,7 @@ class RunnerProtonPeak:
     centroid: str
     n_h: int
     category: str
-    j_values: str
+    couplings_hz: tuple[str, ...]
 
 
 def project_proton_peaks(
@@ -32,7 +34,7 @@ def project_proton_peaks(
             centroid=canonical_decimal_text(peak.centroid),
             n_h=peak.integral,
             category=peak.multiplicity,
-            j_values=_coupling_text(peak.couplings_hz),
+            couplings_hz=tuple(canonical_decimal_text(value) for value in peak.couplings_hz),
         )
         for peak in model_input.proton_peaks
     )
@@ -47,7 +49,7 @@ def proton_peak_documents(
         {
             "category": peak.category,
             "centroid": float(peak.centroid),
-            "j_values": peak.j_values,
+            "j_values": _model_coupling_text(peak.couplings_hz),
             "nH": peak.n_h,
         }
         for peak in peaks
@@ -66,7 +68,7 @@ def parse_runner_proton_peaks(value: object) -> tuple[RunnerProtonPeak, ...]:
 
 
 def canonical_decimal(value: object, name: str) -> str:
-    """Admit one normalized non-exponent decimal from a private frame."""
+    """Admit one normalized non-exponent decimal from a benchmark document."""
 
     if type(value) is not str or _CANONICAL_DECIMAL.fullmatch(value) is None:
         raise ValueError(f"NMRPeak runner {name} is not a canonical decimal")
@@ -74,14 +76,35 @@ def canonical_decimal(value: object, name: str) -> str:
 
 
 def canonical_decimal_text(value: Decimal) -> str:
-    """Render an admitted decimal in the one private wire representation."""
+    """Keep the exact value compact until child-local scientific materialization."""
 
     if value.is_zero():
         return "0"
-    text = format(value, "f")
-    if "." in text:
-        text = text.rstrip("0").rstrip(".")
-    return text
+    mantissa, separator, exponent = value.to_eng_string().upper().partition("E")
+    if "." in mantissa:
+        mantissa = mantissa.rstrip("0").rstrip(".")
+    return mantissa + separator + exponent
+
+
+def _model_coupling_text(couplings: tuple[str, ...]) -> str:
+    """Present the tokenizer with its original binary floats, without exponents.
+
+    Its regex parser splits exponent notation into separate observations. Format
+    only the already rounded model float, whose decimal width is bounded. An
+    overflow spelling parses back to the same infinity as the original number.
+    """
+    values = []
+    for component in couplings:
+        number = float(component)
+        if math.isinf(number):
+            sign = "-" if number < 0 else ""
+            text = sign + "1" + "0" * (sys.float_info.max_10_exp + 1)
+        else:
+            text = format(Decimal(str(number)), "f")
+            if "." in text:
+                text = text.rstrip("0").rstrip(".")
+        values.append(text)
+    return "_".join(values) + "_"
 
 
 def _parse_runner_proton_peak(value: object) -> RunnerProtonPeak:
@@ -98,7 +121,8 @@ def _parse_runner_proton_peak(value: object) -> RunnerProtonPeak:
     j_values = value["j_values"]
     if type(j_values) is not str or not _canonical_couplings(j_values):
         raise ValueError("NMRPeak runner proton j_values is not canonical")
-    return RunnerProtonPeak(centroid, n_h, category, j_values)
+    couplings = () if j_values == "_" else tuple(j_values[:-1].split("_"))
+    return RunnerProtonPeak(centroid, n_h, category, couplings)
 
 
 def _canonical_couplings(value: str) -> bool:
@@ -112,9 +136,3 @@ def _canonical_couplings(value: str) -> bool:
             for component in components[:-1]
         )
     )
-
-
-def _coupling_text(couplings: tuple[Decimal, ...]) -> str:
-    if not couplings:
-        return "_"
-    return "_".join(canonical_decimal_text(value) for value in couplings) + "_"

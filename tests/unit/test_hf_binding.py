@@ -53,10 +53,6 @@ class HfBindingTests(unittest.TestCase):
         runner_input = bind_hf_runner_input(admitted)
 
         self.assertEqual(
-            b'{"h_nmr_peaks":[{"category":"m","centroid":"4.95","j_values":"_","nH":2},{"category":"t","centroid":"3.695","j_values":"7.1_1_","nH":3}],"molecular_formula":"O3H16C17N2"}',
-            runner_input.canonical_bytes(),
-        )
-        self.assertEqual(
             {
                 "h_nmr_peaks": [
                     {
@@ -76,7 +72,6 @@ class HfBindingTests(unittest.TestCase):
             },
             materialize_hf_nmrpeak_document(runner_input),
         )
-        self.assertEqual(runner_input, parse_hf_runner_input(runner_input.wire_document()))
 
     def test_private_input_rejects_carbon_fields(self) -> None:
         with self.assertRaisesRegex(ValueError, "object fields are not exact"):

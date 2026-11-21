@@ -41,7 +41,7 @@ DEADLINES = RunnerDeadlines(5, 5, 5, 5, 10, close_seconds=1)
 
 def scientific_lane_contract(name):
     formula = "C2H6O"
-    protons = (RunnerProtonPeak("1.25", 3, "t", "7.1_"),)
+    protons = (RunnerProtonPeak("1.25", 3, "t", ("7.1",)),)
     model_input = (HfRunnerInput(formula, protons) if name == "hf" else
                    ChfRunnerInput(formula, protons, (ChfRunnerCarbonPeak("70.4"),)))
     facts = ProviderResultFacts(

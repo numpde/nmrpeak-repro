@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .canonical_json import JsonValue, canonical_json_bytes
 from .nmrpeak_binding import (
     RunnerProtonPeak,
     parse_runner_proton_peaks,
@@ -20,27 +19,6 @@ class HfRunnerInput:
 
     molecular_formula: str
     proton_peaks: tuple[RunnerProtonPeak, ...]
-
-    def canonical_bytes(self) -> bytes:
-        """Render canonical wire bytes without JSON floating-point ambiguity."""
-
-        return canonical_json_bytes(self.wire_document())
-
-    def wire_document(self) -> dict[str, JsonValue]:
-        """Render a fresh JSON value for the enclosing protocol frame."""
-
-        return {
-            "h_nmr_peaks": [
-                {
-                    "category": peak.category,
-                    "centroid": peak.centroid,
-                    "j_values": peak.j_values,
-                    "nH": peak.n_h,
-                }
-                for peak in self.proton_peaks
-            ],
-            "molecular_formula": self.molecular_formula,
-        }
 
 
 def bind_hf_runner_input(model_input: HfModelInput) -> HfRunnerInput:

@@ -69,6 +69,16 @@ explicit. Public inputs and model inputs may have distinct representations.
 An ordinary scientific change must not require a new execution state machine
 or duplicate authorities for the same rule.
 
+Across parsing and wire boundaries, retain each value in the simplest form
+that preserves its scientific meaning and fits its actual consumers. Keep
+tokenizer-specific spellings inside scientific materialization; avoid expanding
+compact values, encoding structured values into strings merely to parse them
+again, or retaining a second serializer beside the SDK without a real consumer.
+Trace producers and consumers before removing validation: public, persisted and
+benchmark inputs still require their own admission rules. Prove equivalent
+ordering, associations, numeric values and encoded model inputs for any changed
+representation; a cleaner wire shape alone does not establish equivalence.
+
 4. Truthful outcomes and complete handoffs
 -----------------------------------------
 Distinguish correctable input rejection, confirmed scientific failure, completed

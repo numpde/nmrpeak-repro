@@ -19,7 +19,7 @@ import unittest
 
 MODEL_INPUT = HfRunnerInput(
     "C2H6O",
-    (RunnerProtonPeak("1.25", 3, "t", "7.1_"),),
+    (RunnerProtonPeak("1.25", 3, "t", ("7.1",)),),
 )
 
 

@@ -29,7 +29,7 @@ _SPEC.loader.exec_module(runtime_module)
 
 MODEL_INPUT = ChfRunnerInput(
     "C2H6O",
-    (RunnerProtonPeak("1.25", 3, "t", "7.1_"),),
+    (RunnerProtonPeak("1.25", 3, "t", ("7.1",)),),
     (
         ChfRunnerCarbonPeak("70.4"),
         ChfRunnerCarbonPeak("70.4"),

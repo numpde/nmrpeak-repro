@@ -1,0 +1,71 @@
+Scientific representation boundaries
+====================================
+
+The SDK service now carries exact, compact decimal strings and structured
+coupling tuples. It no longer renders unbounded fixed-point decimals or joins
+couplings in the parent merely to split them in the child. Child materialization
+converts to the same binary floats as before, then renders bounded plain decimal
+couplings for the pinned tokenizer's exponent-unaware regex. Underflow and
+overflow retain their previous float outcomes; this does not establish that
+every admitted extreme value is scientifically useful.
+
+The benchmark still consumes persisted plain-decimal JSON documents, so its
+parsers and admission rules remain. The matching HF/CHF JSON serializers had
+only test callers and were removed. SDK prepare codecs now exercise the real
+transport boundary in the family round-trip and bounded-memory regression.
+No compatibility property, size estimator, alternate worker protocol or new
+input limit was added.
+
+Verification
+------------
+Maintained command:
+  make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Final result: 490 tests, OK with one existing ACL-related skip.
+Log: /tmp/nmrpeak-root-binding-final-unit.log.
+
+The bounded regression admits both families' public inputs, encodes/decodes using
+their actual declared prepare codecs, and materializes scientific input within
+a 128 MiB subprocess address-space limit and five-second timeout. Couplings
+include positive/negative billion-scale exponents; CHF carbon shifts include
+both signs. Exact transport values and peak order survive; tokenizer-facing
+coupling text stays bounded and contains no exponent notation.
+
+Supplementary actual-tokenizer comparison:
+  /tmp/nmrpeak-compact-token-parity.py
+  /tmp/nmrpeak-compact-token-parity.log
+Probe SHA256: 9cd749befc048628bbf6ca653842f7444585f453431cf1329b120565d116217e
+Log SHA256: 862159f9203f254626b28e3843fadb7bbef6aec3ac92deeb3168fadbe2f971ab
+Networkless, read-only scientific image:
+  sha256:7da91b39f66850c03e5e8741972720cf3af093c1f1f227203e855fe6f7648752
+Current provider source was mounted read-only over that image for the probe.
+The script compares the original materialization against the new projection
+using actual parse_j_values and TokenizedNmrDataset, with NumPy array equality.
+All six small/medium/long family cases from the pinned 20261015 calculation
+corpus have identical token arrays. Fifteen numeric cases per family cover
+ordinary values, decimal rounding boundaries, subnormals, underflow and overflow;
+both parsed binary floats and token arrays match exactly. The initial probe used
+scalar equality on NumPy arrays and failed; the corrected comparison passed.
+
+This is token parity, not a fresh checkpoint calculation or installed-service
+qualification. Existing pinned outputs remain references; the parent and both
+children must be rebuilt coherently before claiming installed use of the new
+dataclass shape. Full payload/result/evidence limits remain separately unproved.
+
+Selected SDK checker
+--------------------
+The committed selector 44c7ef5228f56fe789d0c28ce2c267f7bdd3e1f3 was exercised
+from SDK checkout 9d99bd11829ab24731838f2339bc0ffc0c5d5fa1. Its checker-related
+source paths were verified unchanged from that selector commit. The report
+identifies the checkout as dirty; this is independent of the runtime SDK pin.
+
+Maintained target tests/repository/quality/report used DOCKER_CONTEXT=science,
+PRIVACY_TESTS=0, TEST_PATTERN=test_type_requirement_helper_posture.py, explicit
+CHECK_SOURCE_ROOT and fifteen explicit source/test paths. The selected files
+and checkout revision are embedded in:
+  /tmp/nmrpeak-root-selected-type-requirement-checks.html
+  /tmp/nmrpeak-root-selected-type-requirement-checks.stderr
+Ten detector tests ran: nine passed, one reported twelve type-guard findings
+in the three SDK-free binding modules. These findings remain visible; importing
+the SDK there merely to satisfy its checker would alter the benchmark dependency
+boundary. This is a failed selected check, not a green repository qualification.
+The full repository suite remains enabled and deferred.
