@@ -50,6 +50,9 @@ class Offering:
     async def start(self):
         self.available = True
 
+    def request_retirement(self):
+        self.available = False
+
     async def retire(self):
         if mode == "blocked":
             raise OSError("Injected original scientific owner cleanup remains unconfirmed")
