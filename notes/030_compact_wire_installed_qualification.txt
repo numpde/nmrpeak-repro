@@ -85,3 +85,49 @@ sibling availability during failure, grant-denial probes and full encoded
 input/result/evidence limits remain distinct obligations. Historical failing
 forced-termination runs retain their recorded outcomes. Thread execution and
 live deployment remain unqualified and were not performed.
+
+Priority selected repository checks
+------------------------------------
+Consumer revision: 8ad624fa7940cddbe0f2a21434c7c94b051f5e61.
+Twenty-one explicit production files cover scientific contribution/state,
+execution and service adapters, family bindings, scientific runtime, input/result
+admission, configuration, native grants, journal and diagnostic boundaries.
+Exact filenames and SHA256 values are in:
+  /tmp/nmrpeak-priority-checks-8ad624f/plan.json
+  /tmp/nmrpeak-priority-checks-8ad624f/selected-files.txt
+Maintained target: tests/repository/quality/report in the current SDK checkout,
+with DOCKER_CONTEXT=science, PRIVACY_TESTS=0, one explicit TEST_PATTERN per
+invocation, CHECK_SOURCE_ROOT and CHECK_SOURCE_FILES. Exact argv/exit statuses:
+  /tmp/nmrpeak-priority-checks-8ad624f/commands.json
+Reports and machine-readable summary:
+  /tmp/nmrpeak-priority-checks-8ad624f/index.html
+  /tmp/nmrpeak-priority-checks-8ad624f/summary.json
+
+Final detector results:
+  error_transparency: passed, with four privacy skips
+  guard_error_evidence: failed, 117 structured findings
+  type_error_evidence: failed, 65 distinct diagnostic source locations
+  validation_guard: failed, nine distinct diagnostic source locations
+  expected_condition_guard: failed, 165 structured findings
+  runtime_policy: failed, 68 distinct diagnostic source locations; one privacy skip
+  finite_number_helper: failed, three structured findings
+  type_requirement_helper: failed, 63 structured findings
+Combined test outcomes: 70 passed, eight failed, five skipped, zero errors.
+Findings overlap across detectors; source locations are used where a detector
+does not provide structured counts. These are review findings, not a count of
+confirmed runtime defects. No guards, privacy boundaries or dependencies were
+changed simply to satisfy the selected rules.
+
+The initial SDK checkout was da13cc02e6ce0bd2a948dfd864ab216de4d95aab,
+dirty in SDK packaging paths recorded in plan.json. Its validation-guard self-test
+errored while relativizing checker source under /workspace against the consumer
+root /selected-source. That error was separate from the consumer findings.
+The SDK owner corrected the root distinction in:
+  3c1a1153c4498263773d12e7715a55d4bc0eba49
+The exact saved argv was replayed unchanged against that commit: seven detector
+tests passed, one retained the consumer findings, zero errored. All nine original
+consumer diagnostic lines are byte-for-byte unchanged. Original error reports
+remain preserved with before-sdk-root-fix filenames; the other seven reports
+retain their original checker provenance. No suppression, runtime pin change,
+new checker build or full repository-suite run was involved. The selected checks
+are not green; the full suite remains enabled and deferred.
