@@ -328,3 +328,64 @@ These cases close the selected pending-close/disclosure obligation. They do not
 prove arbitrary cleanup success, general load/SLA behavior, thread execution,
 chemical accuracy or full migration readiness. Further test ideas belong only
 in note 034's deferred section and must not be implemented without authorization.
+
+SDK-owned idle exit observation: consumer integration in progress
+----------------------------------------------------------------
+The SDK owner supplied source d570aca60c6b4766935523b0883caebfe9e57add.
+Original candidate wheel:
+  /tmp/nmr-sdk-idle-exit-final.Av3SvdXN/provider_core-0.6.20-py3-none-any.whl
+  SHA-256 de558a5086274d9e88e0b4e8f4a83971961fa944619d4f633a61de199ec03552
+Source release record SHA-256:
+  d3a241b23c4785ddf94cafa3fba172dca8dde64f82f3adbf749fdbc32e45a9e9
+The selected wheel has build tag 1gd570aca6 and SHA-256
+72ab114ba213e2d3556ba734d4a31dba048f1b27564f287618138d8ce909fc08.
+Only WHEEL and RECORD differ. Derivation record:
+  /tmp/nmrpeak-sdk-idle-tagged/build-tag-record.json
+  SHA-256 435a043fff1c4149db1d9645af0b508eaf271b1212c00d5771ca86dd73f31815
+Both API/native locks select this same wheel. Dependency metadata matches the
+previous candidate. Independent review checked the hashes, every tagged RECORD
+entry and the consumer API fit. Earlier installed-service receipts above still
+identify their historical SDK/images.
+
+NMRPeak observes each original SDK host before initial Hello, through Hello
+recovery, late sibling startup, idle periods and active calculations. A confirmed
+exit or observation fault withdraws that offering. Caller wait expiry rejoins
+the SDK-owned monitor. A terminal receipt without original unexpected-exit
+evidence requests the existing retirement owner. Active Attempt outcome and
+report custody remain with their existing owners. The active crash-observation
+path now uses host.observe_exit, allowing exit evidence before scratch cleanup.
+A read-only review caught observation starting after initial Hello in the first
+draft. The revised ordering starts observation first and retains the observers
+in the existing service TaskGroup. Review found no further source defect.
+
+Consumer review also found an SDK submission gap after the owner's first fix.
+A new analysis was refused on known exit, but an already-open analysis could
+still try a new invocation. The contributed guard now refuses new work before
+registration/exchange while preserving the original handle for an identical
+submission. The SDK owner included it in d570aca6 and reran both affected suites.
+The owner's receipt records 79 focused SDK tests and a final 23-test rerun.
+
+Maintained consumer commands so far:
+  make test-image/base/build NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Logs /tmp/nmrpeak-idle-sdk-test-image.log and /tmp/nmrpeak-idle-sdk-unit.log.
+Test image key 19c6d26b41c52afcd468b1534cd5f252114e2781f0770e8ca06bfd6fac868d1a.
+Build and pip check passed. Unit result: 495 tests OK, one existing skip.
+Integration and rebuilt real-checkpoint qualification remain in progress.
+F1/F2 and the deferred idle-death test keep the scope recorded in note 034.
+
+Preserved consumer integration failure:
+  /tmp/nmrpeak-idle-sdk-integration.log: 52 tests, one failure.
+Moving initial Hello inside the observer TaskGroup wrapped the original
+announcement failure. The existing independent-cleanup assertion caught loss
+of its direct identity. Retaining the announcement exception before joining
+the observers preserves that cause alongside independent cleanup failures.
+Read-only review then required cancellation to propagate directly, preserving
+TaskGroup's internal cancellation semantics. The intermediate correction passed
+52 tests in /tmp/nmrpeak-idle-sdk-integration-fixed.log. The final source snapshot
+is rerunning the same maintained integration lane in
+/tmp/nmrpeak-idle-sdk-integration-final.log. No additional tests were added.
+Final integration result: 52 tests OK, terminal command exit zero. The final
+snapshot includes the explicit cancellation branch. Both independent source
+review and the affected integration lane are green. Real-checkpoint images and
+installed F1/F2 requalification remain the next step under the same frozen set.

@@ -106,21 +106,31 @@ class ProviderProcess:
         try:
             if self._stop.is_set():
                 return
-            if not self._stop.is_set():
-                await self._announce()
-            if not self._stop.is_set():
-                ready = bool(self._available_offerings())
-                if ready:
-                    on_ready()
-                else:
-                    on_unready()
-                async with asyncio.TaskGroup() as tasks:
+            async with asyncio.TaskGroup() as tasks:
+                for lane in self.lanes:
+                    tasks.create_task(contain_task_exit(self._observe_offering_exit, lane))
+                try:
+                    await self._announce()
+                except asyncio.CancelledError:
+                    raise
+                except BaseException as cause:
+                    primary = cause
+                    self._scientific_stopping.set()
+                    self.request_stop()
+                if not self._stop.is_set():
+                    ready = bool(self._available_offerings())
+                    if ready:
+                        on_ready()
+                    else:
+                        on_unready()
                     tasks.create_task(contain_task_exit(self._lane_loop, self.lanes[0]))
                     tasks.create_task(contain_task_exit(self._lane_loop, self.lanes[1]))
                     tasks.create_task(contain_task_exit(self._hello_loop))
                     tasks.create_task(contain_task_exit(self._availability_loop, on_ready, on_unready, ready))
         except BaseException as cause:
-            primary = cause
+            primary = (cause if primary is None else BaseExceptionGroup(
+                "Provider announcement and independent observer failure", [primary, cause],
+            ))
             self._scientific_stopping.set()
         finally:
             self.request_stop()
@@ -300,6 +310,26 @@ class ProviderProcess:
             if available != ready:
                 (on_ready if available else on_unready)()
                 ready = available
+
+    async def _observe_offering_exit(self, lane):
+        """Withdraw lost workers while the original Attempt owns its outcome."""
+        while not self._stop.is_set():
+            if not lane.available:
+                await self._pause(self.policy.feed_interval_seconds)
+                continue
+            offering = lane.offering
+            try:
+                original_exit = await offering.host.observe_exit(wait_seconds=self.policy.feed_interval_seconds)
+            except TimeoutError:
+                continue
+            except Exception as cause:
+                offering.withdraw(cause)
+            else:
+                if original_exit is None:
+                    offering.request_retirement()
+                else:
+                    offering.withdraw(original_exit)
+            return
 
     async def _hello_loop(self):
         next_hello = monotonic() + self.policy.hello_interval_seconds

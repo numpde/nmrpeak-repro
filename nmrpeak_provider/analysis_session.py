@@ -213,7 +213,7 @@ class NmrpeakAnalysisSession:
         if native is None:
             return
         try:
-            await native.observe_retirement(wait_seconds=min(4, self.offering.deadlines.retire_seconds / 2))
+            await host.observe_exit(wait_seconds=min(4, self.offering.deadlines.retire_seconds / 2))
         except Exception as observation_failure:
             self._native_observation_failure = observation_failure
         if host.session.original_exit is not None:
