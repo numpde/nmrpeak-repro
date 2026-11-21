@@ -8,8 +8,11 @@ import unittest
 from nmrpeak_provider.chf_binding import (
     bind_chf_runner_input,
     materialize_chf_nmrpeak_document,
+    parse_chf_runner_input,
 )
-from nmrpeak_provider.product import NMRPEAK_PRODUCT
+from nmrpeak_provider.hf_binding import bind_hf_runner_input, parse_hf_runner_input, materialize_hf_nmrpeak_document
+from nmrpeak_provider.product import HF_OFFERING, NMRPEAK_PRODUCT
+from tests.fakes.interpreter_values import VALUE
 from nmrpeak_provider.product_input import ChfModelInput, parse_job_input
 
 
@@ -90,6 +93,39 @@ class ChfBindingTests(unittest.TestCase):
             },
             materialize_chf_nmrpeak_document(runner_input),
         )
+
+    def test_negative_fractional_shifts_survive_both_family_round_trips(self) -> None:
+        document = json.loads(json.dumps(VALUE))
+        protons = document["model_input"]["spectra"]["1H"]["peaks"]
+        protons[0]["shift_lo"] = protons[0]["shift_hi"] = "-0.1"
+        protons.append({"shift_lo": "2.5", "shift_hi": "2.5", "integral": "1",
+                        "multiplicity": "s", "j_hz": []})
+        document["model_input"]["spectra"]["13C"]["peaks"] = [{"shift": "-0.2"}, {"shift": "40"}]
+        projected = bind_chf_runner_input(parse_job_input(json.dumps(document).encode(), CHF))
+        restored = parse_chf_runner_input(json.loads(projected.canonical_bytes()))
+        expected = {
+            "molecular_formula": "C2H6O",
+            "h_nmr_peaks": [
+                {"category": "s", "centroid": 2.5, "j_values": "_", "nH": 1},
+                {"category": "t", "centroid": -0.1, "j_values": "7.1_", "nH": 3},
+            ],
+            "c_nmr_peaks": [{"delta (ppm)": 40.0}, {"delta (ppm)": -0.2}],
+        }
+        self.assertEqual(materialize_chf_nmrpeak_document(restored), expected)
+
+        del document["model_input"]["spectra"]["13C"]
+        projected = bind_hf_runner_input(parse_job_input(json.dumps(document).encode(), HF_OFFERING))
+        restored = parse_hf_runner_input(json.loads(projected.canonical_bytes()))
+        del expected["c_nmr_peaks"]
+        self.assertEqual(materialize_hf_nmrpeak_document(restored), expected)
+
+    def test_private_shift_parser_still_rejects_noncanonical_zero(self) -> None:
+        document = bind_chf_runner_input(parse_job_input(json.dumps(VALUE).encode(), CHF)).wire_document()
+        for shift in ("-0", "-0.0", "0.0", "-00.1"):
+            with self.subTest(shift=shift):
+                document["c_nmr_peaks"][0]["delta (ppm)"] = shift
+                with self.assertRaisesRegex(ValueError, "canonical decimal"):
+                    parse_chf_runner_input(document)
 
 
 if __name__ == "__main__":

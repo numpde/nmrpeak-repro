@@ -9,7 +9,7 @@ import re
 from .product_input import NmrpeakModelInput
 
 
-_CANONICAL_DECIMAL = re.compile(r"(?:0|-?[1-9][0-9]*)(?:\.[0-9]*[1-9])?")
+_CANONICAL_DECIMAL = re.compile(r"(?:0|-?[1-9][0-9]*)(?:\.[0-9]*[1-9])?|-0\.[0-9]*[1-9]")
 
 
 @dataclass(frozen=True, slots=True)
