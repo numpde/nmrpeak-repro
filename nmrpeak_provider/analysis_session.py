@@ -214,12 +214,14 @@ class NmrpeakAnalysisSession:
         call, submission = admitted
         observed = await self._observe(submission)
         if _scientific_method_did_not_start(observed):
+            # repo-check: retain-type-guard -- Translate only a confirmed start-deadline refusal and preserve its original cause.
             if (start_not_after is not None and len(observed.failures) == 1
                     and observed.failures[0].phase == "start"
                     and isinstance(observed.failures[0].cause, StartDeadlineExpired)):
                 raise ModelWindowExpired() from observed.failures[0].cause
             return self._not_started("Scientific preparation did not start. Generation did not start.")
         if observed.outcome is Outcome.REJECTED:
+            # repo-check: retain-type-guard -- Only token-limit refusal is correctable; other scientific failures keep their own outcome and cause.
             if (observed.finished and len(observed.failures) == 1
                     and observed.failures[0].phase == "calculation"
                     and isinstance(observed.failures[0].cause, ScientificRejection)

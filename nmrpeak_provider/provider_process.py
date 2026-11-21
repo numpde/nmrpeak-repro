@@ -12,6 +12,7 @@ from provider_core.attempt_record import RecoveryScope, StartPending
 from provider_core.adapters.nmr.v1.attempt_request import start_body
 from provider_core.controller import AttemptController, ControllerFailed, LiveStartPolicy
 from provider_core.task_boundary import contain_task_exit
+from provider_core.type_requirements import require_type
 from provider_core.diagnostics import failure_evidence
 from provider_core.execution import AttemptExecutor, ConditionRecovery, ExecutionFailed, ExecutionRefused, ObservationRecovery
 from provider_core.ownership import AttemptClaims, LiveAttemptLimits, LiveCapacityFull, OwnershipRefused
@@ -57,8 +58,7 @@ class ProviderProcess:
 
     def __init__(self, *, lanes, interpreter,
                  new_api, new_delivery, policy, announcement):
-        if type(policy) is not ProviderProcessPolicy:
-            raise TypeError("Provider process requires admitted timing policy")
+        require_type(policy, ProviderProcessPolicy)
         self.policy, self.announcement, self.interpreter = policy, announcement, interpreter
         self._new_api, self._new_delivery = new_api, new_delivery
         self.api, self.hello_api, self.delivery = new_api(), new_api(), new_delivery()
