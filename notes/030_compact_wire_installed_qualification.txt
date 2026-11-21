@@ -272,3 +272,50 @@ scientific close witness exactly once before fixture containment, alongside the
 one-generation witness. Final unit rerun after this addition:
 /tmp/nmrpeak-combined-final-unit.log, 494 tests OK (one existing skip).
 No scratch-release or general privacy claim is inferred from that close witness.
+
+Combined candidate: installed parent and both real checkpoints
+--------------------------------------------------------------
+All three images were built from clean commit
+76df3b47f363d4c929ea04c77df824c94d280a95 with the selected 23b5babb...8b7f6 wheel:
+  parent sha256:bda01e833acfab41d3f0e2e9877ed462dbe222c962f7daff801bfb45b19b4e5d
+  HF     sha256:3f4b2f8e1cd182dd20e602119f82570023592bf259d6abafa726037ff87f25df
+  CHF    sha256:d49eb9d899e5f93166a927a4be7c065cd711b1f5cc8f0914c0713a61254f144b
+Receipt: /tmp/nmrpeak-combined-installed-images.json. Build logs:
+/tmp/nmrpeak-combined-{parent,hf,chf}-build.log.
+
+Commands:
+  make provider/image/build NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make runner/image/build RUNNER=nmrpeak_hf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make runner/image/build RUNNER=nmrpeak_chf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-combined-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-combined-real-service DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+
+The maintained service lane passed all six complete ordered pinned-reference
+reports: small structured -> medium structured -> small prose for each family,
+with two interpreter HTTP calls. Both scientific worker identities were stable.
+Actual installed SDK members in parent/HF/CHF matched the selected wheel;
+provider/runner source members matched committed image manifests. Installation
+inventories, commands, resource samples, outputs and cleanup evidence are under
+/tmp/nmrpeak-combined-real-service, with artifacts.sha256 and the outer log
+/tmp/nmrpeak-combined-real-service.log.
+
+The unchanged selected budget was enforced: parent 1 CPU/256 MiB/64 PIDs,
+each runner 4 CPUs/12 GiB/256 PIDs, zero swap, aggregate ceilings 9 CPUs and
+24.25 GiB. This is the local qualification profile, not live production capacity.
+Provider stop took 0.9174 seconds with exit code zero; both runners had no
+scientific children and empty scratch. The peer proved durable local handoff,
+not central API publication. Previous unrelated qualification gaps remain open.
+
+The existing installed contribution witness was rerun unchanged for each real
+checkpoint; only the command's image IDs and harness directory changed:
+  bash /tmp/nmrpeak-combined-encoded-witness/commands.sh hf
+  bash /tmp/nmrpeak-combined-encoded-witness/commands.sh chf
+Both commands exited zero. Artifacts: commands.sh, witness.py, cases.json,
+outputs.jsonl, hf.log, chf.log and artifacts.sha256 in that directory. Each run
+proved one load, three generations and four disposals through A -> B -> rejected
+512-token preparation -> abandoned 511-token preparation -> A. Token IDs,
+special tokens, padding, int64 shape and the consumed tensor object's identity
+were checked. Duplicate consumption was refused; ordered outputs matched the
+same pinned calculations. Lease close-on-exec survived an actual exec probe.
+Model references were released and scratch was empty after retirement. Runs were
+sequential at the existing separate 8-CPU/32-GiB witness profile; they do not
+increase or replace the maintained service's enclosing budget.
