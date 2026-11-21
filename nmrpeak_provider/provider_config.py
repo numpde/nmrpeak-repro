@@ -28,19 +28,32 @@ class ProviderConfigurationRejected(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class RunnerDeadlines:
-    """Bounded waits for each private runner exchange phase."""
+    """Native startup/retirement and scientific operation allowances."""
 
     connect_seconds: float
     ready_seconds: float
     validate_seconds: float
     generate_seconds: float
     retire_seconds: float
+    backend: str = "process"
+    close_seconds: float = 5
+    scientific_retry: int = 0
 
     def __post_init__(self) -> None:
         for value in (self.connect_seconds, self.ready_seconds, self.validate_seconds,
-                      self.generate_seconds, self.retire_seconds):
+                      self.generate_seconds, self.retire_seconds, self.close_seconds):
             if type(value) not in {int, float} or not math.isfinite(value) or value <= 0:
                 raise ProviderConfigurationRejected("NMRPeak runner deadlines must be positive finite seconds")
+        if type(self.backend) is not str or self.backend not in {"process", "thread"}:
+            raise ProviderConfigurationRejected("Scientific backend must be process or thread")
+        if type(self.scientific_retry) is not int or self.scientific_retry != 0:
+            raise ProviderConfigurationRejected("Scientific retries are unsupported; scientific_retry must be zero")
+
+
+def require_qualified_scientific_backend(backend):
+    """Refuse unqualified execution during config admission and host composition."""
+    if backend != "process":
+        raise ProviderConfigurationRejected("Thread execution is not qualified for this deployment; select the process backend")
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,6 +247,7 @@ def _policy(document, shared_project, shared_gid):
             "retire_seconds",
             "validate_seconds",
         },
+        frozenset({"backend", "close_seconds", "scientific_retry"}),
     )
     deadlines = RunnerDeadlines(
         runner["connect_seconds"],
@@ -241,7 +255,11 @@ def _policy(document, shared_project, shared_gid):
         runner["validate_seconds"],
         runner["generate_seconds"],
         runner["retire_seconds"],
+        runner.get("backend", "process"),
+        runner.get("close_seconds", 5),
+        runner.get("scientific_retry", 0),
     )
+    require_qualified_scientific_backend(deadlines.backend)
     if deadlines.retire_seconds < RETIREMENT_SECONDS:
         raise ProviderConfigurationRejected(
             f"runner.retire_seconds must be at least {RETIREMENT_SECONDS} for native TERM, KILL, scratch cleanup and observation"

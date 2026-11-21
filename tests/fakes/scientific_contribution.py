@@ -1,0 +1,77 @@
+"""Run the real declarations with a checkpoint-free stack in an SDK child."""
+
+from pathlib import Path
+from hashlib import sha256
+from importlib.metadata import distribution
+import json
+import os
+import time
+
+from provider_core.scientific import AssetAccess
+
+from nmrpeak_provider.chf_science import ChfContribution
+from nmrpeak_provider.hf_science import HfContribution
+from nmrpeak_provider.scientific_state import PreparedNmrpeakInput
+
+
+def installed_sdk_receipt():
+    installed = distribution("provider-core")
+    return {
+        "direct_url": json.loads(installed.read_text("direct_url.json")),
+        "files": {str(path): sha256(installed.locate_file(path).read_bytes()).hexdigest()
+                  for path in installed.files if str(path).startswith("provider_core/") and str(path).endswith(".py")},
+    }
+
+
+class Stack:
+    def __init__(self, witness):
+        self.witness = witness
+
+    def close(self):
+        with (self.witness / "closed").open("a") as stream:
+            stream.write("closed\n")
+        if (self.witness / "fail_close").exists():
+            raise RuntimeError("fixture scientific close failed")
+
+
+class Runtime:
+    def prepare(self, model_input):
+        return PreparedNmrpeakInput(1, object())
+
+    def generate(self, candidate):
+        return ["CCO"]
+
+
+def initialize_stack(self) -> None:
+    witness = Path(os.environ["NMRPEAK_FIXTURE_WITNESS"])
+    self.stack = Stack(witness)
+    self.runtime = Runtime()
+    (witness / "sdk.json").write_text(json.dumps(installed_sdk_receipt(), sort_keys=True))
+    with (witness / "loads").open("a") as stream:
+        stream.write("loaded\n")
+    if (witness / "block_initialization").exists():
+        deadline = time.monotonic() + 5
+        while not (witness / "release_initialization").exists():
+            if time.monotonic() >= deadline:
+                raise TimeoutError("fixture initialization barrier was not released")
+            time.sleep(0.005)
+    if (witness / "fail_initialization").exists():
+        raise RuntimeError("fixture partial initialization failed")
+
+
+class CheckpointFreeHf(HfContribution):
+    def initialize(self, *, assets: AssetAccess) -> None:
+        initialize_stack(self)
+
+
+class CheckpointFreeChf(ChfContribution):
+    def initialize(self, *, assets: AssetAccess) -> None:
+        initialize_stack(self)
+
+
+def construct_hf(*, startup):
+    return CheckpointFreeHf(checkpoint_ref=startup["checkpoint_ref"])
+
+
+def construct_chf(*, startup):
+    return CheckpointFreeChf(checkpoint_ref=startup["checkpoint_ref"])

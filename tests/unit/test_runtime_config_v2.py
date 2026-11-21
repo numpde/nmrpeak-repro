@@ -45,6 +45,26 @@ RUNTIME = provider_config.render_provider_runtime_config(
 
 
 class RuntimeConfigTests(unittest.TestCase):
+    def test_scientific_policy_roundtrip_and_retry_refusal(self):
+        configured = provider_config.decode_provider_runtime_config(RUNTIME)
+        self.assertEqual(configured.policy.runner.backend, "process")
+        self.assertEqual(configured.policy.runner.scientific_retry, 0)
+        self.assertEqual(configured.policy.runner.close_seconds, 5)
+        explicit = TEMPLATE.replace(b"[runner]", b'[runner]\nbackend = "process"\nclose_seconds = 7\nscientific_retry = 0')
+        policy = provider_config.decode_provider_template(explicit)
+        rendered = provider_config.render_provider_runtime_config(
+            policy, frozen_generation_id=FROZEN_ID, api_proxy_socket="/route/proxy.sock", outbox_socket="/outbox.sock",
+        )
+        self.assertEqual(provider_config.decode_provider_runtime_config(rendered).policy.runner, policy.runner)
+        with self.assertRaisesRegex(provider_config.ProviderConfigurationRejected, "Thread execution is not qualified"):
+            provider_config.decode_provider_template(explicit.replace(b'backend = "process"', b'backend = "thread"'))
+        with self.assertRaisesRegex(provider_config.ProviderConfigurationRejected, "Thread execution is not qualified"):
+            provider_config.decode_provider_runtime_config(rendered.replace(b'backend = "process"', b'backend = "thread"'))
+        for field in (b"scientific_retry = 1", b"scientific_retry = true", b'backend = "auto"',
+                      b'backend = []', b'backend = {}', b"close_seconds = 0", b"close_seconds = inf"):
+            with self.subTest(field=field), self.assertRaises(provider_config.ProviderConfigurationRejected):
+                provider_config.decode_provider_template(TEMPLATE.replace(b"[runner]", b"[runner]\n" + field))
+
     def test_operator_example_and_generated_runtime(self):
         raw = (Path(__file__).parents[2] / "config/provider.toml.example").read_bytes()
         self.assertEqual(provider_config.decode_provider_template(raw).shared_project, "replace-me")

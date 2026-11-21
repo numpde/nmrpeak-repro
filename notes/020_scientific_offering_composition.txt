@@ -1,0 +1,149 @@
+SDK scientific offering composition and retained startup deadline
+================================================================
+
+Scope
+-----
+An internal composition owner retains the SDK process host before model startup,
+selects HF/CHF Contribution metadata, records an explicit conservative fault
+withdrawal, and observes the original SDK retirement control. No provider-owned
+scientific framing, operation executor, cleanup task or replacement is added.
+The service entry point has not been switched to this owner. Note 019's full
+service qualification gaps remain open.
+
+Configuration declares backend, scientific close allowance and zero scientific
+retry. Process is the default. Configuration admission and direct host composition
+share one refusal for unqualified thread execution; the old active entry point
+cannot silently ignore a configured thread choice. Nonzero or boolean retry
+settings are refused. Close allowance defaults to five seconds; it is not a
+promise that settlement finishes in that interval. Native retirement retains its
+separate allowance. Neither configured limits nor these tests qualify payload fit.
+
+The original connection deadline begins before lifetime-lock admission. Passing
+it to the SDK native session prevents lock polling or delayed start from renewing
+it. Model initialization retains the existing aggregate host-start allowance;
+the native setup cap does not expire later initialization or retirement.
+
+SDK correction and identified artifact
+--------------------------------------
+Isolated SDK branch: /tmp/nmrpeak-sdk-lease, codex/nmrpeak-scientific-lease.
+Source commit: 384faf4639f4d68c53845b22f637b8e1eefc78cd.
+The main SDK checkout's tracked work was not edited or merged.
+
+RunnerSession accepts optional startup_not_after, an absolute time.monotonic()
+setup cap. Its existing connection/greeting deadline uses the earliest of this
+cap, the caller deadline and relative startup allowance. No subclass or private
+field mutation is required in the provider. Retirement clocks are unchanged.
+
+Canonical package: /tmp/nmrpeak-sdk-startup-package.
+  wheel SHA-256:
+    fcffe494e9786503c0de182d638dc949c9e49be7dd27ec05649a5d6069085a91
+  release record SHA-256:
+    da655acb81024b6305ac0d783a1306ae109da27f8258f6537973e24a1d0c18f2
+
+Installed tagged wheel: provider_core-0.6.20-1g384faf46-py3-none-any.whl.
+  SHA-256:
+    594f71b20a16344ad4013e31c1c5a96b72664303a2c2dfb7d363573dc5672eb6
+  derivation record SHA-256:
+    03fc56d7b8aaa6e224efea552b17025fa2ce0fd468f992d8e656e39ff9a92bdb
+
+/tmp/nmrpeak-sdk-startup-buildtag.py derives that distinct flat-pool member from
+canonical bytes. Only WHEEL (Build field) and RECORD change; every RECORD entry
+is checked. Derivation record and wheel are in /tmp/nmrpeak-sdk-startup-tagged.
+The existing same-version wheelhouse members remain untouched. Provider source,
+API and native dependency pins select these exact tagged bytes.
+
+Commands and observations
+--------------------------
+All Make commands below used DOCKER_CONTEXT=science and
+WHEELHOUSE=/home/ra/Downloads/wheelhouse. SDK tests additionally used PRIVACY_TESTS=0.
+Repository checks stayed enabled, deferred and excluded; no aggregate repository
+lane was invoked.
+
+SDK maintained commands, from the isolated worktree:
+  make tests/unit/provider-core tests/native/provider-core
+    /tmp/nmrpeak-sdk-startup-cap-tests.log
+    1120 unit tests: 92 skips; both native phases: 200 passing each.
+  make tests/unit/provider-core TEST_PATTERN=test_runner_startup.py
+    /tmp/nmrpeak-sdk-startup-cap-focused.log
+    13 passing after the final greeting witness correction.
+  make tests/contract/provider-core tests/integration/provider-core
+    /tmp/nmrpeak-sdk-startup-contract-integration.log
+    18 contract tests: two skips; 439 integration tests: 30 skips.
+  make package/build OUTPUT=/tmp/nmrpeak-sdk-startup-package
+    /tmp/nmrpeak-sdk-startup-package-build.log
+    Built clean committed source 384faf46 and the canonical artifacts above.
+
+The greeting test initially could confuse Future.result observer timeout with
+expiry of the underlying connect operation. Independent review caught this;
+the final test requires original Future completion and exact exception identity.
+The focused passing run covers that strengthened witness.
+
+Provider maintained test image:
+  make test-image/base/build NETWORK_INTERFACE=system
+    /tmp/nmrpeak-sdk-startup-provider-base-build.log
+  tag: nmrpeak-repro/python-test:
+    804d98d1aabe2ae7f0c4bc9fe3c045ed815985b884ad1dec96dbc228a6df015d
+  inspected image ID:
+    sha256:38be7a32a96e70fae3dba07ca42f834c60c34ccb871d184f425e807bce21ade8
+
+Installed readback is independent of a matching parent/child claim:
+  python3 -B /tmp/nmrpeak-sdk-startup-read-installed.py
+  python3 -B /tmp/nmrpeak-sdk-startup-verify-installed.py
+The first records the actual Docker command/image and installed SDK map. It grants
+no source/checkpoint mounts or network and runs against the read-only test image.
+The second compares every one of 138 installed SDK Python files directly to the
+selected wheel's member hashes and checks installed archive provenance. Results:
+  /tmp/nmrpeak-sdk-startup-installed-sdk.json
+  /tmp/nmrpeak-sdk-startup-test-image.json
+  /tmp/nmrpeak-sdk-startup-installed-command.json
+  /tmp/nmrpeak-sdk-startup-installed-verification.json
+The native composition tests additionally compare each real child's complete SDK
+Python map and recorded wheel hash to the parent installation and source pin.
+
+Provider testing and failures
+-----------------------------
+Initial invocation found the exact local test base absent; the maintained build
+created it. The first process fixture changed initialize in its constructor,
+after SDK declarations had compiled it. That run failed with three errors:
+  /tmp/nmrpeak-scientific-offering-unit-2.log (500 tests, one skip).
+Declared fixture subclasses corrected the initialization boundary:
+  /tmp/nmrpeak-scientific-offering-unit-3.log (500 tests, one skip, passing).
+A later tightened assertion incorrectly expected RemoteScienceError for the
+whitelisted built-in RuntimeError. Its run failed with one error:
+  /tmp/nmrpeak-scientific-offering-validation.log (501 tests, one skip).
+That traceback did not establish a separate retirement failure. The corrected
+assertion requires RuntimeError and the injected initialization message:
+  /tmp/nmrpeak-scientific-offering-validation-2.log
+  501 unit tests, one skip; 53 integrations passing on the prior SDK candidate.
+
+On the startup-cap candidate:
+  /tmp/nmrpeak-sdk-startup-provider-validation.log
+    505 unit tests, one skip; 53 integrations passing.
+  /tmp/nmrpeak-sdk-startup-provider-unit-final.log
+    505 unit tests, one skip, passing with parent/child installation receipts.
+Final configuration admission and overdue/cancelled-control checks:
+  make test/unit test/integration
+  /tmp/nmrpeak-sdk-startup-offering-final.log
+    506 unit tests, one ACL skip; 53 integrations passing, exit zero.
+
+Proof boundaries
+-----------------
+Checkpoint-free subclasses inherit real scientific operation declarations but
+use a small fixture stack. Native tests use the actual installed SDK supervisor,
+process worker and host. They check each family's separate child PID, allocation
+and single initialization across two analyses; exact partial-startup cause and
+cleanup; startup waiter cancellation; original lock/start deadline; endpoint
+refusal; conservative first-fault withdrawal; and scientific-close failure while
+native scratch is released. A separate cleanup-control test exercises overdue
+observation/cancellation without claiming physical process behavior from a fake.
+
+Families run sequentially here. Constant fixture output and opaque prepared state
+prove neither science nor request-history independence. These are composition
+checks, not real-checkpoint service tests, production resource/grant proofs,
+sibling responsiveness or delivery-handoff qualification. Earlier production
+image receipts identify the earlier SDK candidate and cannot qualify new images.
+
+Still required: connect the actual service to this owner and SDK Submissions,
+remove displaced scientific ownership, preserve known outcomes/result handoffs,
+implement healthy sibling availability within chosen enforced budgets, and finish
+the real-model scientific, payload, privacy and fault campaign in note 013.

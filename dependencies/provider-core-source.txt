@@ -1,7 +1,7 @@
-# Local SDK candidate built with make package/build from b1b92feff9f467847166dab119324b02146f7b72.
-# Source build record SHA-256: c424543557eb32557078739b76f5203556926bfebabaf6a246fde085a963a280
-# Source wheel SHA-256: c32e3a3f49c86949e54f04b12b8c6c6468b37b7afbe1af4d7f20ff0cabf97aa9
-# Build tag 1gb1b92fef changes only WHEEL/RECORD; derivation record SHA-256:
-# 503e7567fc967ba0596affc000180b56d0cd162900f1ed8cb89c03887e79a4d3 (note 018).
-provider-core @ file:///wheelhouse/provider_core-0.6.20-1gb1b92fef-py3-none-any.whl \
-    --hash=sha256:4e85d72a1910843474f660d7824993f979b163120b59f49bbc5cfc7f14a8d466
+# Local SDK candidate built with make package/build from 384faf4639f4d68c53845b22f637b8e1eefc78cd.
+# Source build record SHA-256: da655acb81024b6305ac0d783a1306ae109da27f8258f6537973e24a1d0c18f2
+# Source wheel SHA-256: fcffe494e9786503c0de182d638dc949c9e49be7dd27ec05649a5d6069085a91
+# Build tag 1g384faf46 changes only WHEEL/RECORD; derivation record SHA-256:
+# 03fc56d7b8aaa6e224efea552b17025fa2ce0fd468f992d8e656e39ff9a92bdb (note 020).
+provider-core @ file:///wheelhouse/provider_core-0.6.20-1g384faf46-py3-none-any.whl \
+    --hash=sha256:594f71b20a16344ad4013e31c1c5a96b72664303a2c2dfb7d363573dc5672eb6

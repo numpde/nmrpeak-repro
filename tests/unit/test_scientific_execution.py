@@ -1,0 +1,310 @@
+"""Compose retained offerings with the installed SDK's real process owner.
+
+The stack is checkpoint-free: these tests prove composition and ownership, not
+scientific parity, production grants or actual service availability.
+"""
+
+from contextlib import contextmanager
+from dataclasses import replace
+import asyncio
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+from provider_core.contribution import NoInput
+from provider_core.diagnostics import failure_evidence
+from provider_core.hosting import CapacityUnavailable, CleanupObservation, Failure, settle_cleanup
+from provider_core.runner import LOCK_NAME
+from provider_core.runner_session import RunnerStartupUnavailable
+from provider_core.submission import Submission
+
+from nmrpeak_provider.nmrpeak_science import GeneratedCandidates, NmrpeakContribution
+from nmrpeak_provider.provider_config import RunnerDeadlines
+from nmrpeak_provider.scientific_execution import ScientificOffering, prepare_scientific_offering
+from tests.fakes.native_runner import lane_contract
+from tests.fakes.scientific_contribution import CheckpointFreeHf, CheckpointFreeChf, installed_sdk_receipt
+
+
+DEADLINES = RunnerDeadlines(5, 5, 5, 5, 10, close_seconds=1)
+
+
+@contextmanager
+def process_owner(name):
+    facts, _, _, model_input = lane_contract(name)
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        endpoint = root / "session.sock"
+        (root / LOCK_NAME).touch(mode=0o600)
+        scratch, status, witness = (root / part for part in ("scratch", "status", "witness"))
+        for path in (scratch, status, witness):
+            path.mkdir(mode=0o700)
+        with (root / "owner.log").open("wb") as log:
+            owner = subprocess.Popen([
+                sys.executable, "-m", "provider_core.runner", "--role", facts.identity.runner_ref,
+                "--socket", str(endpoint), "--scratch", str(scratch), "--status-directory", str(status),
+                "--owner-session-lifetime", "--startup-seconds", "5", "--terminate-seconds", "0.1",
+                "--kill-seconds", "0.1", "--cleanup-seconds", "1", "--",
+                sys.executable, "-m", "provider_core.process_worker",
+            ], env=dict(os.environ, NMRPEAK_FIXTURE_WITNESS=str(witness)), stdout=log, stderr=log)
+            try:
+                yield endpoint, scratch, witness, SimpleNamespace(result_facts=facts), model_input
+            finally:
+                owner.send_signal(signal.SIGTERM)
+                try:
+                    owner.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    owner.kill()
+                    owner.wait(timeout=5)
+                    raise AssertionError("Fixture containment killed an unsettled native owner")
+
+
+class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
+    async def call(self, offering, analysis, method, *, scientific_input=NoInput(), states=None):
+        call = offering.call(method)
+        submission = Submission.from_call(
+            analysis_executor=analysis, call_binding=call, scientific_input=scientific_input,
+            states={} if states is None else states,
+            reservation_ref=analysis.reservation(allocation=offering.hosted.allocation),
+            operation_policy=offering.operation_policy("running"),
+        )
+        operation = submission.submit()
+        observation = await submission.wait()
+        result = observation.require_result()
+        value = call.decode_result(await operation.read_result(result))
+        state = (await NmrpeakContribution.prepared.reference(call, operation)
+                 if call.description.state_outputs else None)
+        await settle_cleanup(operation.release_result(result))
+        return value, state
+
+    async def test_both_offerings_reuse_one_sdk_allocation_then_retire_without_replacement(self):
+        for name in ("hf", "chf"):
+            with self.subTest(name=name), process_owner(name) as (endpoint, scratch, witness, generation, model_input):
+                offering = await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+                offering.contribution_type = CheckpointFreeHf if name == "hf" else CheckpointFreeChf
+                offering.constructor = "tests.fakes.scientific_contribution:construct_" + name
+                self.assertFalse(offering.available)
+                try:
+                    await offering.start()
+                    receipt = json.loads((witness / "sdk.json").read_text())
+                    self.assertEqual(receipt, installed_sdk_receipt())
+                    source_pin = (Path(__file__).parents[2] / "dependencies/provider-core-source.txt").read_text()
+                    (expected,) = re.findall(r"--hash=sha256:([0-9a-f]{64})", source_pin)
+                    self.assertEqual(receipt["direct_url"]["archive_info"]["hashes"]["sha256"], expected)
+                    allocation = offering.hosted.allocation
+                    process_id = offering.host.process_id
+                    self.assertNotEqual(process_id, os.getpid())
+                    for _ in range(2):
+                        analysis = offering.open_analysis()
+                        try:
+                            report, state = await self.call(
+                                offering, analysis, offering.contribution_type.prepare, scientific_input=model_input,
+                            )
+                            self.assertEqual(report.token_count, 1)
+                            generated, _ = await self.call(
+                                offering, analysis, NmrpeakContribution.generate,
+                                states={NmrpeakContribution.candidate: state},
+                            )
+                            self.assertEqual(generated, GeneratedCandidates(("CCO",)))
+                        finally:
+                            await settle_cleanup(analysis.close())
+                        self.assertTrue(offering.available)
+                        self.assertEqual(offering.hosted.allocation, allocation)
+                        self.assertEqual(offering.host.process_id, process_id)
+                    self.assertEqual((witness / "loads").read_text().splitlines(), ["loaded"])
+                    first, later = RuntimeError("first fault"), RuntimeError("later fault")
+                    offering.withdraw(first)
+                    offering.withdraw(later)
+                    self.assertIs(offering.withdrawal_cause, first)
+                    self.assertFalse(offering.available)
+                    with self.assertRaises(RuntimeError):
+                        offering.open_analysis()
+                finally:
+                    await offering.retire()
+                self.assertTrue(offering.retirement_requested)
+                self.assertTrue(offering.retirement_confirmed)
+                self.assertFalse(offering.available)
+                self.assertEqual((witness / "closed").read_text().splitlines(), ["closed"])
+                self.assertEqual(list(scratch.iterdir()), [])
+                with self.assertRaises(CapacityUnavailable):
+                    offering.host.open_analysis(allocations=frozenset({allocation}))
+                await offering.retire()
+                self.assertEqual((witness / "closed").read_text().splitlines(), ["closed"])
+
+    async def test_failed_startup_closes_partial_stack_under_sdk_ownership(self):
+        with process_owner("hf") as (endpoint, scratch, witness, generation, _):
+            (witness / "fail_initialization").touch()
+            offering = await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+            offering.contribution_type = CheckpointFreeHf
+            offering.constructor = "tests.fakes.scientific_contribution:construct_hf"
+            try:
+                with self.assertRaisesRegex(RuntimeError, "fixture partial initialization failed"):
+                    await offering.start()
+                self.assertFalse(offering.available)
+            finally:
+                await offering.retire()
+            self.assertTrue(offering.retirement_confirmed)
+            self.assertEqual((witness / "loads").read_text().splitlines(), ["loaded"])
+            self.assertEqual((witness / "closed").read_text().splitlines(), ["closed"])
+            self.assertEqual(list(scratch.iterdir()), [])
+
+    async def test_unqualified_thread_backend_is_refused_before_native_resources(self):
+        with self.assertRaisesRegex(ValueError, "Thread execution is not qualified"):
+            await prepare_scientific_offering(
+                "/missing/endpoint.sock", None, replace(DEADLINES, backend="thread"),
+            )
+
+    async def test_cancelled_startup_waiter_keeps_original_sdk_start_for_cleanup(self):
+        with process_owner("hf") as (endpoint, scratch, witness, generation, _):
+            (witness / "block_initialization").touch()
+            offering = await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+            offering.contribution_type = CheckpointFreeHf
+            offering.constructor = "tests.fakes.scientific_contribution:construct_hf"
+            starting = asyncio.create_task(offering.start())
+            try:
+                async with asyncio.timeout(2):
+                    while not (witness / "loads").exists():
+                        await asyncio.sleep(0.01)
+                starting.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await starting
+                self.assertFalse(offering.available)
+            finally:
+                (witness / "release_initialization").touch()
+                await offering.retire()
+            self.assertTrue(offering.retirement_confirmed)
+            self.assertEqual((witness / "loads").read_text().splitlines(), ["loaded"])
+            self.assertEqual((witness / "closed").read_text().splitlines(), ["closed"])
+            self.assertEqual(list(scratch.iterdir()), [])
+
+    async def test_scientific_close_failure_remains_distinct_from_native_scratch_release(self):
+        with process_owner("chf") as (endpoint, scratch, witness, generation, _):
+            (witness / "fail_close").touch()
+            offering = await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+            offering.contribution_type = CheckpointFreeChf
+            offering.constructor = "tests.fakes.scientific_contribution:construct_chf"
+            await offering.start()
+            with self.assertRaises(Exception) as caught:
+                await offering.retire()
+            self.assertIn("fixture scientific close failed", json.dumps(failure_evidence(caught.exception, secrets=())))
+            self.assertTrue(offering.retirement_requested)
+            self.assertFalse(offering.retirement_confirmed)
+            self.assertFalse(offering.available)
+            self.assertTrue(offering.host.session.retirement.scratch_released)
+            self.assertEqual(list(scratch.iterdir()), [])
+            with self.assertRaises(RuntimeError):
+                offering.open_analysis()
+
+    async def test_deferred_start_cannot_acquire_child_after_original_connect_deadline(self):
+        with process_owner("hf") as (endpoint, scratch, witness, generation, _):
+            offering = await prepare_scientific_offering(
+                str(endpoint), generation, replace(DEADLINES, connect_seconds=0.1),
+            )
+            offering.contribution_type = CheckpointFreeHf
+            offering.constructor = "tests.fakes.scientific_contribution:construct_hf"
+            try:
+                await asyncio.sleep(0.2)
+                with self.assertRaises(RunnerStartupUnavailable):
+                    await offering.start()
+                self.assertFalse(offering.host.session.control_connected)
+                self.assertFalse((witness / "loads").exists())
+            finally:
+                await offering.retire()
+            self.assertTrue(offering.retirement_confirmed)
+            self.assertEqual(list(scratch.iterdir()), [])
+
+    async def test_lock_admission_and_deferred_start_share_one_connect_deadline(self):
+        facts, _, _, _ = lane_contract("hf")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            preparing = asyncio.create_task(prepare_scientific_offering(
+                str(root / "session.sock"), SimpleNamespace(result_facts=facts),
+                replace(DEADLINES, connect_seconds=1),
+            ))
+            await asyncio.sleep(0.6)
+            (root / LOCK_NAME).touch(mode=0o600)
+            offering = await preparing
+            try:
+                await asyncio.sleep(0.6)
+                with self.assertRaises(RunnerStartupUnavailable):
+                    await asyncio.wait_for(offering.start(), timeout=0.3)
+            finally:
+                await offering.retire()
+            self.assertTrue(offering.retirement_confirmed)
+
+    async def test_endpoint_admission_refuses_malformed_resources_and_expired_lock_wait(self):
+        facts, _, _, _ = lane_contract("hf")
+        generation = SimpleNamespace(result_facts=facts)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            endpoint, lock = root / "session.sock", root / LOCK_NAME
+            with self.assertRaisesRegex(TimeoutError, "original connect deadline"):
+                await prepare_scientific_offering(str(endpoint), generation, replace(DEADLINES, connect_seconds=0.01))
+            endpoint.touch(mode=0o600)
+            with self.assertRaisesRegex(ValueError, "Unix socket"):
+                await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+            endpoint.unlink()
+            lock.touch(mode=0o644)
+            with self.assertRaisesRegex(ValueError, "owner-only regular file"):
+                await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+            lock.unlink()
+            lock.symlink_to(root / "missing-target")
+            with self.assertRaises(OSError):
+                await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+
+    async def test_cleanup_failure_retains_original_control_and_cannot_authorize_reuse(self):
+        failure = RuntimeError("independent scientific close failure")
+
+        class FailedCleanup:
+            async def observe(self, *, after, wait_seconds):
+                return CleanupObservation(1, True, False, (Failure("close", failure),))
+
+        host = SimpleNamespace(retire=Mock(return_value=FailedCleanup()))
+        facts, _, _, _ = lane_contract("hf")
+        offering = ScientificOffering(SimpleNamespace(result_facts=facts), host, DEADLINES)
+        for _ in range(2):
+            with self.assertRaises(RuntimeError) as caught:
+                await offering.retire()
+            self.assertIs(caught.exception, failure)
+            self.assertTrue(offering.retirement_requested)
+            self.assertFalse(offering.retirement_confirmed)
+            self.assertFalse(offering.available)
+        host.retire.assert_called_once_with()
+
+    async def test_overdue_cancelled_retirement_observes_original_control_to_settlement(self):
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        class PendingCleanup:
+            async def observe(self, *, after, wait_seconds):
+                if after is None:
+                    return CleanupObservation(1, False, True, ())
+                entered.set()
+                await release.wait()
+                return CleanupObservation(2, True, True, ())
+
+        host = SimpleNamespace(retire=Mock(return_value=PendingCleanup()))
+        facts, _, _, _ = lane_contract("hf")
+        offering = ScientificOffering(SimpleNamespace(result_facts=facts), host, DEADLINES)
+        retiring = asyncio.create_task(offering.retire())
+        try:
+            await asyncio.wait_for(entered.wait(), timeout=1)
+            self.assertTrue(offering.retirement_requested)
+            self.assertFalse(offering.retirement_confirmed)
+            retiring.cancel()
+            await asyncio.sleep(0)
+            self.assertFalse(retiring.done())
+        finally:
+            release.set()
+        with self.assertRaises(asyncio.CancelledError):
+            await retiring
+        await offering.retire()
+        self.assertTrue(offering.retirement_confirmed)
+        self.assertFalse(offering.available)
+        host.retire.assert_called_once_with()
