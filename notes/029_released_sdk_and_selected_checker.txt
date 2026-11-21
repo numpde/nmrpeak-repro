@@ -1,0 +1,45 @@
+Released SDK acquisition and selected checker provenance
+========================================================
+
+The release obtained during selector qualification was v0.6.20:
+  https://github.com/numpde/nmr-provider-tools/releases/tag/v0.6.20
+Published: 2026-11-20T23:03:55Z.
+Source commit: 431ad1e81ca32498b1c0f05a429bfb789864cc03.
+Annotated tag object: 5a1cbdfed1bf3603cf28e6cd1413c7f201c1ba9f.
+
+Ten release assets were obtained from existing local release artifacts after
+checking each asset's size and SHA256 against live GitHub release metadata.
+Acquisition evidence and assets:
+  /tmp/nmrpeak-latest-sdk-release.json
+  /tmp/nmrpeak-sdk-release-v0.6.20/verified-assets.json
+  /tmp/nmrpeak-sdk-release-v0.6.20/
+Released provider_core-0.6.20-py3-none-any.whl SHA256:
+  5ad56fe11a0ff22599d0ade0378ba369cb7e8d4e5ae766985e8c5b9a646e067c
+
+Obtaining that release did not replace the installed runtime candidate.
+The parent/child runtime pin remains SDK source:
+  384faf4639f4d68c53845b22f637b8e1eefc78cd
+Wheel: provider_core-0.6.20-1g384faf46-py3-none-any.whl
+SHA256: 594f71b20a16344ad4013e31c1c5a96b72664303a2c2dfb7d363573dc5672eb6
+
+Selected checks used the current SDK checkout as explicitly requested, independent
+of both release acquisition and runtime installation. Selector source commit:
+  44c7ef5228f56fe789d0c28ce2c267f7bdd3e1f3
+Prepared immutable checker image:
+  sha256:c9f1b65c98c217a4a572076fbfd7805ff75dc4ef532b7961abd1a69ce7dadcc4
+No parallel image preparation or runtime pin change was needed.
+
+The original ten-file type-requirement invocation was rerun after the selector
+commit; its report is /tmp/nmrpeak-selected-type-requirement-checks.html.
+After reviewed policy admission and semantic dispatch corrections, six binding
+module findings remained in /tmp/nmrpeak-selected-type-requirement-reviewed.html.
+The later fifteen-file invocation adds the related HF/CHF binding/runtime files;
+its twelve findings and source revision are recorded in note 028. Different file
+sets explain these counts; neither report establishes a green repository suite.
+
+Selector limits: one explicitly selected detector; generic python_sources
+consumers; explicit relative .py paths mounted individually read-only. No consumer
+repository discovery. SDK-layout checks are outside this selection mode.
+Whitespace, commas, traversal, symlinks and private/generated paths are rejected.
+SDK campaign privacy tests were disabled with PRIVACY_TESTS=0 as requested;
+this does not waive focused disclosure obligations for runtime qualification.
