@@ -1,0 +1,118 @@
+Scientific cleanup progress and current contract validation
+==========================================================
+
+The composition root requests every original model retirement before observing
+any. A pending HF retirement cannot prevent CHF cleanup from starting, and the
+reverse direction is covered. Synchronous request failures retain their original
+causes and cannot skip the sibling or trigger an implicit request retry. Identity
+exclusion remains held until required settlement is confirmed.
+
+The analysis adapter observes original result-release cleanup controls, including
+their overdue flags, before joining settlement. Overdue release requests retirement
+of the original allocation. Receiver acceptance still precedes result release and
+analysis close; canceled observers do not restart acceptance or cleanup.
+
+This also applies while preparation is running. An overdue preparation-report
+release cannot silently block indefinitely without escalation. If release settles
+late after allocation retirement starts, preparation returns a known reporting
+failure rather than a usable handle for that retiring allocation. Original release
+failure remains original failure; the preparation's known scientific completion
+and the fact that generation did not start remain distinct.
+
+The existing live-success helper now requires current HF/CHF Contribution contract
+IDs. It accepts exact canonical current results and rejects archived and sibling
+contracts. Immutable checkpoint releases and historical generation identities are
+unchanged; historical reads do not authorize current execution.
+
+Validation and corrections
+---------------------------
+Maintained commands, always with these command-line inputs:
+make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+make test/unit test/integration DOCKER_CONTEXT=science \
+    WHEELHOUSE=/home/ra/Downloads/wheelhouse
+
+/tmp/nmrpeak-retirement-request-unit.log: 484 tests total, one ACL skip.
+/tmp/nmrpeak-result-cleanup-unit.log: 486 tests total, one ACL skip.
+
+/tmp/nmrpeak-current-contract-unit-integration.log preserves the first integration
+failure. The identity-lifetime test's fake offering lacked request_retirement;
+the fixture now implements that existing production interface. Production does
+not probe for or substitute a legacy interface.
+
+/tmp/nmrpeak-preparation-release-unit-integration.log preserves an initial test
+failure: the new regression incorrectly expected arbitrary OSError text in SDK
+failure evidence. SDK omission of arbitrary local exception text is unchanged.
+The final regression checks the original EIO diagnosis in returned safe evidence,
+known preparation completion, offering withdrawal and absence of generation.
+
+The five additional provider regressions cover sibling cleanup progress in both
+directions, request failure, overdue result release, receiver/cancellation ordering,
+and overdue preparation release ending in failure or late settlement. They use
+the existing checkpoint-free process fixture. Held release replies are deterministic
+provider injections; these tests do not prove native release timeout or successful
+scientific close after forced termination. SDK mechanism campaigns were not
+repeated for this unchanged SDK candidate.
+
+Remaining qualification
+------------------------
+No new real-checkpoint calculation, actual-service fault campaign, or live API job
+is claimed. Earlier installed model/service observations retain their identified
+artifacts and applicability limits. Current source fixes do not replace installed
+proof of child death after report possession but before enqueue, exact retained
+delivery, lost acknowledgement, runtime unresponsiveness, worker grants, disclosure
+or largest supported payload fit.
+
+The original SDK owns state isolation, result identity, no replay and native lease
+mechanics. Reuse those proofs where applicable instead of adding provider copies.
+Scientific numerical behavior, SDK pins and deployment resource limits are
+unchanged. Repository checks remain enabled, deferred and excluded.
+No push or deployment.
+
+Final source and validation artifacts
+-------------------------------------
+Runtime source: 947f58bde8eb8b4e7cb5dbf743962b1a78a2a587.
+Implementation commits: 9e6314e, 359aa6f, cb89a43, 6c4b26d, 947f58b.
+Runtime-fix validation log:
+/tmp/nmrpeak-preparation-release-green-unit-integration.log
+Source snapshot:
+sha256:4f7f56691874a568d2bd1c69c48eb94bf61451709da0ce38b9299cbc1134558a
+Unit: 487 tests total, one named-user ACL skip; OK.
+Integration: 51 tests; OK. Both real-flock identity-lifetime cases pass.
+
+make provider/image/build DOCKER_CONTEXT=science \
+    WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Build completed successfully from the clean final source.
+Log: /tmp/nmrpeak-cleanup-progress-parent-build.log
+Parent image:
+sha256:3353f1f1e36d46f99a3e942bc4fb1d1bb7dbd1f2c56cf4368c220a57654d0857
+Image input:
+sha256:775ae2d82564f769dc1f173af0a8bd84ac270fa704bfe7f836fa7fb07fb275c9
+This build checks installed provider imports and dependencies. No additional
+installed import probe or actual-service run is claimed for this image.
+HF/CHF scientific image code and exact SDK pins are unchanged from note026.
+SDK source: 384faf4639f4d68c53845b22f637b8e1eefc78cd.
+Wheel: provider_core-0.6.20-1g384faf46-py3-none-any.whl
+SHA256: 594f71b20a16344ad4013e31c1c5a96b72664303a2c2dfb7d363573dc5672eb6
+
+Raw artifact digest index: /tmp/nmrpeak-cleanup-progress-artifacts.json
+SHA256: b53ef8114e747428efdbf7a7d5188ec0e455f8f9f2be031ac03e812d1714ce4b
+
+Behavioral test revision
+--------------------------
+Test-only commit: 9834665.
+The existing migration tests now use worker witnesses and returned outcomes in
+place of submission-list checks, failure-handler spies and repeated call counts.
+Two invented cleanup-control tests repeating SDK settlement mechanics are removed.
+The cancellation regression blocks actual scientific close and verifies actual
+close completion, refusal to reopen the offering, and released scratch storage.
+The receiver regression holds the original execute receiver, reads its real result
+successfully while acceptance is pending, and verifies that cleanup subsequently
+makes that result unavailable. It no longer manufactures a second consumer.
+
+make test/unit DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Log: /tmp/nmrpeak-behavior-tests-unit.log
+486 tests total, one host-ACL skip; OK. Net 78 test lines removed.
+The earlier 51-test integration pass predates this test-only revision; production
+and integration fixture code are unchanged. No repeated build or integration lane
+is claimed for the revised tests. SDK, process worker, scientific declarations,
+permission/rejection cases and physical no-replay witnesses remain unchanged.
