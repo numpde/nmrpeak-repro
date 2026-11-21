@@ -1,0 +1,86 @@
+Scientific SDK service cutover: qualification still open
+========================================================
+
+Baseline: b8028f1875093282029e0c3aff15155f17985ff4, 2026-11-21.
+Contract: notes/013_scientific_sdk_end_state.txt, all six criteria and its
+qualification obligations. Earlier component acceptance does not establish
+this service end state.
+
+Three fresh independent readers assessed separate criteria against this
+baseline and inspected retained raw artifacts. Their end-state ratings were:
+  1. Correct HF/CHF calculations:                        5/10
+  2. Prepared input and persistent model ownership:     7/10
+  3. Execution authority and authorized effects:        3/10
+  4. Truthful outcomes and complete handoffs:           4/10
+  5. Independent offerings within explicit budgets:    2/10
+  6. Installed code and deliberate worker grants:      5/10
+
+These are separate assessments, not an average or a completion gate in place
+of evidence. No reviewer executed models or inspected historical containers
+live. Each checked source and retained receipts/logs; checksum/source-map
+verification was independently repeated. Reviewers received no target scores
+or earlier verdicts. They could challenge the scope and criteria.
+
+Observed blockers
+------------------
+The actual entry point still constructs custom RunnerSession instances and
+NmrpeakAnalysisSession still calls their private validate/generate protocol.
+The installed Contribution witnesses bypass this service adapter. SDK
+Contribution declarations and direct model calls are real, but service
+cutover has not occurred.
+
+families/nmrpeak/runner_worker.py puts generation and result encoding inside
+one try block. Both failures emit the same FailedFrame. The consumer loses
+whether calculation completed before encoding failed. This contradicts the
+required scientific/reporting outcome distinction.
+
+provider_process.py raises when either lane retires inside the shared
+TaskGroup. Its sibling then stops. Startup also requires both children before
+publishing readiness. Announcements are static. Offering-local withdrawal
+and healthy-sibling continuation therefore remain unimplemented.
+
+Installed real-model witnesses cover small/medium/small generation with one
+load, rejected and abandoned preparations, exact tensor custody and six exact
+ordered reference outputs. They do not prove the four structured/prose routes
+through the actual service. The existing long reference cases remain unrun
+by this witness. Synthetic references establish calculation parity, not
+chemical accuracy; missing molecular ground truth does not itself block this
+port.
+
+Provenance probes cover cross-family state, closed analyses and retired-host
+refusal. They do not isolate old state presented to a fresh same-family
+allocation. Service cancellation/history and complete report possession before
+child death and delivery enqueue remain unproved. Fake scientific channels
+in existing shared-delivery tests cannot establish installed child behavior.
+
+The baseline separate limits total 17 CPU quotas, 64.25 GiB memory and 576 PIDs;
+they are not an enclosing ceiling or proof of sufficient capacity. The later
+4-CPU/12-GiB-per-child residency probe records configuration, not enforced
+kernel limits or generation/fault responsiveness. Final enclosing resource and
+service response budgets must precede their qualification campaign.
+
+The retained installation receipts identify the exact earlier SDK wheel and
+coherent source bytes. They do not establish complete worker-side environment,
+mount and descriptor grants, denied credential/sibling-resource access, or
+scientific-channel/public/log disclosure under injected faults. The lease
+exec regression is useful bounded proof, not descendant containment.
+
+SDK payload fit remains open: child-local tensor size is not encoded input,
+result or failure-envelope size. The selected SDK allowances and frame overhead
+must be measured at supported extrema. Oversized post-calculation output must
+preserve known completion and never cause recalculation.
+
+Unfinished implementation observed with the baseline
+----------------------------------------------------
+provider_config.py and untracked scientific_execution.py began an SDK offering
+composition but had no service caller. They were not counted as service
+adoption. Initial process-composition tests then exposed a fixture initializer
+patched too late for SDK compilation; explicit fixture subclasses corrected
+that error. A separate review found a real renewed connection allowance after
+waiting for the lifetime lock. That original deadline must survive admission
+and deferred startup before this composition is accepted for use.
+
+Remaining work is the actual service migration and its required installed
+qualification, not a rerating of the completed component as the whole task.
+Repository checks remain enabled, deferred and excluded. No pushing or live
+deployment is authorized by this evidence record.
