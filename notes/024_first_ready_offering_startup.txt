@@ -73,7 +73,7 @@ still requires 240-second startup, 4-second healthy control, 10-second withdrawa
 and 10-second healthy fault overhead qualification through installed real paths.
 These values are not inferred to pass from the component tests.
 
-No new production image, wheel, resource grant or numerical profile is claimed.
+The component tests claim no new production image, wheel, resource grant or numerical profile.
 Resident model count remains two, within the existing separate runner grants;
 concurrent initialization still needs qualification under the selected enclosing
 budget. Pending analysis-cleanup isolation, idle native-death detection and
@@ -82,3 +82,46 @@ can still delay reaching the other owner. Other note013 requirements remain
 open, including installed faults/grants/disclosure, payload fit, complete handoff
 faults and deletion of superseded scientific execution machinery. No push or
 deployment occurred.
+
+Installed normal-path refresh
+-------------------------------
+All three runtime images were built from clean 47b9ebce4f58c9436f26e1d9513fa3966fa86357:
+make provider/image/build DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+make runner/image/build RUNNER=nmrpeak_hf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+make runner/image/build RUNNER=nmrpeak_chf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+Logs: /tmp/nmrpeak-service-47b9ebc-{parent,hf,chf}-build.log. All commands exit zero.
+Parent image: sha256:18c9e0f7442f8f24f36af8f1479d8af2702f52c66e088d88d86feb6dda6c7efc
+HF image: sha256:7272edd6081b266bb19621bcbca17c6d0a76aaa1b9e554d67e73b107d0454628
+CHF image: sha256:5d5aab4042f82c8c5248afee6fc6d769de0653882354f855e01d5ee8c179047e
+The explicit selection is /tmp/nmrpeak-service-47b9ebc-installed-images.json.
+Its SHA256 is d6ef458b65072e22bfaef6b8a2d5fa744cd52f55b73714e7653e1cea9d6cd67f.
+All select SDK source384faf4639f4d68c53845b22f637b8e1eefc78cd, installed wheel
+SHA256 594f71b20a16344ad4013e31c1c5a96b72664303a2c2dfb7d363573dc5672eb6.
+Version alone is not the candidate identity.
+
+make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-service-47b9ebc-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-installed-service-qualification/run-9 DOCKER_CONTEXT=science WHEELHOUSE=/home/ra/Downloads/wheelhouse
+run-9.log: maintained command exits zero. Each image's actual 138 noncache SDK
+members match the pinned wheel; provider runtime membership and bytes match the
+committed source manifest (71 parent, 24 per runner). Metadata imports leave Torch
+unloaded. Same source revision and installed SDK candidate are verified across
+parent and children before scientific work.
+
+Both real checkpoints complete all six selected structured/prose calculations
+through unchanged installed production entrypoints. Complete ordered outputs and
+all public provenance match pinned references. Two prose model calls; maximum
+original-START-to-local-acceptance time 4.406 seconds. Sampled worker identities
+remain stable under the selected enforced 4-CPU/12-GiB/no-additional-swap/256-PID
+runner grants and 1-CPU/256-MiB/64-PID parent grant. Provider stops in 1.320 seconds;
+scientific workers and scratch are absent before outer runner shutdown. All four
+services exit zero without OOM, four owned containers and eight fresh owned
+volumes are removed, and checkpoint volumes/existing services are untouched.
+Exact inputs, handoffs, installed inventories, configuration, command journal,
+resource/process samples and shutdown/containment observations are retained in
+run-9; artifacts.sha256 records their digests.
+
+This refresh establishes the installed successful numerical path after the
+startup composition change. Interpretation remains scripted and delivery local.
+It does not inject startup faults or establish selected control/withdrawal/fault
+timing, model-object/tensor identity, pending analysis cleanup, denied access,
+disclosure, payload fit or complete note013 qualification. The earlier component
+limits remain applicable to those claims. No push or deployment occurred.
