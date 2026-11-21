@@ -113,6 +113,19 @@ continues within defined service, observation and withdrawal deadlines. Readines
 and announcements reflect actual available offerings. Shared API, identity,
 provider-process and host failures retain their wider scope.
 
+The SDK host must expose confirmed exit of the original HF or CHF worker during
+idle time as well as active calculations. A healthy worker may stay idle
+indefinitely without spending its retirement allowance. Native observation
+and cleanup share the original lifecycle evidence.
+
+On confirmed unexpected exit of a serving worker, NMRPeak uses its allocation
+to withdraw the affected offering from admission and update the list supplied
+to SDK Hello publication. Any active Attempt retains its own calculation
+outcome and evidence. Under the qualified local API response budget, measure
+withdrawal from worker exit through acknowledgement of the corrected Hello.
+A healthy sibling keeps serving. Local readiness remains true while either
+offering is available and clears when both are unavailable.
+
 Define the enclosing resource budget for both resident models, concurrent work,
 transient state and cleanup. The checked-in baseline grants each runner 8 CPUs,
 32 GiB memory with no additional swap allowance and 256 PIDs; the adapter has
