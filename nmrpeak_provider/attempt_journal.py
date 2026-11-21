@@ -472,7 +472,7 @@ def _validate_terminal_request(execution_attempt_ref, operation, body):
             if len(document["failure_code"]) > 128:
                 raise ValueError
             _historical_text(document["failure_message"], 1024)
-        if document["execution_attempt_ref"] != execution_attempt_ref or canonical_json_bytes(document) != body:
+        if document["execution_attempt_ref"] != execution_attempt_ref:
             raise ValueError
     except (CanonicalJsonError, KeyError, TypeError, ValueError) as cause:
         raise ValueError("Attempt journal terminal request is invalid") from cause

@@ -69,3 +69,21 @@ in the three SDK-free binding modules. These findings remain visible; importing
 the SDK there merely to satisfy its checker would alter the benchmark dependency
 boundary. This is a failed selected check, not a green repository qualification.
 The full repository suite remains enabled and deferred.
+
+Other parsing/wire simplifications
+----------------------------------
+Historical terminal-request admission now relies on parse_canonical_json_bytes
+for exact canonical-byte admission. The parsed document is not mutated by its
+schema, identity, text or base64 validators. A second serialization/comparison
+therefore repeated the parser's guarantee and was removed; all distinct durable
+checks remain. Independent read-only review confirmed the producer/consumer
+chain. The maintained unit command passed 490 tests with one existing skip:
+  /tmp/nmrpeak-journal-single-parse-unit.log
+
+The prose interpretation object-to-bytes-to-object cycle was also inspected.
+Its canonical encoder enforces the closed JSON domain, UTF-8 and size policy;
+the shared public parser supplies semantic admission, correction diagnostics and
+redaction. Removing that encoder would lose obligations. Avoiding only its JSON
+decode would require extracting shared semantic admission while preserving those
+contracts. That lower-value change is deferred; no alternate prose validator or
+parallel size bookkeeping was introduced.
