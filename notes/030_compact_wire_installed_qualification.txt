@@ -1,0 +1,87 @@
+Compact scientific wire: installed qualification
+=================================================
+
+Committed runtime source: f4fada6 (includes representation change 4a450cb and
+historical admission simplification 3431868). SDK source/wheel identities remain
+the candidate recorded in note 029, not the separately acquired release wheel.
+
+Maintained commands, all with DOCKER_CONTEXT=science and
+WHEELHOUSE=/home/ra/Downloads/wheelhouse:
+  make test/integration
+  make provider/image/build
+  make runner/image/build RUNNER=nmrpeak_hf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system
+  make runner/image/build RUNNER=nmrpeak_chf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-root-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-root-real-service
+
+Integration: 51 tests OK; /tmp/nmrpeak-root-wire-integration.log.
+All three builds succeeded. Immutable image IDs:
+  parent: sha256:0e4a0ec88676cba46d829b64546f3f0f4170f3ce5c4f566d927971aeaed28b39
+  HF: sha256:3c86e9f16773a3236207a8e035dabfb3e945a58684d90c4c80c8577ecbba5b09
+  CHF: sha256:4d8de3874bbc6f05406638c3b229c45e40bc8e5a271250e96433de9c83c05724
+Build logs: /tmp/nmrpeak-root-{parent,hf,chf}-build.log.
+
+Actual local service: PASS; /tmp/nmrpeak-root-real-service.log and artifact
+directory /tmp/nmrpeak-root-real-service. The maintained lane verified installed
+SDK members against the pinned wheel and provider source members against each
+image's committed manifest, including coherent parent/child source revision.
+Metadata imports did not eagerly load torch.
+
+Both real checkpoints completed small structured, medium structured and small
+prose calculations. All six complete ordered candidate lists match the pinned
+20261015 calculation references exactly, including raw generated strings. Each
+family's small prose/structured result bytes have matching hashes. There were
+two interpreter HTTP requests. Local delivery acceptance, not central API
+publication, is claimed.
+
+Ready/completed runtime observations retain each family's same worker identity,
+native operation identity and start time across its three requests. Normal
+provider shutdown completed in 0.963 seconds. Both runners then had zero SDK
+scientific workers and empty native scratch. The lane stopped and removed its
+owned resources; unrelated services were untouched.
+
+Observed fixed enforced profile: parent 1 CPU, 256 MiB, 64 PIDs; each runner
+4 CPUs, 12 GiB, 256 PIDs, no extra swap allowance. This is a sum of separate
+ceilings, not one aggregate cgroup or a host reservation. Engine available memory
+was 45,780,750,336 bytes against the preselected 35,165,044,736-byte minimum.
+The fixture's separate budget is not product capacity. No deployment limit was
+silently raised by the wire change.
+
+Installed encoded-preparation witness
+--------------------------------------
+The existing checkpoint witness was reused unchanged with the new HF/CHF image
+IDs. Commands and captured logs:
+  bash /tmp/nmrpeak-root-encoded-witness/commands.sh hf
+  bash /tmp/nmrpeak-root-encoded-witness/commands.sh chf
+  /tmp/nmrpeak-root-encoded-witness/{witness.py,hf.log,chf.log}
+Both passed. These supplementary installed-contribution probes ran sequentially
+after the service fixture was removed. Each had an explicit 8 CPU/32 GiB ceiling,
+256 PIDs and read-only access to only its checkpoint; they are a different
+resource profile from the 4 CPU/12 GiB normal service campaign above.
+
+Each family exercised small A -> medium B -> rejected 512-token preparation ->
+abandoned 511-token preparation -> small A. Original scientific functions were
+observed through wrappers, not replaced with fake calculations. Each model loaded
+once, generated three exact pinned candidate lists and disposed four encoded
+preparations. Generated source tensors were the retained prepared objects; the
+witness checked exact token IDs, BOS/EOS, padding, torch.int64 dtype and shape.
+Duplicate consumption was refused without another generation. Model references
+were released on close and native scratch was empty after retirement. Executed
+unrelated processes did not inherit the SDK lifetime lease.
+
+These probes establish installed contribution/tensor behavior. They do not
+instrument tensor identity inside the separate normal-service campaign.
+The witness SHA256 is
+  308f9cc62c250f64b7cf3c03df21552e7b2d895c006829cb4d136cddaf99ed4b
+Captured HF/CHF log SHA256 values are respectively
+  a0b9a6786387b219e12dd7b6182c412dafca0c177b7e5d0d8f949ceb9fa77e55
+  8131d387a2bd3e31fb3f02c28d0a5f3b3c923c0e253414ea58f317c476ac6b27
+Service artifact hashes are recorded in its artifacts.sha256 manifest.
+
+Limits
+------
+This fresh normal campaign does not requalify every fault on these exact images.
+Installed lost replies, forced termination, post-transfer delivery faults,
+sibling availability during failure, grant-denial probes and full encoded
+input/result/evidence limits remain distinct obligations. Historical failing
+forced-termination runs retain their recorded outcomes. Thread execution and
+live deployment remain unqualified and were not performed.
