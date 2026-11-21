@@ -1,0 +1,142 @@
+Scientific migration: existing test groups and remaining work
+==============================================================
+
+Recorded against committed state a018e99. The pending-cleanup/disclosure
+extension in the working tree is a draft and has not been run or qualified.
+Counts below identify recorded runs, not coverage or completion scores.
+
+Existing provider test groups
+------------------------------
+1. Public scientific input and result contracts
+   tests/unit/test_product_input.py, test_product_result.py, test_hf_binding.py,
+   test_chf_binding.py, test_input_interpreter.py and related interpreter tests.
+   Cover formula/proton/carbon values, peak associations, numeric representations,
+   admission/rejection, structured/prose construction and raw candidate results.
+   These validate provider meaning and interfaces, not general interpretation
+   quality or chemical accuracy.
+
+2. Scientific components and prepared-input ownership
+   tests/unit/test_nmrpeak_science.py, test_nmrpeak_runner_runtime.py,
+   test_hf_runtime.py, test_chf_runtime.py and test_scientific_execution.py.
+   Cover actual contribution declarations, child-local preparation, consumption,
+   abandonment, retained model ownership, initialization and provider retirement.
+   Most use checkpoint-free stacks. The separate installed real-checkpoint
+   witness records actual token IDs, special tokens, padding, dtype/shape and
+   tensor identity through A-B-A with rejected/abandoned preparations.
+   It also proves, with an installed unrelated-exec probe, that executed
+   processes cannot inherit and retain the scientific lifetime lease.
+   Its saved reproducer/evidence is /tmp/nmrpeak-combined-encoded-witness;
+   this is a saved container witness, not a maintained Make target. Note 030
+   records exact images, commands, assets, source and its separate 8-CPU/32-GiB
+   sequential profile. It must not be described as a service timing test.
+
+3. Attempt identity, permission and interpretation
+   tests/unit/test_analysis_session.py, test_shared_interpreter_adapter.py,
+   test_openai_chat_interpreter.py and the integration file
+   tests/integration/test_interpreter_endpoint_fallback.py.
+   Cover original Attempt correlation, permission checks before scientific work
+   and after awaits, original deadlines, single-use preparation, cancellation,
+   interpretation refusal/outage and configuration refusal of scientific replay.
+
+4. Scientific outcome and reporting truth
+   tests/unit/test_scientific_analysis_service.py and test_scientific_payload.py.
+   Cover correctable rejection, scientific failure, known success followed by
+   reporting failure, unknown completion, receiver/release faults and cleanup.
+   Include actual SDK encoding/frame limits, complete protected-evidence budget,
+   artificial-secret redaction, oversized results retaining known success and
+   exactly one scientific generation. The lost-reply-after-known-success case
+   stops a real SDK worker while result encoding is pending.
+
+5. Provider composition, delivery and sibling behavior
+   tests/integration/test_shared_provider_process.py, test_provider_lifetime.py,
+   test_provider_startup_isolation.py, test_provider_prose_outage.py,
+   test_provider_prose_shutdown.py and test_fatal_task_boundary.py.
+   Run real adapters/controllers/process ownership with checkpoint-free science
+   and local API/delivery peers. Check retained unresolved claims, failure scope,
+   handoff before independent cleanup, no replay, sibling completion and shutdown.
+   The stopped-worker regression reproduced the provider's wrong RemoteScienceError
+   classification; the fix maps absent completion to AnalysisOutcomeUnresolved.
+   It does not measure installed real-model sibling latency while the child is
+   still stopped. That is the separate installed-service group below.
+
+6. Installed service with both real checkpoints
+   Maintained entry point: make test/scientific-service. Driver and peers live in
+   scripts/scientific-service-test.py and tests/installed/.
+   Normal route: each family gets small structured -> medium structured -> small
+   prose; complete ordered candidates/provenance are checked against the pinned
+   calculations in benchmark/20261015T065506.188575Z-4331147244aa.
+   The interpretation peer returns scripted source-faithful tool calls.
+   The lane verifies installed SDK/provider files, checkpoints, actual workers,
+   environment/mount/descriptor restrictions, denied accesses, resource ceilings
+   and owned cleanup. Counts alone do not prove those properties.
+
+   Existing fault groups:
+   - Startup hold/death: one offering unavailable while its sibling serves work.
+   - Post-capture kill: exact service-owned report delivered after child death.
+   - Delivery ACK loss: original bytes/Attempt retried, no scientific replay or
+     premature acceptance. This proves local durable acceptance, not central API.
+   - Active death: original generation-entry worker killed; healthy sibling works.
+   - Active live-unresponsive hold: same worker stays alive/stopped through the
+     healthy A-B-A history; unknown outcome stays separate from later native stop.
+   Notes 032-033 record commands, thresholds, failed campaigns and passing cases.
+
+7. Existing tooling, deployment and repository groups
+   Unit files also cover checkpoint acquisition, image/SDK selection, frozen
+   generations, deployment plans, journals and exact-owner resource teardown.
+   Other maintained lanes include test/contract, test/model-behavior-fixtures,
+   test/unit/benchmark, test/repository and its specialized image/tool checks.
+   Repository checks remain enabled, deferred and excluded from this migration's
+   acceptance. Selected SDK detectors are recorded separately in notes 029/033.
+   Live deployed-API tests exist under tests/live; running them creates persistent
+   external Jobs and is outside the local-only authorization for this task.
+
+Recorded validation state
+---------------------------
+Latest maintained unit run: 495 tests OK, one existing skip
+(/tmp/nmrpeak-active-hold-unit.log). Latest maintained integration run: 52 OK
+(/tmp/nmrpeak-unresponsive-channel-fixed-integration.log).
+The committed hold/shared-observer slice has five exit-zero installed campaigns:
+both hold directions, both changed active-kill callers and post-capture kill.
+Exact source/image/artifact identities and limits are in note 033.
+
+Use DOCKER_CONTEXT=science and WHEELHOUSE=/home/ra/Downloads/wheelhouse on Make's
+command line. SDK campaigns additionally use PRIVACY_TESTS=0. Do not use the
+aggregate make test for this acceptance: it includes deferred repository checks.
+
+Tests still intended to implement or finish
+-------------------------------------------
+One combined installed-service group is in progress, in both family directions:
+   - Raise a controlled scientific error during the second generation.
+   - Hold the original SDK scientific close callback with its control loop live.
+   - Admit healthy sibling work only after close entry; require its first exact
+     reference result and control responses while the original cleanup is pending.
+   - Release that same cleanup after a verified healthy delivery receipt, then
+     finish the remaining healthy history and prove native/scratch settlement.
+   - Inject artificial private scientific diagnostic text. Check the decoded
+     private-channel fact and the actual public failure/log disclosure boundaries.
+This targets scientific failure, pending cleanup and consumer disclosure in one
+real-service scenario. Later healthy jobs are not credited as occurring during
+pending cleanup if the barrier was already released. The draft is not a pass.
+
+If that case exposes a provider defect, add only the smallest regression needed
+to retain its correction. No new generic SDK lifecycle/redaction suite is planned.
+
+No additional structured/prose token-parity test is currently justified. Existing
+proof composes equal route-bound runner inputs, the deterministic common tokenizer,
+the direct installed tensor witness and exact real-service reference results.
+All 27 Python paths in the two runner manifests are unchanged between the witness
+source 76df3b4 and current runtime source 80129d6; the SDK wheel is the same.
+The witness and service have different resource/thread profiles, so this is not
+a performance-equivalence claim. Keep the scripted-prose/synthetic-reference
+limits explicit. Maintaining the saved witness as a repeatable repository command
+would be workflow work on the existing test, not a reason to invent another test.
+
+SDK-owned coverage and stopping rule
+-------------------------------------
+The SDK owns framing, generic state ownership, channel/operation settlement,
+native escalation, lease semantics and diagnostic-budget algorithms. Provider
+tests must add a provider decision, actual wiring or required installed-artifact
+proof. Repeating SDK assertions alone does not justify another test.
+Final qualification reconciles these groups against all seven criteria in note
+013. A missing claim must first be checked against existing evidence; it is not
+automatically a request for another test or another infrastructure layer.
