@@ -10,10 +10,13 @@ import unittest
 
 from nmrpeak_provider.input_issue_message import render_direct_runner_rejection
 from nmrpeak_provider.canonical_json import parse_canonical_json_bytes
-from nmrpeak_provider.scientific_contract import HF_ARCHIVED_RUNNER_CONTRACT_ID
+from nmrpeak_provider.scientific_contract import (
+    HF_SCIENTIFIC_CONTRACT_ID, CHF_SCIENTIFIC_CONTRACT_ID,
+    HF_ARCHIVED_RUNNER_CONTRACT_ID, CHF_ARCHIVED_RUNNER_CONTRACT_ID,
+)
 from nmrpeak_provider.product import HF_OFFERING, NMRPEAK_PRODUCT
 from nmrpeak_provider.product_input import ChfModelInput, HfModelInput, parse_job_input
-from nmrpeak_provider.product_result import HF_RESULT_IDENTITY, ProviderResultFacts, canonical_result_bytes
+from nmrpeak_provider.product_result import HF_RESULT_IDENTITY, CHF_RESULT_IDENTITY, ProviderResultFacts, canonical_result_bytes
 from tests.live.failure_propagation import (
     LiveTestError,
     _all_attempts,
@@ -276,28 +279,30 @@ class LiveFailurePropagationTests(unittest.TestCase):
         with self.assertRaisesRegex(LiveTestError, "selected lanes"):
             _validate_state_shape(state, state["schema_id"], expected_lanes=frozenset({"chf"}))
 
-    def test_positive_result_reuses_exact_production_contract(self) -> None:
+    def test_positive_result_requires_current_lane_and_exact_artifacts(self) -> None:
         artifact = {
             "checkpoint_sha256": "sha256:" + "a" * 64,
             "image_input_id": "sha256:" + "b" * 64,
         }
-        facts = ProviderResultFacts(
-            HF_RESULT_IDENTITY,
-            HF_ARCHIVED_RUNNER_CONTRACT_ID,
-            artifact["checkpoint_sha256"],
-            artifact["image_input_id"],
-        )
-        raw = canonical_result_bytes(["CCO"], facts)
-        document = parse_canonical_json_bytes(raw)
-        _validate_product_result(document, raw, "hf", artifact)
-
-        forged = json.loads(raw)
-        forged["provenance"]["runner_contract_id"] = "nmrpeak.runner_session.chf.v1"
-        forged_raw = json.dumps(
-            forged, ensure_ascii=False, separators=(",", ":"), sort_keys=True
-        ).encode()
-        with self.assertRaisesRegex(LiveTestError, "exact lane and artifact"):
-            _validate_product_result(forged, forged_raw, "hf", artifact)
+        for lane, identity, current, archived, sibling in (
+            ("hf", HF_RESULT_IDENTITY, HF_SCIENTIFIC_CONTRACT_ID,
+             HF_ARCHIVED_RUNNER_CONTRACT_ID, CHF_SCIENTIFIC_CONTRACT_ID),
+            ("chf", CHF_RESULT_IDENTITY, CHF_SCIENTIFIC_CONTRACT_ID,
+             CHF_ARCHIVED_RUNNER_CONTRACT_ID, HF_SCIENTIFIC_CONTRACT_ID),
+        ):
+            facts = ProviderResultFacts(identity, current, artifact["checkpoint_sha256"], artifact["image_input_id"])
+            raw = canonical_result_bytes(["CCO"], facts)
+            document = parse_canonical_json_bytes(raw)
+            _validate_product_result(document, raw, lane, artifact)
+            for wrong in (archived, sibling):
+                with self.subTest(lane=lane, wrong=wrong):
+                    forged = json.loads(raw)
+                    forged["provenance"]["runner_contract_id"] = wrong
+                    forged_raw = json.dumps(
+                        forged, ensure_ascii=False, separators=(",", ":"), sort_keys=True,
+                    ).encode()
+                    with self.assertRaisesRegex(LiveTestError, "exact lane and artifact"):
+                        _validate_product_result(forged, forged_raw, lane, artifact)
 
     def test_positive_result_binds_one_attempt_one_result_and_exact_bytes(self) -> None:
         artifact = {
@@ -308,7 +313,7 @@ class LiveFailurePropagationTests(unittest.TestCase):
             ["CCO"],
             ProviderResultFacts(
                 HF_RESULT_IDENTITY,
-                HF_ARCHIVED_RUNNER_CONTRACT_ID,
+                HF_SCIENTIFIC_CONTRACT_ID,
                 artifact["checkpoint_sha256"],
                 artifact["image_input_id"],
             ),
