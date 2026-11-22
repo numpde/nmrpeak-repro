@@ -42,8 +42,14 @@ class BenchmarkImageTests(unittest.TestCase):
                          "models/nmrpeak_chf_v1/runner/Dockerfile.runner"):
             with self.subTest(image=relative):
                 dockerfile = (ROOT / relative).read_text()
-                self.assertEqual(dockerfile.count("RUN --network=none --mount=type=bind,from=wheel_inputs"), 2)
-                self.assertEqual(dockerfile.count("--require-hashes"), 2)
+                installs = [line for line in dockerfile.replace("\\\n", " ").splitlines()
+                            if line.startswith("RUN ") and "python -m pip install " in line]
+                self.assertTrue(installs, "Runner declares no dependency installation")
+                for install in installs:
+                    self.assertIn("--network=none ", install)
+                    self.assertRegex(install, r"--mount=type=bind,from=[^,\s]+,target=/wheelhouse,ro\s")
+                    for option in ("--no-index", "--find-links=/wheelhouse", "--require-hashes"):
+                        self.assertIn(option, install)
 
 
 if __name__ == "__main__":
