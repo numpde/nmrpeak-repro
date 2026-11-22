@@ -206,9 +206,7 @@ else:
                 env={**os.environ, "PATH": f"{temporary}:{os.environ['PATH']}"},
                 capture_output=True, text=True, check=True,
             )
-        self.assertLess(result.stdout.index("runner-image.sh\" nmrpeak_hf_v1"),
-                        result.stdout.index("runner-image.sh\" nmrpeak_chf_v1"))
-        self.assertLess(result.stdout.index("runner-image.sh\" nmrpeak_chf_v1"),
+        self.assertLess(result.stdout.index("runner-image.sh\" all cpu-x86_64"),
                         result.stdout.index("runner-image.sh\" benchmark benchmark-cu128"))
         self.assertLess(result.stdout.index("runner-image.sh\" benchmark benchmark-cu128"),
                         result.stdout.index("-m benchmark_tools.host build"))

@@ -58,6 +58,11 @@ report handoff; requesting an operator stop is not a cancellation confirmed
 by the central NMR Jobs API. A hard shutdown cutoff requires a way to
 durably recover the original started Attempt after a provider restart.
 
+To build every declared model runner from one committed revision, run
+`make runner/image/build/all TARGET=cpu-x86_64 WHEELHOUSE=<directory> NETWORK_INTERFACE=system DOCKER_CONTEXT=<name>`.
+The aggregate uses the same runner selection and build implementation as
+`runner/image/build RUNNER=<name>`; benchmark images remain a separate selection.
+
 To build and update one named deployment, run
 `make provider/deployment/update DEPLOYMENT=<name> WHEELHOUSE=<directory> DOCKER_CONTEXT=<name>`.
 The command builds from the clean checkout on the selected local Docker engine,

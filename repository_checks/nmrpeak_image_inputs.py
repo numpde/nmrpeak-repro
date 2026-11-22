@@ -1,4 +1,4 @@
-"""Materialize one exact committed NMRPeak image context."""
+"""Select and materialize NMRPeak image inputs from one committed revision."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import argparse
 from hashlib import sha256
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath
 import stat
 import subprocess
@@ -56,7 +57,7 @@ def materialize_image_context(
         raise ImageInputRejected("Source allowlist container path must be absolute without parent traversal.")
     if source_allowlist is not None and source_allowlist.resolve().is_relative_to(destination.resolve()):
         raise ImageInputRejected("Source allowlist must be outside the materialized image context.")
-    image_root = _image_root(runner)
+    image_root = _image_root(repo_root, revision, runner)
     declaration_path = image_root / "image-inputs.txt"
     declaration = _git_file(repo_root, revision, declaration_path)[1]
     selected_paths = _read_selected_paths(declaration, image_root, runner)
@@ -141,16 +142,42 @@ def _require_complete_provider_inputs(
         )
 
 
-def _image_root(runner: str) -> Path:
+def model_runners(repository: Path, revision: str) -> tuple[str, ...]:
+    """Discover model runner declarations from the same revision used to build."""
+    _require_revision(revision)
+    runners = []
+    for name in _git_tree_paths(repository, revision, ("models",)):
+        parts = PurePosixPath(name).parts
+        if len(parts) == 4 and parts[2:] == ("runner", "image-inputs.txt"):
+            if re.fullmatch(r"[a-z][a-z0-9_]*", parts[1]) is None:
+                raise ImageInputRejected(f"Model runner declaration has an unsafe name: {name}")
+            runners.append(parts[1])
+    if not runners:
+        raise ImageInputRejected("The committed revision declares no model runner images.")
+    return tuple(sorted(runners))
+
+
+def select_runners(repository: Path, revision: str, selection: str) -> tuple[str, ...]:
+    """Resolve one runner or all model runners; benchmark remains explicit."""
+    if selection == "benchmark":
+        return (selection,)
+    runners = model_runners(repository, revision)
+    if selection == "all":
+        return runners
+    if selection not in runners:
+        raise ImageInputRejected(f"Model runner is not declared in the committed revision: {selection or '<unset>'}")
+    return (selection,)
+
+
+def _image_root(repository: Path, revision: str, runner: str) -> Path:
     if runner == "benchmark":
         return Path("containers/benchmark")
     if runner == "provider":
         return Path("containers/provider")
-    if runner == "nmrpeak_chf_v1":
-        return Path("models/nmrpeak_chf_v1/runner")
-    if runner == "nmrpeak_hf_v1":
-        return Path("models/nmrpeak_hf_v1/runner")
-    raise ImageInputRejected(f"NMRPeak image is not supported: {runner or '<unset>'}")
+    if runner == "all":
+        raise ImageInputRejected("Image materialization requires one runner, not all runners.")
+    select_runners(repository, revision, runner)
+    return Path("models") / runner / "runner"
 
 
 def _read_selected_paths(raw: bytes, runner_root: Path, runner: str) -> tuple[Path, ...]:
@@ -301,25 +328,29 @@ def _git(repository: Path, *arguments: str) -> bytes:
 
 
 def main(arguments: list[str]) -> None:
-    parser = argparse.ArgumentParser(description="Materialize a committed NMRPeak image context.")
-    parser.add_argument("runner")
-    parser.add_argument("repository", type=Path)
-    parser.add_argument("revision")
-    parser.add_argument("destination", type=Path)
-    parser.add_argument("--source-allowlist", type=Path)
-    parser.add_argument("--source-prefix", type=PurePosixPath)
+    parser = argparse.ArgumentParser(description=__doc__)
+    operations = parser.add_subparsers(dest="operation", required=True)
+    materialize = operations.add_parser("materialize", help="Materialize one committed image context.")
+    materialize.add_argument("runner")
+    materialize.add_argument("repository", type=Path)
+    materialize.add_argument("revision")
+    materialize.add_argument("destination", type=Path)
+    materialize.add_argument("--source-allowlist", type=Path)
+    materialize.add_argument("--source-prefix", type=PurePosixPath)
+    runners = operations.add_parser("runners", help="Select model runners from one committed revision.")
+    runners.add_argument("repository", type=Path)
+    runners.add_argument("revision")
+    runners.add_argument("selection")
     options = parser.parse_args(arguments)
     try:
-        print(
-            materialize_image_context(
-                options.repository.resolve(strict=True),
-                options.revision,
-                options.destination.resolve(strict=True),
-                options.runner,
-                source_allowlist=options.source_allowlist,
-                source_prefix=options.source_prefix,
-            )
-        )
+        repository = options.repository.resolve(strict=True)
+        if options.operation == "runners":
+            print("\n".join(select_runners(repository, options.revision, options.selection)))
+        else:
+            print(materialize_image_context(
+                repository, options.revision, options.destination.resolve(strict=True), options.runner,
+                source_allowlist=options.source_allowlist, source_prefix=options.source_prefix,
+            ))
     except (ImageInputRejected, OSError, ValueError) as error:
         raise SystemExit(str(error)) from error
 

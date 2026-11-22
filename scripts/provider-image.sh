@@ -67,7 +67,7 @@ readonly context="$scratch/context"
 install -d -m 0700 -- "$context"
 readonly image_input_id="$({
     PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$repo_root" \
-        "$python" -m repository_checks.nmrpeak_image_inputs \
+        "$python" -m repository_checks.nmrpeak_image_inputs materialize \
         provider "$repo_root" "$revision" "$context" \
         --source-allowlist "$scratch/source.json" --source-prefix "$context"
 })"

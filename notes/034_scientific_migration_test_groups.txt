@@ -268,6 +268,12 @@ unproved; report that honestly rather than expanding or weakening this set.
   Existing retirement tests passed, but those branches were source-reviewed.
   This idea is RECORD ONLY under the frozen set; no new cases are implemented.
 
+- Aggregate runner-build stopping: the new shared build entry point forwards
+  parent signals to its owned build process group and joins the original cleanup
+  owner. This path is source-audited; a dedicated parent-only-signal fault case
+  or mid-batch HEAD-change case would provide stronger direct evidence. RECORD
+  ONLY: neither case is implemented or added to the frozen scientific test set.
+
 SDK-owned coverage and stopping rule
 -------------------------------------
 The SDK owns framing, generic state ownership, channel/operation settlement,

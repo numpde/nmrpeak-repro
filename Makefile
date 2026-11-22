@@ -13,7 +13,7 @@ override NMRPEAK_DOCKER_TARGETS := \
 	test/scientific-service test test/unit test/unit/benchmark test/contract test/integration test/repository test/repository/benchmark-image test/repository/bound-proxy test/repository/provider-image test/repository/image-wheel-report test/repository/operator-uid test/repository/wheelhouse-tool test/model-behavior-fixtures \
 	test/live/failure-propagation test/live/failure-propagation/observe \
 	test/live/success-propagation test/live/success-propagation/observe \
-	test-image/base/build runner/image/build runner/lock/stage runner/lock/compiler/check runner/wheelhouse/acquire provider/wheelhouse/acquire provider/image/build \
+	test-image/base/build runner/image/build runner/image/build/all runner/lock/stage runner/lock/compiler/check runner/wheelhouse/acquire provider/wheelhouse/acquire provider/image/build \
 	provider/deployment/config provider/deployment/up provider/deployment/update provider/deployment/status provider/deployment/down \
 	provider/deployment/generation/remove provider/deployment/runtime-config/remove \
 	provider/deployment/journal/inspect provider/deployment/journal/archive-closed provider/deployment/journal/retire \
@@ -85,8 +85,7 @@ benchmark/image/build:
 		[[ "$$NMRPEAK_WHEELHOUSE_INPUT_ORIGIN" == 'command line' && -n "$$NMRPEAK_WHEELHOUSE_INPUT" ]] || { echo 'Set WHEELHOUSE on the make command line.' >&2; exit 2; }; \
 		source "$(REPOSITORY_ROOT)/scripts/network-interface.sh"; select_network_interface; \
 		export NMRPEAK_NETWORK_INTERFACE_INPUT="$$NETWORK_INTERFACE_SELECTED" NMRPEAK_NETWORK_INTERFACE_INPUT_ORIGIN='command line'; \
-		PYTHON="$(PYTHON)" "$(REPOSITORY_ROOT)/scripts/runner-image.sh" nmrpeak_hf_v1 cpu-x86_64; \
-		PYTHON="$(PYTHON)" "$(REPOSITORY_ROOT)/scripts/runner-image.sh" nmrpeak_chf_v1 cpu-x86_64; \
+		PYTHON="$(PYTHON)" "$(REPOSITORY_ROOT)/scripts/runner-image.sh" all cpu-x86_64; \
 		PYTHON="$(PYTHON)" "$(REPOSITORY_ROOT)/scripts/runner-image.sh" benchmark benchmark-cu128; \
 		$(PYTHON) -m benchmark_tools.host build
 
@@ -100,7 +99,7 @@ benchmark/verify: private export BENCHMARK_RUN := $(value RUN)
 benchmark/verify:
 	@$(PYTHON) -m benchmark_tools.archive "$$BENCHMARK_RUN"
 
-.PHONY: help check/source check/test-image checkpoint/import checkpoint/recover provider/deployment/config provider/deployment/down provider/deployment/generation/remove provider/deployment/init provider/deployment/journal/inspect provider/deployment/journal/retire provider/deployment/status provider/deployment/up provider/deployment/update provider/identity-lock/remove provider/image/build provider/logs release/check release/install release/write runner/image/build runner/lock/apply runner/lock/check runner/lock/stage test test-image/base/build test/contract test/integration test/live/failure-propagation test/live/failure-propagation/observe test/live/success-propagation test/live/success-propagation/observe test/model-behavior-fixtures test/repository test/unit upstream-contracts/check upstream-contracts/write weights/check weights/download
+.PHONY: help check/source check/test-image checkpoint/import checkpoint/recover provider/deployment/config provider/deployment/down provider/deployment/generation/remove provider/deployment/init provider/deployment/journal/inspect provider/deployment/journal/retire provider/deployment/status provider/deployment/up provider/deployment/update provider/identity-lock/remove provider/image/build provider/logs release/check release/install release/write runner/image/build runner/image/build/all runner/lock/apply runner/lock/check runner/lock/stage test test-image/base/build test/contract test/integration test/live/failure-propagation test/live/failure-propagation/observe test/live/success-propagation test/live/success-propagation/observe test/model-behavior-fixtures test/repository test/unit upstream-contracts/check upstream-contracts/write weights/check weights/download
 .PHONY: test/unit/benchmark test/repository/benchmark-image test/repository/bound-proxy test/repository/provider-image test/repository/image-wheel-report test/repository/operator-uid test/repository/wheelhouse-tool wheelhouse/tool runner/wheelhouse/acquire provider/wheelhouse/acquire runner/lock/compiler/check
 
 help:
@@ -192,6 +191,8 @@ help:
 		'      Replace the committed lock with the verified staged candidate.' \
 		'  make runner/image/build RUNNER=<runner> TARGET=<target> WHEELHOUSE=<directory> [NETWORK_INTERFACE=<name|system>] DOCKER_CONTEXT=<name>' \
 		'      Build one runner image from committed inputs; select an interface for system dependencies.' \
+		'  make runner/image/build/all TARGET=<target> WHEELHOUSE=<directory> [NETWORK_INTERFACE=<name|system>] DOCKER_CONTEXT=<name>' \
+		'      Discover and build every model runner from one admitted committed revision; benchmark remains separate.' \
 		'  make runner/wheelhouse/acquire TARGET=<cpu-x86_64|benchmark-cu128> WHEELHOUSE=<directory> [NETWORK_INTERFACE=<name|system>] DOCKER_CONTEXT=<name>' \
 		'      Acquire the selected locked runner or benchmark wheels into the shared pool.' \
 		'' \
@@ -388,12 +389,19 @@ runner/lock/compiler/check:
 	@test "$(origin TARGET)" = command\ line || { echo 'TARGET must be set on the make command line' >&2; exit 2; }
 	@PYTHON="$(PYTHON)" bash "$(REPOSITORY_ROOT)/scripts/runner-lock-compiler-check.sh" "$$TARGET_INPUT"
 
-runner/image/build: private export RUNNER_INPUT := $(value RUNNER)
-runner/image/build: private export TARGET_INPUT := $(value TARGET)
-runner/image/build:
-	@test "$(origin RUNNER)" = command\ line || { echo 'RUNNER must be set on the make command line' >&2; exit 2; }
-	@test "$(origin TARGET)" = command\ line || { echo 'TARGET must be set on the make command line' >&2; exit 2; }
-	@PYTHON="$(PYTHON)" "$(REPOSITORY_ROOT)/scripts/runner-image.sh" "$$RUNNER_INPUT" "$$TARGET_INPUT"
+runner/image/build runner/image/build/all: private export RUNNER_INPUT := $(value RUNNER)
+runner/image/build runner/image/build/all: private export TARGET_INPUT := $(value TARGET)
+runner/image/build runner/image/build/all:
+	@case "$@" in \
+		runner/image/build/all) \
+			test "$(origin RUNNER)" = undefined || { echo 'Omit RUNNER: this target builds all declared model runners' >&2; exit 2; }; \
+			selection=all ;; \
+		*) \
+			test "$(origin RUNNER)" = command\ line || { echo 'RUNNER must be set on the make command line' >&2; exit 2; }; \
+			selection="$$RUNNER_INPUT" ;; \
+		esac; \
+		test "$(origin TARGET)" = command\ line || { echo 'TARGET must be set on the make command line' >&2; exit 2; }; \
+		PYTHON="$(PYTHON)" "$(REPOSITORY_ROOT)/scripts/runner-image.sh" "$$selection" "$$TARGET_INPUT"
 
 runner/wheelhouse/acquire: private export TARGET_INPUT := $(value TARGET)
 runner/wheelhouse/acquire:
