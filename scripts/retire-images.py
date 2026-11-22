@@ -154,12 +154,8 @@ def select_images(images, protected, inputs, test_key, now):
         if isinstance(test, str) and HEX.fullmatch(test):
             if test == test_key:
                 continue
-            if set(digests) - {"nmrpeak-repro/python-test@" + identifier}:
-                continue
             known = {"nmrpeak-repro/python-test:" + test}
         else:
-            if digests:
-                continue
             image_input, build = labels.get(INPUT_LABEL), labels.get(BUILD_LABEL)
             if not isinstance(image_input, str) or not ID.fullmatch(image_input) or not isinstance(build, str) or not ID.fullmatch(build):
                 continue
@@ -174,7 +170,8 @@ def select_images(images, protected, inputs, test_key, now):
             else:
                 continue
             known = {repository + ":" + image_input[7:], repository + "-build:" + build[7:]}
-        if set(tags) <= known:
+        known_digests = {tag.rsplit(":", 1)[0] + "@" + identifier for tag in known}
+        if set(tags) <= known and set(digests) <= known_digests:
             selected.append(identifier)
     return selected
 

@@ -443,3 +443,58 @@ Existing image-operation, worker-cleanup and wheel-report checks also passed:
 
 This is scoped milestone cleanup and a reduction of SDK-induced cache churn.
 Automatic bounded engine cache retention remains an engine-owner policy decision.
+
+Committed-source build result for the split inputs
+--------------------------------------------------
+Source 7b695c4 built successfully through maintained provider/image/build and
+runner/image/build for both CPU families, with NETWORK_INTERFACE=system,
+DOCKER_CONTEXT=science and WHEELHOUSE=/home/ra/Downloads/wheelhouse.
+Logs /tmp/nmrpeak-split-{parent,hf,chf}-build.log. Immutable receipt:
+  /tmp/nmrpeak-idle-installed-images.json
+  parent sha256:5195ed5bc1f42cf42a17d707a9da85fdf8dd0c92e5189c1c71f0d229e398b463
+  HF     sha256:4774181cab1e48536c46a4c4c801e748d6a9b718a29a6d6e216f333646505300
+  CHF    sha256:6f741db7183f2e233c0d01d1b37e98fee3e92266e13eb4cd1d0e1e21dbf01618
+Every actual image source label identifies 7b695c4. Wheel identity remains the
+selected d570aca6 candidate above; installed member verification follows in the
+service lane. Both runner builds passed installation and pip check. CHF reused
+HF's scientific wheel COPY and installation steps with CACHED receipts. HF image
+export took 47.1 seconds; CHF export took 0.8 seconds. These are one pair of
+observations, with different source layers, rather than a general speed claim.
+The split's source dependencies exclude native/SDK inputs from the heavy install.
+A cross-SDK cache comparison was not run; no additional test campaign was added.
+Host free space measured about 5.5 GB after the completed builds.
+
+The baseline and frozen F1/F2 results for these images are recorded below.
+
+Real-checkpoint results for source 7b695c4 / SDK d570aca6
+--------------------------------------------------------
+The normal service baseline and both frozen cleanup cases completed with terminal
+exit zero. The maintained Make invocations used DOCKER_CONTEXT=science,
+WHEELHOUSE=/home/ra/Downloads/wheelhouse and
+SCIENTIFIC_IMAGES=/tmp/nmrpeak-idle-installed-images.json.
+  Normal: SCIENTIFIC_OUTPUT=/tmp/nmrpeak-idle-baseline
+  F1: SCIENTIFIC_OUTPUT=/tmp/nmrpeak-idle-cleanup-hf SCIENTIFIC_ACTIVE_FAULT=hf-cleanup
+  F2: SCIENTIFIC_OUTPUT=/tmp/nmrpeak-idle-cleanup-chf SCIENTIFIC_ACTIVE_FAULT=chf-cleanup
+F1/F2 used SCIENTIFIC_BASELINE=/tmp/nmrpeak-idle-baseline/result.json.
+Outer logs use each output path plus .log. The directories retain source
+snapshots, exact commands, installed inventories, results and cleanup facts.
+Their artifacts.sha256 manifests cover 41, 50 and 50 non-source artifacts.
+
+All six baseline ordered reference results matched, with both original workers
+reused and strict exit-zero/empty-worker/scratch shutdown. Both cleanup cases
+matched target A and the healthy sibling's three references, retained target B's
+scientific_failed Attempt, and verified healthy delivery during pending original
+scientific close followed by successful close and native/scratch settlement.
+HF/CHF withdrawal took 0.085458/0.008733 seconds. Both native receipts report
+return code zero and settled=true. Existing disclosure, grants, resource and
+owned-removal checks passed. The dedicated idle-death case remains deferred.
+
+After qualification, the superseded source-8bcde65 parent image from the disk-full
+attempt was retired after exact alias and borrower checks. Total images removed
+at this cleanup milestone is 25. Its local build-repository digest exposed the
+same retirement issue as imported test images. Retirement now derives allowed
+digest repositories from the existing known tag identities and requires the
+same immutable image ID. Foreign aliases still prevent automatic retirement.
+Completed housekeeping test snapshots were removed; check logs and source
+identities remain recorded. The existing eight retirement checks were rerun for
+this final alias rule in /tmp/nmrpeak-housekeeping-final-retirement.log.
