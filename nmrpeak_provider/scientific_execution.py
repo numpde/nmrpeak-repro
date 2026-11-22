@@ -25,7 +25,7 @@ class ScientificOffering:
     """Retain a model allocation and the service's explicit health decision."""
 
     def __init__(self, generation, host, deadlines):
-        self.generation, self.host, self.deadlines = generation, host, deadlines
+        self.host, self.deadlines = host, deadlines
         self.result_facts = generation.result_facts
         if self.result_facts.identity is HF_RESULT_IDENTITY:
             self.contribution_type, self.constructor = HfContribution, "nmrpeak_provider.hf_science:construct_hf"
@@ -37,7 +37,6 @@ class ScientificOffering:
         self.retirement_observation = None
 
     async def start(self):
-        require_current_scientific_contract(self.result_facts)
         self.hosted = await self.host.start(
             contribution_type=self.contribution_type, constructor=self.constructor,
             startup={"checkpoint_ref": self.result_facts.checkpoint_ref}, requirements=frozenset(),
