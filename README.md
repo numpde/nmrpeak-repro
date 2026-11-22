@@ -10,6 +10,50 @@ and `mol_from_1h_13c_formula` (CHF: formula, proton peaks, and carbon peaks).
 Production model runners use CPU. See the documentation for the structured-input
 and freeform-text routes and deployment requirements.
 
+## Build and update localhost
+
+For the existing localhost deployment on the `science` Docker engine, build all
+model runners first, then update the provider:
+
+```bash
+make runner/image/build/all TARGET=cpu-x86_64 \
+  DOCKER_CONTEXT=science NETWORK_INTERFACE=system \
+  WHEELHOUSE=/home/ra/Downloads/wheelhouse &&
+make provider/deployment/update DEPLOYMENT=localhost \
+  DOCKER_CONTEXT=science NETWORK_INTERFACE=system \
+  WHEELHOUSE=/home/ra/Downloads/wheelhouse
+```
+
+Run from a clean checkout. For another installation, select its deployment,
+Docker context and wheelhouse path. The wheelhouse, pinned base image, checkpoint
+volumes, credentials and deployment configuration must already be prepared.
+`build/all` discovers the model runner declarations in one committed revision
+and uses the same build implementation as `runner/image/build RUNNER=<name>`.
+Benchmark images are built separately.
+
+`update` builds the provider image, prints the resolved plan, drains the old
+provider and starts that exact plan, then verifies the running image identities
+and readiness. It requires clean provider shutdown before stopping runners or
+removing temporary sessions. It retains the shared proxy and outbox, credentials,
+provider journal, checkpoints and frozen generations. Legacy Attempt records must
+be explicitly resolved before the new provider can start; see
+[retained-work diagnostics](#retained-work-diagnostics). Plain
+`provider/deployment/up` does not build and requires the reviewed plan hash.
+
+### Runtime boundaries
+
+The SDK owns scientific operations and child-process lifecycle. The deployment
+runs the API adapter and the two scientific hosts in three containers so each
+worker receives only its own checkpoint/session, no API credentials or network,
+and its own memory, CPU and PID limits. SDK process hosting supplies no additional
+OS sandbox or per-worker resource cgroup. Separate child processes alone do not
+provide those deployment boundaries.
+
+Distinct HF and CHF images are a packaging choice, not an SDK requirement. They
+share dependency layers while retaining family-specific code, entrypoints and
+artifact identities. A common worker image could serve both worker containers
+without removing their separate grants or resource limits.
+
 ## Check the software
 
 The maintained tests run in a pinned Docker image. On Linux, use Git, Make,
@@ -57,21 +101,6 @@ NMRPeak waits for accepted Jobs to finish their existing work and local
 report handoff; requesting an operator stop is not a cancellation confirmed
 by the central NMR Jobs API. A hard shutdown cutoff requires a way to
 durably recover the original started Attempt after a provider restart.
-
-To build every declared model runner from one committed revision, run
-`make runner/image/build/all TARGET=cpu-x86_64 WHEELHOUSE=<directory> NETWORK_INTERFACE=system DOCKER_CONTEXT=<name>`.
-The aggregate uses the same runner selection and build implementation as
-`runner/image/build RUNNER=<name>`; benchmark images remain a separate selection.
-
-To build and update one named deployment, run
-`make provider/deployment/update DEPLOYMENT=<name> WHEELHOUSE=<directory> DOCKER_CONTEXT=<name>`.
-The command builds from the clean checkout on the selected local Docker engine,
-prints the resolved plan, drains the provider, then starts that exact plan. It
-requires the provider to exit cleanly before stopping runners or removing their
-temporary sessions. It retains the shared proxy and outbox, credentials,
-provider journal, checkpoints, and frozen generations, then reports the image
-IDs verified on the running provider and runners. Plain `provider/deployment/up`
-does not build and still requires the reviewed plan hash.
 
 Interpreter endpoints are read in filename order from
 `secrets/deployments/<name>/openai-chat-completions.d`. Each `.toml` file names
