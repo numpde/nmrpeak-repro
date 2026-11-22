@@ -644,3 +644,38 @@ concrete false-pass or repair gap. These runs close the previously deferred
 installed idle-exit/validated-Hello/readiness proof for the selected local
 CPU profile and fixture; they establish no general latency SLA or central API
 publication claim. F1-F4 remain the complete authorized new-case set.
+
+Public SDK active-death and live-hold affected reruns
+-----------------------------------------------------
+Reran the four existing active cases to remove dependence on older SDK timing
+receipts. These introduce no new scenario, fault combination or test. Commands
+used DOCKER_CONTEXT=science, WHEELHOUSE=/home/ra/Downloads/wheelhouse,
+SCIENTIFIC_IMAGES=/tmp/nmrpeak-0621-installed-images.json and
+SCIENTIFIC_BASELINE=/tmp/nmrpeak-0621-baseline-fixed/result.json:
+  make test/scientific-service SCIENTIFIC_OUTPUT=/tmp/nmrpeak-0621-active-kill-hf SCIENTIFIC_ACTIVE_FAULT=hf-kill
+  make test/scientific-service SCIENTIFIC_OUTPUT=/tmp/nmrpeak-0621-active-kill-chf SCIENTIFIC_ACTIVE_FAULT=chf-kill
+  make test/scientific-service SCIENTIFIC_OUTPUT=/tmp/nmrpeak-0621-active-hold-hf SCIENTIFIC_ACTIVE_FAULT=hf-hold
+  make test/scientific-service SCIENTIFIC_OUTPUT=/tmp/nmrpeak-0621-active-hold-chf SCIENTIFIC_ACTIVE_FAULT=chf-hold
+All terminal commands exited zero. Each retains a source snapshot, installed
+0.6.21/member inventories, exact commands, 54-artifact hash manifest and .log.
+Runtime image source remains 05d6b17. Each matched target A plus the sibling's
+three exact references and retained exactly one original target-B generation
+submission, with no target-B handoff or replacement. Active kill preserves
+worker_crashed and original pidfd-confirmed -9 native exit; live hold preserves
+AnalysisOutcomeUnresolved while the original stopped worker remains alive
+through healthy completion, then resumes that worker before intentional stop.
+These are distinct outcomes, not interchangeable failures.
+
+Maximum healthy control gaps for kill HF/CHF and hold HF/CHF were respectively
+0.151723/0.148315/0.151020/0.151137 seconds, below four seconds; all route overheads
+were negative against the explicit baseline and below the ten-second allowance.
+Native receipts settled and scratch was released within the original allowance;
+providers exited zero and owned resources were removed. Independent source and
+raw-artifact review verified these claims. Active cases retain peer POST-based
+withdrawal timing. Direct validated-ACK timing is established by F3/F4 for both
+offering identities through the shared availability/Hello publication path after
+withdrawal. Active and idle death may enter through different exit detectors; an
+ACK measurement is not claimed for every fault combination. Readiness after loss of the last
+offering is covered by existing maintained service-composition tests, including
+Hello recovery, composed with F3/F4's installed original-exit proof. No additional
+two-worker-loss scenario was added. All prior local-profile limits still apply.

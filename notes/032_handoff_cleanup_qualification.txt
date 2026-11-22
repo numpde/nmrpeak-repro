@@ -226,3 +226,35 @@ of post-capture child death. They do not prove arbitrary outage recovery,
 central publication, active-sibling fault response times or general privacy.
 The helper's SDK capture and inbox response seams are candidate-specific and
 must be requalified for another SDK. No larger deployment budget was introduced.
+
+Public SDK 0.6.21 affected-case reruns
+--------------------------------------
+The historical capture/ACK campaigns above are not treated as current-wheel
+executions. Reran their existing selections unchanged against runtime/image
+source 05d6b179db5267a28cdf415444d762dbfd83a1af, public SDK 0.6.21,
+wheel SHA d45e82d05786e727ddcdaec739f18e3a0f96ed679ffba413db435e6afdf825bf.
+All commands used DOCKER_CONTEXT=science,
+WHEELHOUSE=/home/ra/Downloads/wheelhouse and
+SCIENTIFIC_IMAGES=/tmp/nmrpeak-0621-installed-images.json:
+  make test/scientific-service SCIENTIFIC_OUTPUT=/tmp/nmrpeak-0621-handoff-hf SCIENTIFIC_HANDOFF_KILL=hf
+  make test/scientific-service SCIENTIFIC_OUTPUT=/tmp/nmrpeak-0621-handoff-chf SCIENTIFIC_HANDOFF_KILL=chf
+  make test/scientific-service SCIENTIFIC_OUTPUT=/tmp/nmrpeak-0621-lost-ack-hf SCIENTIFIC_DELIVERY_LOSS=hf
+  make test/scientific-service SCIENTIFIC_OUTPUT=/tmp/nmrpeak-0621-lost-ack-chf SCIENTIFIC_DELIVERY_LOSS=chf
+All four terminal commands exited zero. Source snapshots, exact command logs,
+installed inventories, ownership/receipt facts and hash manifests (51/51/48/48
+non-source artifacts) are retained in those directories; outer logs append .log.
+
+Independent raw-artifact review verified each candidate-specific seam: capture
+holds the exact original AnalysisSuccess after executor possession and before
+retirement or enqueue; original pidfd-confirmed death precedes release; the
+peer later decodes byte-identical content under the original Attempt, with one
+target scientific submission. Native -9/scratch settlement retains original
+cleanup and worker causes, without claiming successful scientific close.
+Lost-ACK cases record the original durable pending receipt, DeliveryUnavailable,
+same-body retry and held unconfirmed response, one target scientific submission
+and no next target-family start; release yields one verified client acceptance
+and byte-identical duplicate handoffs. Each case produced six reference reports
+and six unique durable queue rows. Providers exited zero, worker/scratch
+inventories were empty, and owned resources were removed. Local durable service
+acceptance is proved; central API publication remains unclaimed. These are
+existing affected-test reruns, not additions to note 034's frozen new-case set.
