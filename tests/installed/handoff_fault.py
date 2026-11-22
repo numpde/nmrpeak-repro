@@ -3,12 +3,14 @@
 import argparse
 import asyncio
 from base64 import b64encode
+from dataclasses import asdict
 from hashlib import sha256
 import json
 from pathlib import Path
 import time
 
 from provider_core.analysis import AnalysisSuccess
+from provider_core.api import ProviderAPI
 from provider_core.attempt_record import MAX_EVIDENCE_BYTES
 from provider_core.diagnostics import failure_evidence_json
 from provider_core.controller import AttemptController
@@ -20,6 +22,84 @@ from nmrpeak_provider.nmrpeak_science import NmrpeakContribution
 from nmrpeak_provider.provider_main import main
 from nmrpeak_provider.scientific_execution import ScientificOffering
 from nmrpeak_provider.provider_process import ProviderProcess
+from nmrpeak_provider.provider_readiness import ProviderReadiness
+
+
+def install_idle_probe(root, family):
+    root.mkdir(mode=0o700)
+    basis = {'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
+             'offsets': Path('/proc/self/timens_offsets').read_text()}
+    publish = ProviderAPI.publish_hello
+    withdraw = ScientificOffering.withdraw
+    retire = ScientificOffering.retire
+    submit = NmrpeakAnalysisSession._submit
+    ready = ProviderReadiness.publish
+    unready = ProviderReadiness.withdraw
+    target = 'nmrpeak_' + family + '_v1'
+
+    def record(event, **facts):
+        with (root / 'idle-events.jsonl').open('a') as stream:
+            stream.write(json.dumps({'event': event, 'at': time.monotonic(),
+                                     'clock_basis': basis, **facts}) + '\n')
+
+    async def acknowledge(self, **arguments):
+        receipt = await publish(self, **arguments)
+        allocations = {}
+        for lane in arguments['owner'].lanes:
+            if lane.available:
+                host = lane.offering.host
+                allocations[lane.generation.result_facts.identity.runner_ref] = {
+                    'operation': host.session.operation, 'generation': host.session.generation,
+                    'analysis_open': host.active_analysis is not None,
+                    'retirement_deadline': host.native.retirement_deadline}
+        record('hello_ack', kinds=[x.analysis_kind_ref for x in arguments['analysis_offerings']],
+               allocations=allocations)
+        return receipt
+
+    def observe_withdrawal(self, cause):
+        first = self.withdrawal_cause is None
+        withdraw(self, cause)
+        if first and self.result_facts.identity.runner_ref == target:
+            fact = self.host.session.original_exit
+            record('withdrawn', original_exit=asdict(fact) if fact is not None else None,
+                   same_cause=cause is fact, operation=self.host.session.operation,
+                   generation=self.host.session.generation, analysis_open=self.host.active_analysis is not None,
+                   retirement_requested=self.retirement_requested,
+                   retirement_deadline=self.host.native.retirement_deadline)
+
+    async def observe_retirement(self):
+        requested_at = time.monotonic()
+        await retire(self)
+        if self.result_facts.identity.runner_ref == target:
+            native = self.host.session.retirement
+            record('retired', requested_at=requested_at, operation=self.host.session.operation,
+                   original_exit=asdict(self.host.session.original_exit) if self.host.session.original_exit is not None else None,
+                   settled=self.retirement_observation.settled,
+                   scratch_released=native.scratch_released if native is not None else None,
+                   returncode=native.returncode if native is not None else None)
+
+    def observe_submission(self, method, *arguments, **keywords):
+        record('submission', runner_ref=self.offering.result_facts.identity.runner_ref,
+               job_ref=self._acknowledged.start.input.job_ref,
+               generation=method is NmrpeakContribution.generate)
+        return submit(self, method, *arguments, **keywords)
+
+    def publish_ready(self):
+        ready(self)
+        record('readiness', ready=True)
+
+    def withdraw_ready(self):
+        was_published = self._published_fd >= 0
+        unready(self)
+        if was_published:
+            record('readiness', ready=False)
+
+    ProviderAPI.publish_hello = acknowledge
+    ScientificOffering.withdraw = observe_withdrawal
+    ScientificOffering.retire = observe_retirement
+    NmrpeakAnalysisSession._submit = observe_submission
+    ProviderReadiness.publish = publish_ready
+    ProviderReadiness.withdraw = withdraw_ready
 
 
 def install_probe(root, job, mode):
@@ -190,8 +270,17 @@ def install_probe(root, job, mode):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
-    parser.add_argument('--job', required=True)
-    parser.add_argument('--mode', choices=('capture-kill', 'ack-loss', 'active', 'cleanup'), required=True)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument('--job')
+    target.add_argument('--family', choices=('hf', 'chf'))
+    parser.add_argument('--mode', choices=('capture-kill', 'ack-loss', 'active', 'cleanup', 'idle'), required=True)
     arguments = parser.parse_args()
-    install_probe(arguments.root, arguments.job, arguments.mode)
+    if arguments.mode == 'idle':
+        if arguments.family is None:
+            parser.error('Idle-exit observation requires --family')
+        install_idle_probe(arguments.root, arguments.family)
+    else:
+        if arguments.job is None:
+            parser.error('Attempt observation requires --job')
+        install_probe(arguments.root, arguments.job, arguments.mode)
     raise SystemExit(main())

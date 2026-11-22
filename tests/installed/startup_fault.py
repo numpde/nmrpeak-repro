@@ -73,12 +73,14 @@ def inject(root, action, worker=None):
             raise RuntimeError('Original scientific worker changed before its startup signal')
         write(root, 'selected.json', {'at': time.monotonic(), 'worker': original, 'action': action})
         stopped = action == 'hold'
+        signal_at = time.monotonic()
         signal.pidfd_send_signal(descriptor, signal.SIGSTOP if stopped else signal.SIGKILL)
         if action == 'kill':
             if not poller.poll(5000):
                 raise TimeoutError('Original killed worker death was not observed through its pidfd')
             write(root, 'injected.json', {'at': time.monotonic(), 'worker': original, 'action': action,
-                                          'original_death_observed': True, 'clock_basis': clock_basis})
+                                          'signal_at': signal_at, 'original_death_observed': True,
+                                          'clock_basis': clock_basis})
             return
         async_stop_not_after = time.monotonic() + 1
         while Path(f"/proc/{original['pid']}/stat").read_text().rsplit(')', 1)[1].split()[0] != 'T':

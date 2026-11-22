@@ -143,7 +143,8 @@ async def serve(selection, provider_ref):
     calls, reports, start_times = [], {}, {}
     announcements = []
     active_fault = selection.get('active_fault')
-    fault = selection.get('startup_fault') or active_fault
+    idle_fault = selection.get('idle_fault')
+    fault = selection.get('startup_fault') or active_fault or idle_fault
     unavailable = (fault['family'] if fault is not None and (fault['action'] == 'kill' or active_fault is not None) else None)
     required = {job for job in expected if unavailable is None or not job.startswith('job:' + unavailable + '-')}
     if active_fault is not None:
@@ -159,6 +160,8 @@ async def serve(selection, provider_ref):
             released = True
             families = ((active_fault['family'],) if active_fault is not None
                         and active_fault['action'] != 'cleanup' else sequences)
+            if idle_fault is not None:
+                families = (healthy,)
             api.inputs.update({sequences[name][0]: inputs[sequences[name][0]] for name in families})
         if active_fault is not None and not healthy_released and (ROOT / 'release-healthy').exists():
             healthy_released = True

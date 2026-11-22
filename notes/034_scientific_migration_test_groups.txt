@@ -216,6 +216,11 @@ calculation truth, absence of fabricated target outcomes, and no replay or worke
 replacement. Record commands, source/identity/timing evidence and failures.
 Additional combinations or unrelated tests remain record-only.
 
+F3/F4 are implemented and passed in the existing maintained lane. Final outputs
+are /tmp/nmrpeak-0621-idle-{hf,chf}-final; note 033 records exact invocations and
+proof limits. All four authorized cases F1-F4 are now executed. No new tests
+remain authorized; later ideas stay record-only.
+
 Deferred ideas: record only, do not implement
 ----------------------------------------------
 - Idle-worker death/readiness: recorded question about whether the selected SDK
@@ -241,8 +246,10 @@ Deferred ideas: record only, do not implement
   Update for public SDK 0.6.21 and provider source 05d6b17: the SDK now exposes
   passive original-worker exit, and retained per-offering observers start before
   first Hello. Existing public-release baseline and F1/F2 campaigns passed.
-  Installed idle-death-to-corrected-Hello timing remains unmeasured. The final
-  panel retained this evidence gap under criterion 5. F3/F4 will supply its proof.
+  Installed idle-death-to-corrected-Hello timing was subsequently measured by
+  F3/F4. Both final runs passed: /tmp/nmrpeak-0621-idle-hf-final and
+  /tmp/nmrpeak-0621-idle-chf-final. Note 033 records the client-validated ACK,
+  readiness, sibling history, identity and native-cleanup evidence and limits.
 - Extreme finite proton shifts: recorded risk that centroid addition may overflow
   the Decimal context outside the input-rejection mapping. The expected result
   depends on scientific-domain/reference adjudication. No new centroid

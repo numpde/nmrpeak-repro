@@ -597,3 +597,50 @@ consumption refusal, released model references and empty native scratch. The
 unrelated-exec lease witness also passes. Independent raw-artifact review found
 no case drift. The directory includes logs and artifacts.sha256. This was an
 existing affected-test rerun; no new case, fault mode or target was added.
+
+Authorized idle-death qualification F3/F4
+----------------------------------------
+The two explicitly authorized cases now ran against the public-release images
+above, without changing production runtime or adding a child fault module.
+Maintained commands used DOCKER_CONTEXT=science,
+WHEELHOUSE=/home/ra/Downloads/wheelhouse,
+SCIENTIFIC_IMAGES=/tmp/nmrpeak-0621-installed-images.json and
+SCIENTIFIC_BASELINE=/tmp/nmrpeak-0621-baseline-fixed/result.json:
+  make test/scientific-service SCIENTIFIC_OUTPUT=/tmp/nmrpeak-0621-idle-hf-final SCIENTIFIC_IDLE_KILL=hf
+  make test/scientific-service SCIENTIFIC_OUTPUT=/tmp/nmrpeak-0621-idle-chf-final SCIENTIFIC_IDLE_KILL=chf
+Both completed the driver checks and owned teardown, with provider exit zero.
+Outer logs use each output path plus .log. Each directory has the exact source
+snapshot and artifacts.sha256 covering 51 non-source artifacts. All five changed
+qualification files match both final snapshots byte for byte. Earlier successful
+runs remain at /tmp/nmrpeak-0621-idle-{hf,chf}-first; the final reruns add the same
+cases' explicit shutdown/readiness ownership assertions, not another scenario.
+
+The original pidfd signal and death observation bound the exit interval. Timing
+uses the earlier signal instant, making signal-to-validated-Hello-ACK an upper
+bound on exit-to-ACK: HF 0.162785 seconds; CHF 0.128968 seconds, both below the
+existing ten-second allowance. The ACK event follows successful return of the
+SDK publish_hello call; a matching peer request precedes it. Peer POST logs alone
+are not ACK evidence. Earlier F1/F2 withdrawal times above remain POST-based.
+
+Both offerings were initially acknowledged and initialized, with no prior
+Attempt, scientific submission, open analysis or spent retirement deadline.
+Withdrawal retained the SDK's exact original role/generation/operation/-9 exit
+and the same object as cause, before requesting retirement. Only the healthy
+sibling then completed its three ordered references, with exactly three
+original generation submissions and accepted handoffs, no target Attempt,
+replay or replacement. Its original worker identity stayed unchanged. Maximum
+healthy control gaps were HF-killed 0.150674 seconds and CHF-killed 0.149856
+seconds, within the existing four-second allowance; route overhead stayed
+within ten seconds. model_requests records interpreter HTTP, not model loads.
+
+Readiness histories contain true before death and exactly one false transition
+after deliberate provider stop intent, with no false transition while the
+sibling served. Native retirement retained the original -9 exit, settled and
+released scratch in 0.001540/0.000289 seconds after its original retirement call.
+Worker and scratch inventories were empty after provider shutdown. A killed
+worker does not establish successful scientific close. Independent read-only
+review traced raw events, snapshots, identities and assertions and found no
+concrete false-pass or repair gap. These runs close the previously deferred
+installed idle-exit/validated-Hello/readiness proof for the selected local
+CPU profile and fixture; they establish no general latency SLA or central API
+publication claim. F1-F4 remain the complete authorized new-case set.
