@@ -9,7 +9,10 @@ Counts below identify recorded runs, not coverage or completion scores.
 
 Scope lock: explicit user instruction
 --------------------------------------
-The remaining new-test set is frozen to F1 and F2 below. Do not expand it later.
+The original remaining new-test set was F1 and F2. The user subsequently
+authorized exactly two additional cases, F3 and F4 below, after reviewing the
+criterion-5 proof gap, and instructed that they must count. The set is now
+frozen to F1-F4. Do not expand it later.
 No additional test case, parameter combination, fault mode, regression test,
 fixture campaign or test target may be implemented without explicit user
 authorization to change this set. Do not bypass the limit by calling new tests
@@ -109,8 +112,8 @@ Existing provider test groups
 Recorded validation state
 ---------------------------
 Latest maintained unit run: 495 tests OK, one existing skip
-(/tmp/nmrpeak-pending-cleanup-unit.log). Latest maintained integration run: 52 OK
-(/tmp/nmrpeak-unresponsive-channel-fixed-integration.log).
+(/tmp/nmrpeak-0621-unit.log). Latest maintained integration run: 52 OK
+(/tmp/nmrpeak-0621-integration.log), both using public SDK 0.6.21.
 The committed hold/shared-observer slice has five exit-zero installed campaigns:
 both hold directions, both changed active-kill callers and post-capture kill.
 Exact source/image/artifact identities and limits are in note 033.
@@ -180,7 +183,7 @@ Exact invocation for each accepted run (substitute only the listed pair):
 Outer logs are <output>.log. Existing unit tests passed before the installed
 oracle correction; both final installed runs directly exercised that correction.
 
-No new tests remain authorized beyond F1/F2. Their passing does not reopen the
+No new tests remain authorized beyond F1-F4. Their passing does not reopen the
 set. Any fixes needed after audit stay within the fixed claims above. There is
 no standing authorization for an additional regression if a fix is needed.
 
@@ -194,12 +197,32 @@ a performance-equivalence claim. Keep the scripted-prose/synthetic-reference
 limits explicit. A new repository command for that saved witness is not in the
 frozen set and must not be implemented under a workflow-work exception.
 
+Explicitly authorized idle-exit cases F3/F4
+-------------------------------------------
+F3. Kill the initialized idle HF worker; CHF continues serving.
+F4. Kill the initialized idle CHF worker; HF continues serving.
+
+These are the only exception to the earlier freeze. Reuse the existing installed
+service lane, exact-worker pidfd observer, real checkpoints, normal baseline and
+resource ceilings. Confirm both offerings acknowledged and ready, with no active
+target Attempt or scientific operation before signalling the original worker.
+Correlate the confirmed exit with the original SDK role/generation/operation.
+Measure worker exit through API acknowledgement of the corrected Hello within
+the existing ten-second allowance. Verify the affected offering stops admission,
+the provider remains ready and the healthy sibling completes its existing exact
+reference sequence on its original worker within the existing response budgets.
+Verify native/scratch cleanup under the existing bounded allowances. Retain
+calculation truth, absence of fabricated target outcomes, and no replay or worker
+replacement. Record commands, source/identity/timing evidence and failures.
+Additional combinations or unrelated tests remain record-only.
+
 Deferred ideas: record only, do not implement
 ----------------------------------------------
 - Idle-worker death/readiness: recorded question about whether the selected SDK
   surfaces an idle native death to availability without another request. Provider
   availability currently depends on its withdrawal/retirement state. A dedicated
-  idle-death test is outside F1/F2; no new case or fault mode is authorized.
+  idle-death test originally fell outside F1/F2. F3/F4 above now explicitly
+  authorize its two cases.
   Source audit at provider 5685086 / SDK 701fa6f2 confirms a stale-availability
   path: ScientificOffering.available checks only hosted/withdrawal/retirement;
   ProviderProcess uses that value for readiness and announcements. The SDK
@@ -212,11 +235,14 @@ Deferred ideas: record only, do not implement
   Starting observe_retirement at normal readiness is not an adequate fix: the
   pinned AsyncRunnerSession then starts its fixed aggregate retirement deadline
   and original reader, which must not expire during ordinary healthy residence.
-  The current pinned contract provides no qualified idle-availability observation
+  That historical pinned contract provided no qualified idle-availability observation
   path. Any closure must preserve native cleanup ownership and its budgets.
-  No implementation or test is proposed in this note. The additional installed
-  idle-death test idea remains RECORD ONLY; do not implement it or treat the
-  acceptance gap as an exception to the freeze.
+  Closure must remain inside the two explicitly authorized F3/F4 cases.
+  Update for public SDK 0.6.21 and provider source 05d6b17: the SDK now exposes
+  passive original-worker exit, and retained per-offering observers start before
+  first Hello. Existing public-release baseline and F1/F2 campaigns passed.
+  Installed idle-death-to-corrected-Hello timing remains unmeasured. The final
+  panel retained this evidence gap under criterion 5. F3/F4 will supply its proof.
 - Extreme finite proton shifts: recorded risk that centroid addition may overflow
   the Decimal context outside the input-rejection mapping. The expected result
   depends on scientific-domain/reference adjudication. No new centroid
@@ -229,8 +255,8 @@ Append later test ideas here only. Their presence is a record of a limit or
 proposal, not approval to implement. Existing evidence may leave a requirement
 unproved; report that honestly rather than expanding or weakening this set.
 
-- Housekeeping retirement coverage: direct checks for the exact local test-image
-  digest exception and installer.id protection could exercise the new branches.
+- Housekeeping retirement coverage: direct checks for exact owned local image
+  digest aliases and installer.id protection could exercise the new branches.
   Existing retirement tests passed, but those branches were source-reviewed.
   This idea is RECORD ONLY under the frozen set; no new cases are implemented.
 
