@@ -274,6 +274,10 @@ unproved; report that honestly rather than expanding or weakening this set.
   or mid-batch HEAD-change case would provide stronger direct evidence. RECORD
   ONLY: neither case is implemented or added to the frozen scientific test set.
 
+- Exact image reuse: a cached build tag with incorrect source/wheel/role metadata
+  should be refused, and an engine lookup failure should not become a miss.
+  These negative-path checks are RECORD ONLY; no new cases are implemented.
+
 SDK-owned coverage and stopping rule
 -------------------------------------
 The SDK owns framing, generic state ownership, channel/operation settlement,

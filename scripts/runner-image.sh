@@ -197,89 +197,98 @@ build_runner() (
     [[ "$selection_id" =~ ^[0-9a-f]{64}$ ]] || fail 'shared wheelhouse tool returned an invalid selection identity'
     read -r build_identity _ < <(printf 'nmrpeak-runner-build-v1\n%s\n%s\n%s\n%s\n%s\n' \
         "$revision" "$image_input_id" "$selection_id" "$report_helper_hash" "$tool_sha256" | sha256sum)
-    build_network=default
-    proxy_build_arguments=(--build-arg HTTP_PROXY= --build-arg HTTPS_PROXY= --build-arg http_proxy= --build-arg https_proxy= --build-arg NO_PROXY= --build-arg no_proxy= --build-arg ALL_PROXY= --build-arg all_proxy= --build-arg FTP_PROXY= --build-arg ftp_proxy=)
-    if [[ "$network_interface" != system ]]; then
-        build_network=host
-        readonly ready_file="$tmp/proxy.port"
-        "$python" -I -S -B "$repo_root/bootstrap/acquisition/acquisition_tool/source_update.py" verify --source-dir "$repo_root/bootstrap/acquisition"
-        "$python" -I -S -B "$repo_root/bootstrap/acquisition/acquisition_tool/dns.py" \
-            --interface "$network_interface" --output "$tmp/resolv.conf"
-        previous_umask="$(umask)"
-        umask 077
-        setsid bash -c 'ulimit -f 2048; exec "$@"' bash "$python" "$repo_root/docker/bound_http_proxy.py" \
-            --interface="$network_interface" --resolver-file "$tmp/resolv.conf" \
-            --ready-file "$ready_file" </dev/null >"$tmp/proxy.log" 2>&1 &
-        proxy_pid=$!
-        umask "$previous_umask"
-        for _ in {1..100}; do
-            [[ -s "$ready_file" ]] && break
-            kill -0 "$proxy_pid" 2>/dev/null || { tail -c 8192 "$tmp/proxy.log" >&2; fail "Network proxy stopped before the $runner build."; }
-            sleep 0.05
-        done
-        [[ -s "$ready_file" ]] || { tail -c 8192 "$tmp/proxy.log" >&2; fail "Network proxy did not become ready before the $runner build."; }
-        readonly proxy_url="http://127.0.0.1:$(<"$ready_file")"
-        proxy_build_arguments=(
-            --build-arg "HTTP_PROXY=$proxy_url"
-            --build-arg "HTTPS_PROXY=$proxy_url"
-            --build-arg "http_proxy=$proxy_url"
-            --build-arg "https_proxy=$proxy_url"
-            --build-arg "NO_PROXY="
-            --build-arg "no_proxy="
-            --build-arg "ALL_PROXY="
-            --build-arg "all_proxy="
-            --build-arg "FTP_PROXY="
-            --build-arg "ftp_proxy="
-        )
-    fi
     readonly image="$image_repository:${image_input_id#sha256:}"
+    readonly selected_image="$image_repository-build:$build_identity"
     readonly image_id_file="$tmp/image.id"
+    image_id="$(docker image ls --quiet --no-trunc "$selected_image")"
+    build_action=Reused
+    if [[ -z "$image_id" ]]; then
+        build_action=Built
+        build_network=default
+        proxy_build_arguments=(--build-arg HTTP_PROXY= --build-arg HTTPS_PROXY= --build-arg http_proxy= --build-arg https_proxy= --build-arg NO_PROXY= --build-arg no_proxy= --build-arg ALL_PROXY= --build-arg all_proxy= --build-arg FTP_PROXY= --build-arg ftp_proxy=)
+        if [[ "$network_interface" != system ]]; then
+            build_network=host
+            readonly ready_file="$tmp/proxy.port"
+            "$python" -I -S -B "$repo_root/bootstrap/acquisition/acquisition_tool/source_update.py" verify --source-dir "$repo_root/bootstrap/acquisition"
+            "$python" -I -S -B "$repo_root/bootstrap/acquisition/acquisition_tool/dns.py" \
+                --interface "$network_interface" --output "$tmp/resolv.conf"
+            previous_umask="$(umask)"
+            umask 077
+            setsid bash -c 'ulimit -f 2048; exec "$@"' bash "$python" "$repo_root/docker/bound_http_proxy.py" \
+                --interface="$network_interface" --resolver-file "$tmp/resolv.conf" \
+                --ready-file "$ready_file" </dev/null >"$tmp/proxy.log" 2>&1 &
+            proxy_pid=$!
+            umask "$previous_umask"
+            for _ in {1..100}; do
+                [[ -s "$ready_file" ]] && break
+                kill -0 "$proxy_pid" 2>/dev/null || { tail -c 8192 "$tmp/proxy.log" >&2; fail "Network proxy stopped before the $runner build."; }
+                sleep 0.05
+            done
+            [[ -s "$ready_file" ]] || { tail -c 8192 "$tmp/proxy.log" >&2; fail "Network proxy did not become ready before the $runner build."; }
+            readonly proxy_url="http://127.0.0.1:$(<"$ready_file")"
+            proxy_build_arguments=(
+                --build-arg "HTTP_PROXY=$proxy_url"
+                --build-arg "HTTPS_PROXY=$proxy_url"
+                --build-arg "http_proxy=$proxy_url"
+                --build-arg "https_proxy=$proxy_url"
+                --build-arg "NO_PROXY="
+                --build-arg "no_proxy="
+                --build-arg "ALL_PROXY="
+                --build-arg "all_proxy="
+                --build-arg "FTP_PROXY="
+                --build-arg "ftp_proxy="
+            )
+        fi
 
-    engine_active=1
-    set +e
-    "$python" -I -S "$tool" stream --pool "$wheelhouse" --source-allowlist "$tmp/source.json" --manifest "$tmp/selection.json" |
-    docker build --platform linux/amd64 --pull=false --network "$build_network" "${proxy_build_arguments[@]}" \
-        --build-arg "SOURCE_REVISION=$revision" --build-arg "IMAGE_INPUT_ID=$image_input_id" \
-        --label "io.numpde.nmrpeak.wheelhouse.selection=sha256:$selection_id" \
-        --label "io.numpde.nmrpeak.build.input-id=sha256:$build_identity" \
-        --iidfile "$image_id_file" --file "$dockerfile" -
-    pipeline_status=("${PIPESTATUS[@]}")
-    set -e
-    build_inputs_streamed=1
-    [[ "${pipeline_status[1]}" != 0 ]] || engine_active=0
-    [[ "${pipeline_status[0]}" == 0 && "${pipeline_status[1]}" == 0 ]] ||
-        fail "runner input stream or build failed (stream ${pipeline_status[0]}, build ${pipeline_status[1]})"
-    engine_active=0
-    build_inputs_streamed=0
+        engine_active=1
+        set +e
+        "$python" -I -S "$tool" stream --pool "$wheelhouse" --source-allowlist "$tmp/source.json" --manifest "$tmp/selection.json" |
+        docker build --platform linux/amd64 --pull=false --network "$build_network" "${proxy_build_arguments[@]}" \
+            --build-arg "SOURCE_REVISION=$revision" --build-arg "IMAGE_INPUT_ID=$image_input_id" \
+            --label "io.numpde.nmrpeak.wheelhouse.selection=sha256:$selection_id" \
+            --label "io.numpde.nmrpeak.build.input-id=sha256:$build_identity" \
+            --iidfile "$image_id_file" --file "$dockerfile" -
+        pipeline_status=("${PIPESTATUS[@]}")
+        set -e
+        build_inputs_streamed=1
+        [[ "${pipeline_status[1]}" != 0 ]] || engine_active=0
+        [[ "${pipeline_status[0]}" == 0 && "${pipeline_status[1]}" == 0 ]] ||
+            fail "runner input stream or build failed (stream ${pipeline_status[0]}, build ${pipeline_status[1]})"
+        engine_active=0
+        build_inputs_streamed=0
 
-    readonly image_id="$(<"$image_id_file")"
+        image_id="$(<"$image_id_file")"
+    fi
+    readonly image_id
     [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "Docker returned a malformed $runner image ID: $image_id"
     [[ "$(docker image inspect "$image_id" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" == "$revision" ]] ||
-        fail "built $runner image does not record its committed source revision: $image_id"
+        fail "Selected $runner image does not record its committed source revision: $image_id"
     [[ "$(docker image inspect "$image_id" --format '{{index .Config.Labels "io.numpde.nmrpeak.image.input-id"}}')" == "$image_input_id" ]] ||
-        fail "built $runner image does not record its exact input identity: $image_id"
+        fail "Selected $runner image does not record its exact input identity: $image_id"
     [[ "$(docker image inspect "$image_id" --format '{{index .Config.Labels "io.numpde.nmrpeak.build.input-id"}}')" == "sha256:$build_identity" ]] ||
-        fail "built $runner image does not record its complete build identity: $image_id"
+        fail "Selected $runner image does not record its complete build identity: $image_id"
+    [[ "$(docker image inspect "$image_id" --format '{{index .Config.Labels "io.numpde.nmrpeak.wheelhouse.selection"}}')" == "sha256:$selection_id" ]] ||
+        fail "Selected $runner image does not record its wheel selection: $image_id"
     [[ "$(docker image inspect "$image_id" --format '{{.Os}}/{{.Architecture}}')" == linux/amd64 ]] ||
-        fail "built $runner image is not Linux amd64: $image_id"
+        fail "Selected $runner image is not Linux amd64: $image_id"
     [[ "$(docker image inspect "$image_id" --format '{{.Config.User}}')" == 65532:65532 ]] ||
-        fail "built $runner image does not use the fixed non-root identity: $image_id"
+        fail "Selected $runner image does not use the fixed non-root identity: $image_id"
     if [[ "$runner" == benchmark ]]; then
         [[ "$(docker image inspect "$image_id" --format '{{index .Config.Labels "io.numpde.nmrpeak.role"}}')" == benchmark ]] ||
-            fail "built benchmark image does not record its role: $image_id"
+            fail "Selected benchmark image does not record its role: $image_id"
     else
     [[ "$(docker image inspect "$image_id" --format '{{index .Config.Labels "io.numpde.nmrpeak.runner.ref"}}')" == "$runner" ]] ||
-        fail "built $runner image does not record its runner reference: $image_id"
+        fail "Selected $runner image does not record its runner reference: $image_id"
     [[ "$(docker image inspect "$image_id" --format '{{index .Config.Labels "io.numpde.nmrpeak.runner.contract-id"}}')" == "$contract_id" ]] ||
-        fail "built $runner image does not record its runner contract: $image_id"
+        fail "Selected $runner image does not record its runner contract: $image_id"
     [[ "$(docker image inspect "$image_id" --format '{{index .Config.Labels "io.numpde.nmrpeak.runner.target"}}')" == "$target" ]] ||
-        fail "built $runner image does not record its target: $image_id"
+        fail "Selected $runner image does not record its target: $image_id"
     fi
     [[ "$(docker image inspect "$image_id" --format '{{json .Config.Entrypoint}}')" == "$entrypoint" ]] ||
-        fail "built $runner image does not use its fixed entrypoint: $image_id"
-    docker image tag "$image_id" "$image_repository-build:$build_identity"
+        fail "Selected $runner image does not use its fixed entrypoint: $image_id"
+    docker image tag "$image_id" "$selected_image"
     docker image tag "$image_id" "$image"
-    printf 'Built %s from %s as %s\n' "$image" "$image_input_id" "$image_id"
+    printf '%s %s from %s as %s\n' "$build_action" "$image" "$image_input_id" "$image_id"
 )
 
 # Give each build its own process group, with its foreground tools in that

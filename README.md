@@ -30,6 +30,12 @@ volumes, credentials and deployment configuration must already be prepared.
 `build/all` discovers the model runner declarations in one committed revision
 and uses the same build implementation as `runner/image/build RUNNER=<name>`.
 Benchmark images are built separately.
+Repeated builds still resolve and hash-check the locked wheels. If the exact
+revision, image inputs, wheel selection and build-tool identity already have a
+local image, its metadata is verified and the image is reused without streaming
+the wheel payload or rebuilding/exporting the final image. Provider imports are
+still smoke-checked. A new source revision keeps its own provenance; dependency
+layers can remain cached across revisions.
 
 `update` builds the provider image, prints the resolved plan, drains the old
 provider and starts that exact plan, then verifies the running image identities

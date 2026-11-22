@@ -130,42 +130,48 @@ readonly selection_id="$("$python" -I -S "$tool" identity --manifest "$scratch/s
 read -r build_identity _ < <(printf 'nmrpeak-provider-build-v1\n%s\n%s\n%s\n%s\n%s\n' \
     "$revision" "$image_input_id" "$selection_id" "$report_helper_hash" "$tool_sha256" | sha256sum)
 readonly selected_image="numpde/nmrpeak-provider-build:$build_identity"
-engine_active=1
-set +e
-"$python" -I -S "$tool" stream --pool "$wheelhouse" --source-allowlist "$scratch/source.json" --manifest "$scratch/selection.json" |
-docker build --platform linux/amd64 --pull=false --network none \
-    --build-arg "SOURCE_REVISION=$revision" --build-arg "IMAGE_INPUT_ID=$image_input_id" \
-    --label "io.numpde.nmrpeak.wheelhouse.selection=sha256:$selection_id" \
-    --label "io.numpde.nmrpeak.build.input-id=sha256:$build_identity" \
-    --iidfile "$image_id_file" --file containers/provider/Dockerfile -
-pipeline_status=("${PIPESTATUS[@]}")
-set -e
-build_inputs_streamed=1
-[[ "${pipeline_status[1]}" != 0 ]] || engine_active=0
-[[ "${pipeline_status[0]}" == 0 && "${pipeline_status[1]}" == 0 ]] ||
-    fail "provider input stream or build failed (stream ${pipeline_status[0]}, build ${pipeline_status[1]})"
-engine_active=0
-build_inputs_streamed=0
+image_id="$(docker image ls --quiet --no-trunc "$selected_image")"
+build_action=Reused
+if [[ -z "$image_id" ]]; then
+    build_action=Built
+    engine_active=1
+    set +e
+    "$python" -I -S "$tool" stream --pool "$wheelhouse" --source-allowlist "$scratch/source.json" --manifest "$scratch/selection.json" |
+    docker build --platform linux/amd64 --pull=false --network none \
+        --build-arg "SOURCE_REVISION=$revision" --build-arg "IMAGE_INPUT_ID=$image_input_id" \
+        --label "io.numpde.nmrpeak.wheelhouse.selection=sha256:$selection_id" \
+        --label "io.numpde.nmrpeak.build.input-id=sha256:$build_identity" \
+        --iidfile "$image_id_file" --file containers/provider/Dockerfile -
+    pipeline_status=("${PIPESTATUS[@]}")
+    set -e
+    build_inputs_streamed=1
+    [[ "${pipeline_status[1]}" != 0 ]] || engine_active=0
+    [[ "${pipeline_status[0]}" == 0 && "${pipeline_status[1]}" == 0 ]] ||
+        fail "provider input stream or build failed (stream ${pipeline_status[0]}, build ${pipeline_status[1]})"
+    engine_active=0
+    build_inputs_streamed=0
 
-readonly image_id="$(<"$image_id_file")"
+    image_id="$(<"$image_id_file")"
+fi
+readonly image_id
 [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] ||
     fail "Docker returned a malformed provider image ID: $image_id"
 [[ "$(docker image inspect "$image_id" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" == "$revision" ]] ||
-    fail "built provider image does not record its committed source revision: $image_id"
+    fail "Selected provider image does not record its committed source revision: $image_id"
 [[ "$(docker image inspect "$image_id" --format '{{index .Config.Labels "io.numpde.nmrpeak.image.input-id"}}')" == "$image_input_id" ]] ||
-    fail "built provider image does not record its exact input identity: $image_id"
+    fail "Selected provider image does not record its exact input identity: $image_id"
 [[ "$(docker image inspect "$image_id" --format '{{index .Config.Labels "io.numpde.nmrpeak.wheelhouse.selection"}}')" == "sha256:$selection_id" ]] ||
-    fail "built provider image does not record its wheel selection: $image_id"
+    fail "Selected provider image does not record its wheel selection: $image_id"
 [[ "$(docker image inspect "$image_id" --format '{{index .Config.Labels "io.numpde.nmrpeak.build.input-id"}}')" == "sha256:$build_identity" ]] ||
-    fail "built provider image does not record its complete build identity: $image_id"
+    fail "Selected provider image does not record its complete build identity: $image_id"
 [[ "$(docker image inspect "$image_id" --format '{{.Os}}/{{.Architecture}}')" == linux/amd64 ]] ||
-    fail "built provider image is not Linux amd64: $image_id"
+    fail "Selected provider image is not Linux amd64: $image_id"
 [[ "$(docker image inspect "$image_id" --format '{{.Config.User}}')" == 65532:65532 ]] ||
-    fail "built provider image does not use the fixed non-root identity: $image_id"
+    fail "Selected provider image does not use the fixed non-root identity: $image_id"
 [[ "$(docker image inspect "$image_id" --format '{{index .Config.Labels "io.numpde.nmrpeak.provider.contract-id"}}')" == nmr.provider.http.v1 ]] ||
-    fail "built provider image does not record its provider HTTP contract: $image_id"
+    fail "Selected provider image does not record its provider HTTP contract: $image_id"
 [[ "$(docker image inspect "$image_id" --format '{{json .Config.Entrypoint}}')" == '["python","-m","nmrpeak_provider.provider_main"]' ]] ||
-    fail "built provider image does not use its fixed entrypoint: $image_id"
+    fail "Selected provider image does not use its fixed entrypoint: $image_id"
 
 engine_active=1
 worker_cid="$scratch/smoke.cid"
@@ -182,4 +188,4 @@ worker_cid=''
 [[ "$smoke_status" == 0 && "$image_worker_exit_code" == 0 ]] || fail 'The image import worker failed.'
 docker image tag "$image_id" "$selected_image"
 docker image tag "$image_id" "$image"
-printf 'Built %s from %s as %s\n' "$image" "$image_input_id" "$image_id"
+printf '%s %s from %s as %s\n' "$build_action" "$image" "$image_input_id" "$image_id"
