@@ -182,8 +182,10 @@ class LocalServiceQualification:
         if os.environ.get('NMRPEAK_WHEELHOUSE_INPUT_ORIGIN') != 'command line':
             raise ValueError('Select WHEELHOUSE on the Make command line')
         declaration = (self.repo / 'dependencies/provider-core-source.txt').read_text()
-        filename = re.search(r'file:///wheelhouse/([A-Za-z0-9_.-]+\.whl)', declaration).group(1)
-        wheel = Path(os.environ['NMRPEAK_WHEELHOUSE_INPUT']) / filename
+        filenames = re.findall(r'provider-core\s+@\s+\S*/([A-Za-z0-9_.-]+\.whl)(?=\s|$)', declaration)
+        if len(filenames) != 1:
+            raise ValueError('SDK source declaration must identify one wheel filename for installed verification')
+        wheel = Path(os.environ['NMRPEAK_WHEELHOUSE_INPUT']) / filenames[0]
         if sha256(wheel.read_bytes()).hexdigest() != pinned:
             raise ValueError('Selected installed SDK wheel does not match the source pin')
         with zipfile.ZipFile(wheel) as archive:

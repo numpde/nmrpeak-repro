@@ -509,9 +509,9 @@ Release record SHA-256
   93e9dbfea2a908eb6b41afd90df489da8e13de0d41613281a2da2697b5429791
 Independent comparison verified all 138 runtime Python files byte-identical to
 candidate d570aca6. Requires-Python and Requires-Dist metadata also agree.
-The source URL, API/native locks and project metadata now select public0.6.21.
+The source URL, API/native locks and project metadata now select public 0.6.21.
 This replaces the same-version custom build tag with the published wheel.
-Read-only review caught and corrected the project's stale exact0.6.20 dependency
+Read-only review caught and corrected the project's stale exact 0.6.20 dependency
 before validation. The installed SDK remains distinct from the acquisition-tool
 source pin; that bootstrap was not changed for this runtime release.
 
@@ -522,6 +522,78 @@ WHEELHOUSE=/home/ra/Downloads/wheelhouse:
   make test/integration
 Logs /tmp/nmrpeak-0621-{test-image,unit,integration}.log.
 Test-image key 627e01b31f42ac4c047a6510e75a6a934cb39caeba9dcd0757d2ff0e46dbc3a9.
-All commands exited zero. Unit495OK with one existing skip; integration52OK.
+All commands exited zero. Unit 495 OK with one existing skip; integration 52 OK.
 Final independent pin/source audit found no remaining mismatch. Installed service
 builds and qualification with the public release follow this committed pin.
+
+Public-release installed qualification and cache reuse
+-------------------------------------------------------
+Committed runtime/image source 05d6b17. Builds used NETWORK_INTERFACE=system,
+DOCKER_CONTEXT=science and WHEELHOUSE=/home/ra/Downloads/wheelhouse:
+  make provider/image/build
+  make runner/image/build RUNNER=nmrpeak_hf_v1 TARGET=cpu-x86_64
+  make runner/image/build RUNNER=nmrpeak_chf_v1 TARGET=cpu-x86_64
+All exited zero. Logs /tmp/nmrpeak-0621-{parent,hf,chf}-build.log. Receipt
+/tmp/nmrpeak-0621-installed-images.json records immutable IDs and actual labels:
+  parent sha256:8a24bce9fc19d05381307dd287073cd23ca7ce2481024200b27ca675e3827fec
+  HF     sha256:5954352360c70cf51a26b92a14724ad5805113585a0ba71a8308261f49761dc4
+  CHF    sha256:3a01970f02d42adb704aa3c6a7413f27e39363afee7ff0c6ccc8e663379d618e
+HF's new native wheel COPY and SDK installation rebuilt for 0.6.21. Its scientific
+wheel COPY and scientific install both report CACHED. This directly verifies
+reuse across the SDK-input change; CHF reused the same scientific layers.
+No additional cache test or changed scientific scenario was introduced.
+
+The first baseline /tmp/nmrpeak-0621-baseline exited 2 before service startup.
+The installed-wheel verifier extracted a filename only from file:///wheelhouse,
+while the committed source now uses a public GitHub URL. A driver-only correction
+extracts one wheel basename independent of source location and preserves the
+exact pinned SHA-256 check. Independent source review found no defect. Images
+retain source 05d6b17; the corrected driver is captured in each accepted run.
+The failed three-artifact baseline receipt and outer log remain preserved.
+
+Accepted maintained service commands use DOCKER_CONTEXT=science,
+WHEELHOUSE=/home/ra/Downloads/wheelhouse,
+SCIENTIFIC_IMAGES=/tmp/nmrpeak-0621-installed-images.json:
+  make test/scientific-service SCIENTIFIC_OUTPUT=/tmp/nmrpeak-0621-baseline-fixed
+  make test/scientific-service SCIENTIFIC_OUTPUT=/tmp/nmrpeak-0621-cleanup-hf SCIENTIFIC_BASELINE=/tmp/nmrpeak-0621-baseline-fixed/result.json SCIENTIFIC_ACTIVE_FAULT=hf-cleanup
+  make test/scientific-service SCIENTIFIC_OUTPUT=/tmp/nmrpeak-0621-cleanup-chf SCIENTIFIC_BASELINE=/tmp/nmrpeak-0621-baseline-fixed/result.json SCIENTIFIC_ACTIVE_FAULT=chf-cleanup
+All terminal commands exited zero. Each directory has a source snapshot and
+artifacts.sha256 covering 41/50/50 non-source artifacts. Outer logs use each
+output path plus .log. Actual installed inventories in all three runs verify
+public 0.6.21 and SHA d45e82d0...df825bf in parent and both children.
+
+The baseline matched all six ordered reference routes with two scripted
+interpretations, stable original workers and strict owned shutdown. F1/F2
+matched target A and all three healthy sibling references. Confirmed target B
+scientific_failed retained its Attempt and one submission. Healthy durable
+receipt preceded release of the real close barrier while original cleanup
+remained unsettled, followed by close/native/scratch settlement and return code 0.
+HF/CHF withdrawal took 0.068726/0.104169 seconds. Maximum healthy control gaps
+were 0.151488/0.148988 seconds. The selected limits, actual grants, disclosures,
+empty-worker/scratch shutdown and owned-removal requirements passed.
+
+The separate encoded tensor witness still identifies SDK 701fa6f2 and source
+76df3b4. All 27 Python paths listed in the two current runner image manifests
+are unchanged through 05d6b17, verified by git diff. Whole-SDK byte identity is
+claimed only between candidate d570aca6 and release 0.6.21. The old tensor witness
+must not be relabelled as a current-wheel execution. The dedicated installed
+idle-death-to-Hello timing case remains deferred under the explicit test freeze.
+
+Current-release tensor witness rerun
+-------------------------------------
+Direct ZIP comparison found 32 SDK runtime modules changed between the original
+SDK 701fa6f2 tensor witness and release 0.6.21, including scientific/state ownership.
+Claims of complete SDK byte identity to that older witness were corrected.
+The existing witness was rerun unchanged against the public-release images:
+  bash /tmp/nmrpeak-0621-encoded-witness/commands.sh hf
+  bash /tmp/nmrpeak-0621-encoded-witness/commands.sh chf
+Both sequential commands exited zero. witness.py, cases.json and outputs.jsonl
+are byte-identical to the previous witness. Only immutable image IDs and the
+harness directory changed in commands.sh. Both retained their original 8-CPU /
+32-GiB profile, distinct from service timing qualification. Each log records
+SDK 0.6.21, one model load, exact A-B-A reference outputs, rejection and abandonment,
+retained token IDs/special tokens/padding/int64/shape/tensor identity, duplicate
+consumption refusal, released model references and empty native scratch. The
+unrelated-exec lease witness also passes. Independent raw-artifact review found
+no case drift. The directory includes logs and artifacts.sha256. This was an
+existing affected-test rerun; no new case, fault mode or target was added.
