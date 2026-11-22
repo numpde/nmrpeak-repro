@@ -1,0 +1,166 @@
+Scientific SDK migration: qualified local end-state
+===================================================
+
+Status
+-------
+HF and CHF use SDK Contribution operations in separate persistent process
+children. Encoded inputs remain child-owned until one-time generation; model
+reuse, request identity, permission, outcome truth and service-owned delivery
+remain at their respective owners. Public SDK 0.6.21 is selected coherently.
+All seven note-013 criteria have been independently assessed. The identified
+redundant offering state/check was removed; current-wheel evidence gaps were
+closed by rerunning existing affected cases. No confirmed implementation defect
+remains from those assessments. Qualification has the limits below; this is
+not a claim of complete release or deployment readiness.
+
+Criterion findings (note 013)
+-----------------------------
+C1: Both real families match pinned ordered calculations; structured and scripted
+    prose routes preserve scientific inputs. No numerical behavior was changed.
+C2: Encoded tensors remain in their original child, consumed once; the current
+    witness proves one model load, A-B-A, rejection, abandonment and disposal.
+C3: Contributions declare science once; startup selects the qualified process
+    backend. Original permission/deadline/submission ownership prevents replay.
+C4: Outcome distinctions, complete service custody before release, post-death
+    handoff and unconfirmed delivery retry are proved by source and named tests.
+    Existing payload tests exercise actual SDK encoded limits, bounded evidence
+    and oversized output retaining known success with one scientific generation.
+C5: Both-direction failure/hold/cleanup and idle-exit ACK proofs compose with
+    readiness tests and actual resource ceilings; sibling service stays bounded.
+C6: Parent/children identify one installed SDK, verified runtime/assets and
+    deliberate grants; disclosure and exec-lease evidence stay scoped honestly.
+C7: Removed mirrored generation storage and repeated validation. Existing test
+    helpers now use the proper service owner; no replacement machinery was added.
+Earlier bounded-cleanup obligations and their closure are recorded in note 027;
+the complete existing test-group inventory is note 034.
+
+Final runtime source: 91f1a51fe6040957f4b79ada8e1cfabface81654.
+Subsequent f4ac40e updates an existing integration helper to use the provider
+lane's generation; 5bcd508 records evidence. Neither changes runtime code.
+The fixed new-test set remains F1-F4 in note 034; all four passed. No additional
+test scenarios, fault combinations or generic SDK regression suite were added.
+
+Installed identities
+---------------------
+SDK release source: 6e10c2e6a1121d23bead69e82392ac64eb268b42.
+Wheel: provider_core-0.6.21-py3-none-any.whl
+SHA-256: d45e82d05786e727ddcdaec739f18e3a0f96ed679ffba413db435e6afdf825bf
+Source URL, project requirement and API/native locks agree. Acquisition-tool
+bootstrap selection is independent and was not changed for runtime adoption.
+Final image receipt: /tmp/nmrpeak-final-installed-images.json.
+  parent sha256:c5396381c07957404a4abe7aa3a2841a873bb16b6168b385af18faa05bbc1f39
+  HF     sha256:97220c69df8b1a3157d57f43c1480ea63daa68f4915c894d72da4e69d9d36e7c
+  CHF    sha256:fe68bb4cfc616009f15c7626026ba005891575251327a93c115df4d2a00ada57
+HF checkpoint SHA-256:
+  abab0ff1e6787edfdf268312fba7605f090596c60335307b101357915b77d4a6
+CHF checkpoint SHA-256:
+  375ecd6db031300d2f301a0eb7042c3f42cbd527b17d110e3f0a3d47eecc3a02
+
+Commands and final checks
+-------------------------
+Maintained commands use DOCKER_CONTEXT=science and
+WHEELHOUSE=/home/ra/Downloads/wheelhouse on the command line.
+  make test/unit
+  make test/integration
+  make provider/image/build NETWORK_INTERFACE=system
+  make runner/image/build RUNNER=nmrpeak_hf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system
+  make runner/image/build RUNNER=nmrpeak_chf_v1 TARGET=cpu-x86_64 NETWORK_INTERFACE=system
+  make test/scientific-service SCIENTIFIC_IMAGES=/tmp/nmrpeak-final-installed-images.json SCIENTIFIC_OUTPUT=/tmp/nmrpeak-final-baseline
+Final unit log /tmp/nmrpeak-final-contract-cleanup-unit-fixed.log: 495 OK,
+one existing host-ACL skip. Integration /tmp/nmrpeak-final-integration-fixed.log:
+52 OK. Final builds /tmp/nmrpeak-final-{parent,hf,chf}-build.log all exited zero.
+Final baseline /tmp/nmrpeak-final-baseline and .log exited zero, with six complete
+ordered reference results, both original workers reused, two interpreter HTTP
+requests, verified grants and strict exit-zero/empty-worker/scratch teardown.
+Its 41-entry artifacts.sha256 and source snapshot identify the tested files.
+
+Preserved failures: the first final unit rerun failed two manually constructed
+fixture checks because idle_fault was uninitialized; 0a019a1 initializes its
+existing default. The first final integration rerun failed four outage-helper
+lookups after generation moved out of ScientificOffering; f4ac40e reads routing
+identity from the provider lane. The initial caller audit missed that test
+consumer. Corrected existing lanes passed without adding cases or restoring
+mirrored runtime state. Failed logs /tmp/nmrpeak-final-contract-cleanup-unit.log
+and /tmp/nmrpeak-final-integration.log remain. The earlier URL-specific wheel
+verifier failure and its correction are recorded in note 033.
+
+Scientific and fault evidence
+------------------------------
+Notes 030-033 retain exact commands, original identities, failures, corrections
+and proof limits. Current-public-release raw evidence at source 05d6b17:
+  /tmp/nmrpeak-0621-baseline-fixed
+  /tmp/nmrpeak-0621-encoded-witness
+  /tmp/nmrpeak-0621-cleanup-{hf,chf}                 F1/F2
+  /tmp/nmrpeak-0621-idle-{hf,chf}-final              F3/F4
+  /tmp/nmrpeak-0621-handoff-{hf,chf}                 existing-case reruns
+  /tmp/nmrpeak-0621-lost-ack-{hf,chf}                existing-case reruns
+  /tmp/nmrpeak-0621-active-{kill,hold}-{hf,chf}      existing-case reruns
+All completed their checks and owned teardown. Direct current-wheel tensor
+witnesses load each model once and preserve the same encoded tensor through
+A-B-A, intervening rejected/abandoned preparation and one-time consumption.
+F1/F2 prove healthy durable receipt during real pending scientific close and
+private diagnostic exclusion from public output/logs, followed by settlement.
+F3/F4 bind original idle death to corrected client-validated Hello ACK within
+0.162785/0.128968 seconds, preserve readiness with the healthy sibling, and
+retain original exit evidence through native/scratch settlement. Existing
+handoff and lost-ACK reruns prove exact report custody after child death and
+same-body delivery retry without scientific replay or premature acceptance.
+Active-kill/hold reruns preserve crash versus unresolved outcome truth and
+healthy sibling timing. Active withdrawal receipts are peer POST observations;
+validated ACK timing is directly measured by F3/F4 for both offering identities
+through their shared availability/Hello publication owner after withdrawal.
+Existing service-composition tests cover readiness clearing on the last
+withdrawn offering during Hello recovery; no paired-worker-loss case was added.
+
+These fault/witness runs were not relabelled as final-source executions.
+/tmp/nmrpeak-final-runtime-transfer.json compares their baseline inventories to
+the final baseline: all 138 SDK members match in each role, all 21 provider
+runtime files match in each runner, and of 68 parent runtime files only
+scientific_execution.py changes. Its audited change removes unused generation
+state and the repeated start validation; service admission and pre-resource
+preparation still validate frozen facts. Custody, delivery, exit observation,
+availability and Hello code are unchanged. The final unit/integration/baseline
+runs qualify this small source change; prior fault proof is composed with that
+explicit source trace rather than represented as an additional fault run.
+
+Resources, cache and retention
+-------------------------------
+The qualified service enforces separate ceilings totaling 9 CPU, 24.25 GiB and
+576 PIDs: parent 1 CPU/256 MiB/64 PIDs; each runner 4 CPU/12 GiB/256 PIDs, no
+additional swap. Fixture budget is separate. Encoded witness ran sequentially
+at its existing 8 CPU/32 GiB profile; tensor ownership proof is not a performance
+equivalence claim. Scientific workers remain networkless, checkpoint/source
+read-only, own-session only and without API credential or sibling grants.
+
+Scientific/native wheels now have separate build inputs and installation layers.
+The actual 0.6.20-to-0.6.21 build rebuilt native SDK inputs/install while scientific
+COPY/install stayed cached; note 033 records exact logs. Final builds again used
+those scientific caches. Scientific locks, wheels or base changes can still
+invalidate them; no shared-engine GC policy is invented here.
+
+Cleanup removed 25 task-owned images at the first recorded milestone, seven
+subsequently superseded images, then the three source-05d6b17 images after final
+qualification: 35 in total. The final exact-ID plan/result are
+/tmp/nmrpeak-final-retirement-{plan,result}.json. Execution rechecked retained
+deployments, staged captures, borrowers and expected aliases; it used non-forced
+exact image removal, not whole-engine prune. It also removed the exact completed
+unborrowed /tmp/nmrpeak-cleanup-final-snapshot. Final qualified images and current
+test dependency image remain. Historical source/wheel/command/artifact evidence
+is retained locally; some historical images now require rebuilding. Earlier
+scoped BuildKit cleanup reported 1.672 GB reclaimed; summed cache references and
+concurrent host free-space changes are not attributed as our reclaimed bytes.
+Evidence under /tmp is local retained material, not an off-host evidence archive.
+
+Limits and deferred work
+-------------------------
+Synthetic references establish pinned calculation parity, not chemical ground
+truth; scripted prose interpretation does not establish general LLM quality.
+Only the recorded local CPU process profile/checkpoints/fixture are qualified.
+Thread/GPU backends, live deployment, general latency SLAs, arbitrary descendant
+containment and central API publication are unproved and unclaimed. Native
+settlement, scientific close, service custody and delivery acceptance remain
+separate facts. Resource ceilings are not a shared reservation.
+Repository checks stay enabled, deferred and outside this task's acceptance;
+earlier selected findings are not claimed resolved. SDK campaign privacy skips
+do not replace the focused provider disclosure proof. Later test ideas remain
+record-only in note 034. No push or live deployment was performed.

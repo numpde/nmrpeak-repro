@@ -2,9 +2,9 @@ Scientific migration: existing groups and frozen remaining tests
 ================================================================
 
 Existing groups were inventoried against committed state a018e99. The frozen
-F1/F2 pending-cleanup/disclosure extension has now passed locally; its code is
-still in the working tree, pending audit and commit. Passing these cases does
-not establish completion of the whole migration.
+F1-F4 extensions are now implemented, independently audited, committed and passed
+locally. Note 035 records the final runtime and current validation status.
+Passing these cases alone does not establish completion of the whole migration.
 Counts below identify recorded runs, not coverage or completion scores.
 
 Scope lock: explicit user instruction
@@ -112,8 +112,9 @@ Existing provider test groups
 Recorded validation state
 ---------------------------
 Latest maintained unit run: 495 tests OK, one existing skip
-(/tmp/nmrpeak-0621-unit.log). Latest maintained integration run: 52 OK
-(/tmp/nmrpeak-0621-integration.log), both using public SDK 0.6.21.
+(/tmp/nmrpeak-final-contract-cleanup-unit-fixed.log). Latest maintained
+integration run: 52 OK (/tmp/nmrpeak-final-integration-fixed.log), both using
+public SDK 0.6.21. Note 035 preserves the preceding failed/corrected runs.
 The committed hold/shared-observer slice has five exit-zero installed campaigns:
 both hold directions, both changed active-kill callers and post-capture kill.
 Exact source/image/artifact identities and limits are in note 033.
