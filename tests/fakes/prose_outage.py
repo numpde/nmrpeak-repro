@@ -283,10 +283,10 @@ class ProseOutageCase(unittest.IsolatedAsyncioTestCase):
                          msg=self.evidence())
         completed = Counter(self.jobs_api.inputs[item.job_ref][0] for item in self.reports
                             if item.operation is TerminalOperation.COMPLETE)
-        validations = Counter({owner.generation.lane.offering.analysis_kind_ref: len(calls(witness, "prepared"))
-                               for owner, witness in self.science})
-        generations = Counter({owner.generation.lane.offering.analysis_kind_ref: len(calls(witness, "generated"))
-                               for owner, witness in self.science})
+        validations = Counter({lane.generation.lane.offering.analysis_kind_ref: len(calls(witness, "prepared"))
+                               for lane, (_, witness) in zip(self.provider.lanes, self.science, strict=True)})
+        generations = Counter({lane.generation.lane.offering.analysis_kind_ref: len(calls(witness, "generated"))
+                               for lane, (_, witness) in zip(self.provider.lanes, self.science, strict=True)})
         self.assertEqual(completed, validations, msg=self.evidence())
         self.assertEqual(completed, generations, msg=self.evidence())
         for runner, _ in self.science:
