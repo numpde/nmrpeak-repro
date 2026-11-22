@@ -1,7 +1,4 @@
-# Local SDK candidate from d570aca60c6b4766935523b0883caebfe9e57add.
-# Source release record SHA-256: d3a241b23c4785ddf94cafa3fba172dca8dde64f82f3adbf749fdbc32e45a9e9
-# Source wheel SHA-256: de558a5086274d9e88e0b4e8f4a83971961fa944619d4f633a61de199ec03552
-# Build tag 1gd570aca6 changes only WHEEL/RECORD; derivation SHA-256:
-# 435a043fff1c4149db1d9645af0b508eaf271b1212c00d5771ca86dd73f31815
-provider-core @ file:///wheelhouse/provider_core-0.6.20-1gd570aca6-py3-none-any.whl \
-    --hash=sha256:72ab114ba213e2d3556ba734d4a31dba048f1b27564f287618138d8ce909fc08
+# SDK release v0.6.21, source 6e10c2e6a1121d23bead69e82392ac64eb268b42.
+# Release record SHA-256: 93e9dbfea2a908eb6b41afd90df489da8e13de0d41613281a2da2697b5429791
+provider-core @ https://github.com/numpde/nmr-provider-tools/releases/download/v0.6.21/provider_core-0.6.21-py3-none-any.whl \
+    --hash=sha256:d45e82d05786e727ddcdaec739f18e3a0f96ed679ffba413db435e6afdf825bf

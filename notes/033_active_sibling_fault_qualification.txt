@@ -498,3 +498,30 @@ same immutable image ID. Foreign aliases still prevent automatic retirement.
 Completed housekeeping test snapshots were removed; check logs and source
 identities remain recorded. The existing eight retirement checks were rerun for
 this final alias rule in /tmp/nmrpeak-housekeeping-final-retirement.log.
+
+Public SDK v0.6.21 adoption
+----------------------------
+Release source 6e10c2e6a1121d23bead69e82392ac64eb268b42.
+Verified local release root /tmp/nmr-release-v0.6.21-final.lKvK6pBQ/artifacts.
+Public wheel provider_core-0.6.21-py3-none-any.whl SHA-256
+  d45e82d05786e727ddcdaec739f18e3a0f96ed679ffba413db435e6afdf825bf
+Release record SHA-256
+  93e9dbfea2a908eb6b41afd90df489da8e13de0d41613281a2da2697b5429791
+Independent comparison verified all 138 runtime Python files byte-identical to
+candidate d570aca6. Requires-Python and Requires-Dist metadata also agree.
+The source URL, API/native locks and project metadata now select public0.6.21.
+This replaces the same-version custom build tag with the published wheel.
+Read-only review caught and corrected the project's stale exact0.6.20 dependency
+before validation. The installed SDK remains distinct from the acquisition-tool
+source pin; that bootstrap was not changed for this runtime release.
+
+Maintained commands with DOCKER_CONTEXT=science and
+WHEELHOUSE=/home/ra/Downloads/wheelhouse:
+  make test-image/base/build NETWORK_INTERFACE=system
+  make test/unit
+  make test/integration
+Logs /tmp/nmrpeak-0621-{test-image,unit,integration}.log.
+Test-image key 627e01b31f42ac4c047a6510e75a6a934cb39caeba9dcd0757d2ff0e46dbc3a9.
+All commands exited zero. Unit495OK with one existing skip; integration52OK.
+Final independent pin/source audit found no remaining mismatch. Installed service
+builds and qualification with the public release follow this committed pin.
