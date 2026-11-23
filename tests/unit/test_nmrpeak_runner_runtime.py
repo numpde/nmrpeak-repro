@@ -198,6 +198,38 @@ class NmrpeakRunnerRuntimeTests(unittest.TestCase):
         self.assertEqual(dictionary.tokens, ("formula_ele_Cl",))
         self.assertEqual(model.generate_calls, [])
 
+    def test_preparation_respects_encoder_positions_including_special_tokens_and_padding(self) -> None:
+        # Both pinned BART models have 256 encoder positions; 255 tokens pad to 264
+        for token_count, encoded_length in ((254, 256), (255, 264), (511, 520)):
+            with self.subTest(token_count=token_count, encoded_length=encoded_length):
+                model = RecordingModel()
+                model.spec_encoder = SimpleNamespace(
+                    max_source_positions=256,
+                    embed_positions=SimpleNamespace(num_embeddings=258, offset=2),
+                )
+                dictionary = RecordingDictionary({"one"})
+                dictionary.vec_index = lambda tokens: (11,) * len(tokens)
+                stack = LoadedNmrpeakStack(
+                    RecordingTokenizer(("one",) * token_count), dictionary, model, HF_DECODE_POLICY,
+                )
+                runtime = NmrpeakRuntime(stack, lambda document: document)
+                data = ModuleType("unicore.data")
+
+                def collate(tensors, pad, *, left_pad, pad_to_multiple):
+                    length = len(tensors[0].values)
+                    return SimpleNamespace(shape=(1, length + (-length % pad_to_multiple)))
+
+                data.data_utils = SimpleNamespace(collate_tokens=collate)
+                with patch.dict(sys.modules, {"torch": RecordingTensorOperations(), "unicore.data": data}):
+                    if encoded_length <= model.spec_encoder.max_source_positions:
+                        prepared = runtime.prepare({})
+                        self.assertEqual(prepared.source_tokens.shape, (1, encoded_length))
+                    else:
+                        with self.assertRaises(NmrpeakRuntimeInputRejected) as caught:
+                            runtime.prepare({})
+                        self.assertIs(caught.exception.reason, NmrpeakInputRejectionReason.TOKEN_LIMIT_EXCEEDED)
+                self.assertEqual(model.generate_calls, [])
+
     def test_loaded_stack_builds_the_pinned_sample_and_decode_call(self) -> None:
         torch = RecordingTensorOperations()
         data_utils = ModuleType("unicore.data.data_utils")
