@@ -27,7 +27,7 @@ from .provider_process import ProviderAnnouncement, ProviderLane, ProviderProces
 from .provider_events import bounded_exception_type
 from provider_core.task_boundary import contain_task_exit
 from .provider_readiness import ProviderReadiness
-from .provider_startup import load_provider_startup
+from .provider_startup import load_provider_configuration, load_provider_startup
 from .scientific_execution import prepare_scientific_offering
 from .scientific_contract import require_current_scientific_contract
 
@@ -42,13 +42,14 @@ _DESCRIPTION = (
 
 def run_provider(config_path: Path = CONFIG_PATH) -> None:
     """Admit the frozen binding and guard legacy obligations before runtime effects."""
-    readiness = ProviderReadiness.begin()
+    configured = load_provider_configuration(config_path)
+    readiness = None
     primary = None
     try:
         identity_lock = ProviderIdentityLock.acquire_volume(IDENTITY_LOCK_PATH)
         try:
-            startup = load_provider_startup(config_path)
-            configured = startup.configured
+            readiness = ProviderReadiness.begin()
+            startup = load_provider_startup(configured)
             policy = configured.policy
             settings, provider_ref, publication = startup.settings, startup.provider_ref, startup.publication
             if provider_ref != identity_lock.provider_ref:
@@ -84,7 +85,8 @@ def run_provider(config_path: Path = CONFIG_PATH) -> None:
         raise
     finally:
         try:
-            readiness.close()
+            if readiness is not None:
+                readiness.close()
         except BaseException as cleanup:
             if primary is not None and cleanup is not primary:
                 raise BaseExceptionGroup("Provider failure and readiness cleanup failure", [primary, cleanup]) from None

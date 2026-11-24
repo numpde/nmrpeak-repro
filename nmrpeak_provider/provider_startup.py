@@ -53,10 +53,15 @@ def read_captured_api_input(path, *, maximum_bytes, secret=False):
     return read_startup_input(target, maximum_bytes=maximum_bytes, label=label, secret=secret)
 
 
-def load_provider_startup(config_path=CONFIG_PATH):
-    configured = decode_provider_runtime_config(read_startup_input(
+def load_provider_configuration(config_path=CONFIG_PATH):
+    """Validate the immutable deployment document before acquiring runtime ownership."""
+    return decode_provider_runtime_config(read_startup_input(
         config_path, maximum_bytes=65536, label="NMRPeak runtime configuration",
     ))
+
+
+def load_provider_startup(configured):
+    """Read captured API grants using the already validated deployment."""
     settings, provider_ref, publication = load_captured_api(configured.policy.api, configured.api_proxy_socket)
     return ProviderStartup(configured, settings, provider_ref, publication)
 

@@ -40,9 +40,9 @@ def project_api_inputs(policy):
 def validate_captured_runtime():
     from .input_interpreter import INTERPRETER_CONFIG_DIRECTORY
     from .openai_chat_interpreter import load_openai_chat_endpoint_specs
-    from .provider_startup import load_provider_startup
+    from .provider_startup import load_provider_configuration, load_provider_startup
 
-    startup = load_provider_startup()
+    startup = load_provider_startup(load_provider_configuration())
     load_openai_chat_endpoint_specs(INTERPRETER_CONFIG_DIRECTORY)
     return {**api_facts(startup.configured.policy.api),
             "frozen_generation_id": startup.configured.frozen_generation_id,

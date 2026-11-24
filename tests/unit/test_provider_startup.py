@@ -60,7 +60,7 @@ class ProviderStartupTests(unittest.TestCase):
                 return read_bounded_regular_file(path, maximum_bytes=maximum_bytes)
 
             with patch.object(provider_startup, "read_bounded_regular_file", side_effect=read):
-                startup = provider_startup.load_provider_startup(config)
+                startup = provider_startup.load_provider_startup(provider_startup.load_provider_configuration(config))
             self.assertEqual(observed, [config, captured])
             self.assertEqual(startup.provider_ref, "provider:nmrpeak")
             self.assertEqual(startup.publication.credential_bytes, captured.read_bytes())
@@ -83,7 +83,7 @@ class ProviderStartupTests(unittest.TestCase):
             wrong = credential_bytes(Ed25519PrivateKey.generate()).replace(b'provider:nmrpeak', b'provider:other')
             config, _captured, _key = self.fixture(directory, credential=wrong)
             with self.assertRaises(ApiConfigurationRejected):
-                provider_startup.load_provider_startup(config)
+                provider_startup.load_provider_startup(provider_startup.load_provider_configuration(config))
 
     def test_capture_refuses_symlink_instead_of_opening_its_target(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(provider_config, "API_INPUT_ROOT", Path(directory) / "grants"):

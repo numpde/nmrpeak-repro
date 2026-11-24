@@ -17,6 +17,7 @@ from nmrpeak_provider.attempt_journal_store import AttemptJournalStateRejected, 
 from nmrpeak_provider.frozen_generation import FrozenGeneration
 from nmrpeak_provider.provider_config import decode_provider_runtime_config
 from nmrpeak_provider.provider_startup import ProviderStartup
+from nmrpeak_provider.provider_identity_lock import ProviderIdentityLockBusy
 from tests.unit.test_attempt_journal_store import journal_directory, start_pending
 from tests.unit.test_frozen_generation import FILES, runtime
 from tests.fakes.shared_api import SharedApi
@@ -57,12 +58,36 @@ class ProviderEntrypointTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(provider_main.ProviderReadiness, "begin", return_value=readiness),
             patch.object(provider_main.ProviderIdentityLock, "acquire_volume", return_value=lock),
+            patch.object(provider_main, "load_provider_configuration", return_value=decode_provider_runtime_config(RUNTIME)),
             patch.object(provider_main, "load_provider_startup", side_effect=primary),
             self.assertRaises(BaseExceptionGroup) as caught,
         ):
             provider_main.run_provider()
         self.assertEqual(caught.exception.exceptions, (primary, cleanup))
         readiness.close.assert_called_once()
+
+    def test_invalid_configuration_leaves_runtime_ownership_untouched(self):
+        failure = ValueError("Fixture invalid deployment")
+        with patch.object(provider_main, "load_provider_configuration", side_effect=failure), \
+             patch.object(provider_main.ProviderReadiness, "begin") as readiness, \
+             patch.object(provider_main.ProviderIdentityLock, "acquire_volume") as acquire, \
+             self.assertRaises(ValueError) as caught:
+            provider_main.run_provider()
+        self.assertIs(caught.exception, failure)
+        readiness.assert_not_called()
+        acquire.assert_not_called()
+
+    def test_duplicate_start_cannot_clear_the_live_owners_readiness(self):
+        busy = ProviderIdentityLockBusy("Fixture live owner")
+        with patch.object(provider_main, "load_provider_configuration", return_value=decode_provider_runtime_config(RUNTIME)), \
+             patch.object(provider_main.ProviderIdentityLock, "acquire_volume", side_effect=busy), \
+             patch.object(provider_main.ProviderReadiness, "begin") as readiness, \
+             patch.object(provider_main, "load_provider_startup") as protected_inputs, \
+             self.assertRaises(ProviderIdentityLockBusy) as caught:
+            provider_main.run_provider()
+        self.assertIs(caught.exception, busy)
+        readiness.assert_not_called()
+        protected_inputs.assert_not_called()
 
     def test_runtime_effects_require_the_identity_lock_and_empty_legacy_guard(self):
         frozen = FrozenGeneration("sha256:" + "1" * 64, runtime(), FILES)
@@ -104,7 +129,16 @@ class ProviderEntrypointTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(held)
             return result
 
+        def read_configuration(*_arguments):
+            self.assertFalse(held)
+            return startup.configured
+
+        def begin_readiness():
+            self.assertTrue(held)
+            return readiness
+
         replacements = {
+            "load_provider_configuration": Mock(side_effect=read_configuration),
             "load_provider_startup": Mock(side_effect=lambda *_args: read_while_locked(startup)),
             "load_frozen_generation": Mock(side_effect=lambda *_args, **_kw: read_while_locked(frozen)),
             "load_openai_chat_endpoint_specs": Mock(side_effect=lambda *_args: read_while_locked(())),
@@ -114,7 +148,7 @@ class ProviderEntrypointTests(unittest.IsolatedAsyncioTestCase):
         with ExitStack() as stack:
             for name, replacement in replacements.items():
                 stack.enter_context(patch.object(provider_main, name, replacement))
-            stack.enter_context(patch.object(provider_main.ProviderReadiness, "begin", return_value=readiness))
+            stack.enter_context(patch.object(provider_main.ProviderReadiness, "begin", side_effect=begin_readiness))
             stack.enter_context(patch.object(provider_main.ProviderIdentityLock, "acquire_volume", side_effect=acquire_lock))
             provider_main.run_provider()
             self.assertFalse(held)
@@ -473,7 +507,7 @@ with patch('nmrpeak_provider.provider_readiness.ProviderReadiness.begin', return
     try:
         runpy.run_module('nmrpeak_provider.provider_main', run_name='__main__')
     finally:
-        readiness.close.assert_called_once()
+        readiness.close.assert_not_called()
 '''
         result = subprocess.run([sys.executable, "-P", "-c", program], capture_output=True, timeout=5)
         self.assertEqual(result.returncode, 1)
