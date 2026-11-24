@@ -127,7 +127,7 @@ class ProseShutdownCase(unittest.IsolatedAsyncioTestCase):
                 endpoint, self.delivery_reports, self.delivery_received, self.allow_delivery_ack,
             ),
             policy=ProviderProcessPolicy(
-                feed_interval_seconds=0.01, hello_interval_seconds=60,
+                startup_policy="partial", feed_interval_seconds=0.01, hello_interval_seconds=60,
                 shutdown_drain_seconds=2, forced_join_seconds=0.1, inventory_maximum_pages=20,
                 observation=ObservationPolicy(
                     poll_interval_seconds=0.01, retry_max_seconds=0.02, gap_seconds=10,

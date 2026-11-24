@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 import re
+import reprlib
 import tomllib
 
 from .attempt_journal import validate_frozen_generation_id
@@ -13,7 +14,7 @@ from .canonical_json import canonical_json_bytes
 from .interpreter_policy import InterpreterPolicy
 from .native_policy import RETIREMENT_SECONDS
 
-SCHEMA_ID = "nmrpeak.provider.runtime_config.v3"
+SCHEMA_ID = "nmrpeak.provider.runtime_config.v4"
 CONFIG_PATH = Path("/run/config/nmrpeak-provider/provider.toml")
 API_INPUT_ROOT = CONFIG_PATH.parent / "grants"
 FROZEN_ROOT = Path("/run/nmrpeak-provider/frozen")
@@ -80,6 +81,7 @@ class ProviderProcessPolicy:
     forced_join_seconds: float
     inventory_maximum_pages: int
     observation: ObservationPolicy
+    startup_policy: str
 
     def __post_init__(self) -> None:
         for value in (self.feed_interval_seconds, self.hello_interval_seconds,
@@ -88,6 +90,10 @@ class ProviderProcessPolicy:
                 raise ProviderConfigurationRejected("NMRPeak process waits must be positive finite seconds")
         if type(self.inventory_maximum_pages) is not int or self.inventory_maximum_pages < 1:
             raise ProviderConfigurationRejected("NMRPeak inventory page bound must be positive")
+        if self.startup_policy not in ("all", "partial"):
+            raise ProviderConfigurationRejected(
+                f"Cannot start the provider with startup_policy={reprlib.repr(self.startup_policy)}; select 'all' or 'partial' scientific startup"
+            )
         if type(self.observation) is not ObservationPolicy:
             raise TypeError("NMRPeak process requires an admitted observation policy")
 
@@ -123,7 +129,7 @@ def _document(raw, fields):
         raise ProviderConfigurationRejected("Provider configuration must be valid UTF-8 TOML") from cause
     _fields("top level", document, fields)
     if document["schema_id"] != SCHEMA_ID:
-        raise ProviderConfigurationRejected("Provider configuration schema is unsupported; startup requires v3")
+        raise ProviderConfigurationRejected("Provider configuration schema is unsupported; startup requires v4")
     return document
 
 
@@ -162,6 +168,7 @@ def render_provider_runtime_config(policy, *, frozen_generation_id, api_proxy_so
     tables = (
         ("api", captured_api_fields(policy.api)),
         ("process", {
+            "startup_policy": process.startup_policy,
             "feed_interval_seconds": process.feed_interval_seconds,
             "hello_interval_seconds": process.hello_interval_seconds,
             "shutdown_drain_seconds": process.shutdown_drain_seconds,
@@ -227,7 +234,7 @@ def _policy(document, shared_project, shared_gid):
     process = _table(document, "process", {
         "feed_interval_seconds", "hello_interval_seconds", "shutdown_drain_seconds",
         "forced_join_seconds", "inventory_maximum_pages", "observation_interval_seconds",
-        "observation_gap_seconds", "observation_retry_max_seconds",
+        "observation_gap_seconds", "observation_retry_max_seconds", "startup_policy",
     })
     process_policy = ProviderProcessPolicy(
         process["feed_interval_seconds"], process["hello_interval_seconds"],
@@ -235,7 +242,7 @@ def _policy(document, shared_project, shared_gid):
         process["inventory_maximum_pages"], ObservationPolicy(
             process["observation_interval_seconds"], process["observation_gap_seconds"],
             process["observation_retry_max_seconds"],
-        ),
+        ), process["startup_policy"],
     )
     runner = _table(
         document,

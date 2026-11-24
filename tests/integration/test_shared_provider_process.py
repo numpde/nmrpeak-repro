@@ -651,7 +651,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             ), interpreter=interpreter(),
             new_api=api.new_api,
             new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
-            policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 0.1 if expires else 1, 30)),
+            policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 0.1 if expires else 1, 30), "partial"),
             announcement=ProviderAnnouncement("NMRPeak", "Stop fixture"),
         )
         original_execute = NmrpeakAnalysisSession.execute
@@ -726,7 +726,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             ), interpreter=interpreter(),
             new_api=api.new_api,
             new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
-            policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30)),
+            policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30), "partial"),
             announcement=ProviderAnnouncement("NMRPeak", "Stop fixture"),
         )
         original_execute = NmrpeakAnalysisSession.execute
@@ -924,7 +924,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             ), interpreter=interpreter(),
             new_api=api.new_api,
             new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
-            policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30)),
+            policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30), "partial"),
             announcement=ProviderAnnouncement("NMRPeak", "Idle fixture"),
         )
 
@@ -1058,7 +1058,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             inbox._respond = respond
             await inbox.start()
             try:
-                policy = ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30))
+                policy = ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30), "partial")
                 ready = Mock()
                 service = ProviderProcess(
                     lanes=tuple(

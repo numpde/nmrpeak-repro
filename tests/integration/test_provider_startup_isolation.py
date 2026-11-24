@@ -28,7 +28,7 @@ from tests.unit.test_scientific_execution import DEADLINES
 
 class StartupIsolationTests(unittest.IsolatedAsyncioTestCase):
     @asynccontextmanager
-    async def service(self, index, marker):
+    async def service(self, index, marker, *, startup_policy="partial"):
         configured = []
         for selected, family in enumerate(("hf", "chf")):
             configured.append(await self.enterAsyncContext(scientific_lane(
@@ -63,7 +63,7 @@ class StartupIsolationTests(unittest.IsolatedAsyncioTestCase):
         settings = SimpleNamespace(identity=api.identity, expected_topology="web", http=SimpleNamespace(
             new_transport=lambda: ApiTransport(api), exchange_seconds=2, retirement_seconds=0.2))
         policy = SimpleNamespace(runner=DEADLINES, process=ProviderProcessPolicy(
-            0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30)))
+            0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30), startup_policy))
         failures = []
         try:
             with patch.object(provider_main, "prepare_scientific_offering", side_effect=offerings), \
@@ -168,3 +168,17 @@ class StartupIsolationTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(calls(state.configured[index][2], "generated"), ["generated"])
                     self.assertFalse(state.process._stop.is_set())
                 self.assertTrue(all(offering.retirement_confirmed for offering in state.offerings))
+
+    async def test_all_policy_withholds_publication_and_retires_both_after_load_failure(self):
+        for index in (0, 1):
+            with self.subTest(failed=index):
+                with self.assertRaises(ExceptionGroup):
+                    async with self.service(index, "fail_initialization", startup_policy="all") as state:
+                        try:
+                            await asyncio.wait_for(asyncio.shield(state.original), 10)
+                        finally:
+                            self.assertIsNone(state.process)
+                            self.assertFalse(is_provider_ready(state.ready))
+                            self.assertEqual([], state.api.calls)
+                            self.assertTrue(all(offering.retirement_confirmed for offering in state.offerings))
+                            self.assertFalse(calls(state.configured[1 - index][2], "generated"))

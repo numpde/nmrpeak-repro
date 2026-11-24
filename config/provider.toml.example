@@ -1,5 +1,5 @@
 # Provider API inputs and host-owned shared socket settings.
-schema_id = "nmrpeak.provider.runtime_config.v3"
+schema_id = "nmrpeak.provider.runtime_config.v4"
 
 [api]
 origin = "https://api.example.invalid"
@@ -17,6 +17,8 @@ project = "replace-me"
 gid = 1000
 
 [process]
+# partial serves the first ready model; all requires every model before Hello.
+startup_policy = "partial"
 feed_interval_seconds = 5
 hello_interval_seconds = 3600
 shutdown_drain_seconds = 330

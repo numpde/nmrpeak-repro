@@ -6,7 +6,7 @@ import unittest
 
 from nmrpeak_provider import provider_config
 
-TEMPLATE = b'''schema_id = "nmrpeak.provider.runtime_config.v3"
+TEMPLATE = b'''schema_id = "nmrpeak.provider.runtime_config.v4"
 [api]
 origin = "https://api.example.test"
 profile = "run"
@@ -19,6 +19,7 @@ retirement_seconds = 5
 project = "fixture"
 gid = 1234
 [process]
+startup_policy = "partial"
 feed_interval_seconds = 5
 hello_interval_seconds = 3600
 shutdown_drain_seconds = 330
@@ -65,6 +66,17 @@ class RuntimeConfigTests(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(provider_config.ProviderConfigurationRejected):
                 provider_config.decode_provider_template(TEMPLATE.replace(b"[runner]", b"[runner]\n" + field))
 
+    def test_startup_policy_is_explicit_and_preserved_by_runtime_projection(self):
+        for selection in ("all", "partial"):
+            policy = provider_config.decode_provider_template(
+                TEMPLATE.replace(b'startup_policy = "partial"', f'startup_policy = "{selection}"'.encode()))
+            rendered = provider_config.render_provider_runtime_config(
+                policy, frozen_generation_id=FROZEN_ID, api_proxy_socket="/route/proxy.sock", outbox_socket="/outbox.sock")
+            self.assertEqual(selection, provider_config.decode_provider_runtime_config(rendered).policy.process.startup_policy)
+        for replacement in (b"", b'startup_policy = "best-effort"', b"startup_policy = true"):
+            with self.subTest(replacement=replacement), self.assertRaises(provider_config.ProviderConfigurationRejected):
+                provider_config.decode_provider_template(TEMPLATE.replace(b'startup_policy = "partial"', replacement))
+
     def test_operator_example_and_generated_runtime(self):
         raw = (Path(__file__).parents[2] / "config/provider.toml.example").read_bytes()
         self.assertEqual(provider_config.decode_provider_template(raw).shared_project, "replace-me")
@@ -109,7 +121,7 @@ class RuntimeConfigTests(unittest.TestCase):
 
     def test_no_static_binding_compatibility_and_bounded_observation(self):
         with self.assertRaises(ValueError):
-            provider_config.decode_provider_template(TEMPLATE.replace(b"runtime_config.v3", b"runtime_config.v2"))
+            provider_config.decode_provider_template(TEMPLATE.replace(b"runtime_config.v4", b"runtime_config.v2"))
         with self.assertRaises(ValueError):
             provider_config.decode_provider_runtime_config(
                 RUNTIME.replace(b"observation_gap_seconds = 90", b"observation_gap_seconds = 0"),

@@ -155,11 +155,17 @@ async def _serve(*, policy, lanes, interpreter, settings, provider_ref, publicat
         async with asyncio.TaskGroup() as startups:
             starting = tuple(startups.create_task(contain_task_exit(start_lane, lane)) for lane in lanes)
             pending = set(starting)
-            while pending and not any(lane.available for lane in lanes):
-                _finished, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
-            if not any(lane.available for lane in lanes):
-                raise ExceptionGroup("No configured scientific offering could start",
-                                     [lane.startup_failure for lane in lanes])
+            if policy.process.startup_policy == "all":
+                await asyncio.gather(*starting)
+                if not all(lane.available for lane in lanes):
+                    raise ExceptionGroup("All-offering startup failed; no offering was announced",
+                                         [lane.startup_failure for lane in lanes if lane.startup_failure is not None])
+            else:
+                while pending and not any(lane.available for lane in lanes):
+                    _finished, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                if not any(lane.available for lane in lanes):
+                    raise ExceptionGroup("No configured scientific offering could start",
+                                         [lane.startup_failure for lane in lanes])
             process = ProviderProcess(
                 lanes=lanes, interpreter=interpreter,
                 new_api=clients.new_api, new_delivery=clients.new_delivery, policy=policy.process,
