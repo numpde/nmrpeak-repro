@@ -171,7 +171,11 @@ class ProseOutageCase(unittest.IsolatedAsyncioTestCase):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         endpoint = DeliveryEndpoint(self.jobs_api.origin, self.jobs_api.provider_ref, Path(directory) / "unused.sock")
         self.provider = ProviderProcess(
-            lanes=(ProviderLane(hf, hf_runner), ProviderLane(chf, chf_runner)), interpreter=configured,
+            lanes=tuple(
+                ProviderLane(generation, "/unused/session.sock",
+                             AnalysisOffering(generation.generation.analysis_kind_ref, "Fixture offering"), offering=science)
+                for generation, science in ((hf, hf_runner), (chf, chf_runner))
+            ), interpreter=configured,
             new_api=self.jobs_api.new_api,
             new_delivery=lambda: LocalOutageDelivery(endpoint, self.reports, self.report_changed),
             policy=ProviderProcessPolicy(
@@ -181,9 +185,7 @@ class ProseOutageCase(unittest.IsolatedAsyncioTestCase):
                     poll_interval_seconds=0.01, retry_max_seconds=0.02, gap_seconds=10,
                 ),
             ),
-            announcement=ProviderAnnouncement("NMRPeak", "Prose service outage test", tuple(
-                AnalysisOffering(lane.generation.analysis_kind_ref, "Fixture offering")
-                for lane in (hf, chf))),
+            announcement=ProviderAnnouncement("NMRPeak", "Prose service outage test"),
         )
         ready = asyncio.Event()
         self.provider_run = None

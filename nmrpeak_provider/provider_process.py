@@ -18,6 +18,7 @@ from provider_core.diagnostics import failure_evidence
 from provider_core.execution import AttemptExecutor, ConditionRecovery, ExecutionFailed, ExecutionRefused, ObservationRecovery
 from provider_core.ownership import AttemptClaims, LiveAttemptLimits, LiveCapacityFull, OwnershipRefused
 from provider_core.producer_checkpoint import DeliveryAcceptedCheckpoint
+from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 
 from .provider_diagnostics import describe_nmrpeak_failure
 
@@ -37,13 +38,14 @@ MAXIMUM_TERMINAL_BYTES = 131072
 class ProviderAnnouncement:
     display_name: str
     description: str
-    analysis_offerings: tuple
 
 
 @dataclass(slots=True)
 class ProviderLane:
     """Retain one generation from startup through its original Attempt owners."""
     generation: object
+    socket_path: str
+    analysis_offering: AnalysisOffering
     offering: object | None = None
     startup_failure: Exception | None = None
     controller: AttemptController | None = None
@@ -72,7 +74,9 @@ class ProviderProcess:
                 or self.delivery.endpoint.provider_ref != provider_ref
                 or self.delivery.endpoint.api_origin != self.api.origin):
             raise ValueError("Provider lanes, API and delivery must share one provider binding")
-        self._claims = AttemptClaims.live(limits=LiveAttemptLimits(2, 262144, 2 * MAXIMUM_TERMINAL_BYTES))
+        self._claims = AttemptClaims.live(limits=LiveAttemptLimits(
+            len(self.lanes), len(self.lanes) * 131072, len(self.lanes) * MAXIMUM_TERMINAL_BYTES,
+        ))
         self._admission = asyncio.Lock()
         self._discovery_not_before = 0.0
         self._admission_paused = asyncio.Event()
@@ -287,10 +291,7 @@ class ProviderProcess:
             self._admission_paused.clear()
 
     def _available_offerings(self):
-        kinds = {lane.generation.generation.analysis_kind_ref
-                 for lane in self.lanes if lane.available}
-        return tuple(offering for offering in self.announcement.analysis_offerings
-                     if offering.analysis_kind_ref in kinds)
+        return tuple(lane.analysis_offering for lane in self.lanes if lane.available)
 
     def _hello_retry(self, cause):
         if not self.publisher.api.can_refresh_hello(cause):

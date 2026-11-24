@@ -193,10 +193,10 @@ class ProviderEntrypointTests(unittest.IsolatedAsyncioTestCase):
 
     def test_hello_uses_only_authenticated_frozen_descriptions(self):
         frozen = FrozenGeneration("sha256:" + "1" * 64, runtime(), FILES)
-        announcement = provider_main._prepare_hello(frozen)
-        self.assertEqual([item.description for item in announcement.analysis_offerings],
+        lanes = provider_main._provider_lanes(frozen)
+        self.assertEqual([lane.analysis_offering.description for lane in lanes],
                          [file.content.decode() for file in FILES[:2]])
-        self.assertEqual(announcement.description,
+        self.assertEqual(provider_main._DESCRIPTION,
                          "Generates candidate molecular structures from molecular formula and "
                          "NMR peak-list input. License, attribution, and source details: "
                          "https://numpde.github.io/nmrpeak-repro/")
@@ -223,8 +223,8 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
 
     async def _serve(self, hf, chf, *, service=None, handlers=None, identity_lock=None):
         policy = decode_provider_runtime_config(RUNTIME).policy
-        lane = SimpleNamespace(result_facts=object())
-        frozen = SimpleNamespace(runtime=SimpleNamespace(hf=lane, chf=lane))
+        frozen = FrozenGeneration("sha256:" + "1" * 64, runtime(), FILES)
+        lanes = provider_main._provider_lanes(frozen)
         process = service or SimpleNamespace(run=AsyncMock(), request_stop=Mock(), shutdown_ready=True)
         handlers = {} if handlers is None else handlers
 
@@ -241,7 +241,7 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
                 patch.object(provider_main, "ProviderProcess", side_effect=construct), \
                 patch.object(provider_main.signal, "signal", side_effect=install):
             await provider_main._serve(
-                policy=policy, frozen=frozen, interpreter=object(), settings=SimpleNamespace(identity=SimpleNamespace(origin="https://api.example"), http=SimpleNamespace(exchange_seconds=1, retirement_seconds=1)),
+                policy=policy, lanes=lanes, interpreter=object(), settings=SimpleNamespace(identity=SimpleNamespace(origin="https://api.example"), http=SimpleNamespace(exchange_seconds=1, retirement_seconds=1)),
                 provider_ref="provider:nmrpeak", publication=object(), outbox_socket="/outbox/http.sock", announcement=object(),
                 readiness=SimpleNamespace(publish=Mock(), withdraw=Mock()), identity_lock=identity_lock or Mock(),
             )

@@ -644,12 +644,15 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
                               on_failure=Mock(), binding_status=lambda _endpoint: {"state": "inbox_only"})
         await inbox.start()
         service = ProviderProcess(
-            lanes=(ProviderLane(hf, hf_runner), ProviderLane(chf, chf_runner)), interpreter=interpreter(),
+            lanes=tuple(
+                ProviderLane(generation, "/unused/session.sock",
+                             AnalysisOffering(generation.generation.analysis_kind_ref, "Fixture offering"), offering=science)
+                for generation, science in ((hf, hf_runner), (chf, chf_runner))
+            ), interpreter=interpreter(),
             new_api=api.new_api,
             new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
             policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 0.1 if expires else 1, 30)),
-            announcement=ProviderAnnouncement("NMRPeak", "Stop fixture", tuple(
-                AnalysisOffering(lane.generation.analysis_kind_ref, "Fixture offering") for lane in (hf, chf))),
+            announcement=ProviderAnnouncement("NMRPeak", "Stop fixture"),
         )
         original_execute = NmrpeakAnalysisSession.execute
         entered = asyncio.Event()
@@ -716,12 +719,15 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
                               on_failure=Mock(), binding_status=lambda _endpoint: {"state": "inbox_only"})
         await inbox.start()
         service = ProviderProcess(
-            lanes=(ProviderLane(hf, hf_runner), ProviderLane(chf, chf_runner)), interpreter=interpreter(),
+            lanes=tuple(
+                ProviderLane(generation, "/unused/session.sock",
+                             AnalysisOffering(generation.generation.analysis_kind_ref, "Fixture offering"), offering=science)
+                for generation, science in ((hf, hf_runner), (chf, chf_runner))
+            ), interpreter=interpreter(),
             new_api=api.new_api,
             new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
             policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30)),
-            announcement=ProviderAnnouncement("NMRPeak", "Stop fixture", tuple(
-                AnalysisOffering(lane.generation.analysis_kind_ref, "Fixture offering") for lane in (hf, chf))),
+            announcement=ProviderAnnouncement("NMRPeak", "Stop fixture"),
         )
         original_execute = NmrpeakAnalysisSession.execute
         cleanup_failures = []
@@ -911,13 +917,15 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         endpoint = DeliveryEndpoint(api.origin, api.provider_ref, root / "report.sock")
         return ProviderProcess(
-            lanes=(ProviderLane(hf, hf_runner), ProviderLane(chf, chf_runner)), interpreter=interpreter(),
+            lanes=tuple(
+                ProviderLane(generation, "/unused/session.sock",
+                             AnalysisOffering(generation.generation.analysis_kind_ref, "Fixture offering"), offering=science)
+                for generation, science in ((hf, hf_runner), (chf, chf_runner))
+            ), interpreter=interpreter(),
             new_api=api.new_api,
             new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
             policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30)),
-            announcement=ProviderAnnouncement("NMRPeak", "Idle fixture", tuple(
-                AnalysisOffering(lane.generation.analysis_kind_ref, "Fixture offering")
-                for lane in (hf, chf))),
+            announcement=ProviderAnnouncement("NMRPeak", "Idle fixture"),
         )
 
     async def test_fatal_client_cleanup_does_not_skip_independent_owners(self):
@@ -1053,13 +1061,15 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
                 policy = ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30))
                 ready = Mock()
                 service = ProviderProcess(
-                    lanes=(ProviderLane(hf, hf_runner), ProviderLane(chf, chf_runner)),
+                    lanes=tuple(
+                        ProviderLane(generation, "/unused/session.sock",
+                                     AnalysisOffering(generation.generation.analysis_kind_ref, "Fixture offering"), offering=science)
+                        for generation, science in ((hf, hf_runner), (chf, chf_runner))
+                    ),
                     interpreter=interpreter(), new_api=api.new_api,
                     new_delivery=lambda: SharedDeliveryClient(endpoint, publication, exchange_seconds=2,
                                                                retirement_seconds=0.2),
-                    policy=policy, announcement=ProviderAnnouncement("NMRPeak", "Scientific fixture", tuple(
-                        AnalysisOffering(lane.generation.analysis_kind_ref, "Fixture offering")
-                        for lane in (hf, chf))),
+                    policy=policy, announcement=ProviderAnnouncement("NMRPeak", "Scientific fixture"),
                 )
                 pressure = asyncio.Event()
                 fillers = []

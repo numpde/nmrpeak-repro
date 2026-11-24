@@ -54,13 +54,15 @@ async def fatal_science_probe():
                                   binding_status=lambda _endpoint: {"state": "inbox_only"})
             await inbox.start()
             service = ProviderProcess(
-                lanes=(ProviderLane(hf, hf_runner), ProviderLane(chf, chf_runner)),
+                lanes=tuple(
+                    ProviderLane(generation, "/unused/session.sock",
+                                 AnalysisOffering(generation.generation.analysis_kind_ref, "Fixture offering"), offering=science)
+                    for generation, science in ((hf, hf_runner), (chf, chf_runner))
+                ),
                 interpreter=interpreter(), new_api=api.new_api,
                 new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
                 policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30)),
-                announcement=ProviderAnnouncement("NMRPeak", "Fatal-boundary fixture", tuple(
-                    AnalysisOffering(lane.generation.analysis_kind_ref, "Fixture offering")
-                    for lane in (hf, chf))),
+                announcement=ProviderAnnouncement("NMRPeak", "Fatal-boundary fixture"),
             )
             try:
                 with patch.object(NmrpeakAnalysisSession, "retire", retire), \

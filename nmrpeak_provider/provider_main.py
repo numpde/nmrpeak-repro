@@ -38,8 +38,6 @@ _DESCRIPTION = (
     "peak-list input. License, attribution, and source details: "
     "https://numpde.github.io/nmrpeak-repro/"
 )
-_HELLO_FILES = ("hello/hf.txt", "hello/chf.txt")
-_FROZEN_FILES = {*_HELLO_FILES, "deployment/topology.json"}
 
 
 def run_provider(config_path: Path = CONFIG_PATH) -> None:
@@ -58,14 +56,15 @@ def run_provider(config_path: Path = CONFIG_PATH) -> None:
             frozen = load_frozen_generation(
                 FROZEN_ROOT, expected_frozen_generation_id=configured.frozen_generation_id,
             )
-            if provider_ref != frozen.runtime.hf.generation.provider_ref:
+            lanes = _provider_lanes(frozen)
+            if any(provider_ref != lane.generation.generation.provider_ref for lane in lanes):
                 raise ProviderConfigurationRejected("Selected API binding belongs to another frozen provider generation")
-            for lane in (frozen.runtime.hf, frozen.runtime.chf):
-                require_current_scientific_contract(lane.result_facts)
+            for lane in lanes:
+                require_current_scientific_contract(lane.generation.result_facts)
             interpreter = InputInterpreter(
                 load_openai_chat_endpoint_specs(INTERPRETER_CONFIG_DIRECTORY), policy.interpreter,
             )
-            announcement = _prepare_hello(frozen)
+            announcement = ProviderAnnouncement(_DISPLAY_NAME, _DESCRIPTION)
             _require_empty_legacy_journal(JOURNAL_PATH)
         except BaseException as cause:
             try:
@@ -76,7 +75,7 @@ def run_provider(config_path: Path = CONFIG_PATH) -> None:
                 raise
             raise
         asyncio.run(_serve(
-            policy=policy, frozen=frozen, interpreter=interpreter, settings=settings,
+            policy=policy, lanes=lanes, interpreter=interpreter, settings=settings,
             provider_ref=provider_ref, publication=publication, outbox_socket=configured.outbox_socket,
             announcement=announcement, readiness=readiness, identity_lock=identity_lock,
         ))
@@ -102,9 +101,8 @@ def _require_empty_legacy_journal(path):
             )
 
 
-async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publication, outbox_socket,
+async def _serve(*, policy, lanes, interpreter, settings, provider_ref, publication, outbox_socket,
                  announcement, readiness, identity_lock):
-    lanes = (ProviderLane(frozen.runtime.hf), ProviderLane(frozen.runtime.chf))
     process = None
     primary = None
     startup_stop = object()
@@ -124,11 +122,11 @@ async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publica
 
     previous = {number: signal.signal(number, stop) for number in (signal.SIGINT, signal.SIGTERM)}
 
-    async def start_lane(lane, socket, name):
+    async def start_lane(lane):
         try:
             if signal_requested or startup_stopping:
                 return
-            lane.offering = await prepare_scientific_offering(socket, lane.generation, policy.runner)
+            lane.offering = await prepare_scientific_offering(lane.socket_path, lane.generation, policy.runner)
             if signal_requested or startup_stopping:
                 return
             await lane.offering.start()
@@ -143,7 +141,7 @@ async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publica
                     lane.offering.withdraw(cause)
                     lane.offering.request_retirement()
                 _LOG.warning("Scientific offering startup failed; offering=%s; exception_type=%s",
-                             name, bounded_exception_type(cause))
+                             lane.analysis_offering.analysis_kind_ref, bounded_exception_type(cause))
             except BaseException as cleanup:
                 raise BaseExceptionGroup("Scientific startup and independent retirement or diagnostic failure",
                                          [cause, cleanup]) from None
@@ -155,13 +153,12 @@ async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publica
             delivery_retirement_seconds=settings.http.retirement_seconds,
         )
         async with asyncio.TaskGroup() as startups:
-            starting = (startups.create_task(contain_task_exit(start_lane, lanes[0], HF_SOCKET_PATH, "hf")),
-                        startups.create_task(contain_task_exit(start_lane, lanes[1], CHF_SOCKET_PATH, "chf")))
+            starting = tuple(startups.create_task(contain_task_exit(start_lane, lane)) for lane in lanes)
             pending = set(starting)
             while pending and not any(lane.available for lane in lanes):
                 _finished, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
             if not any(lane.available for lane in lanes):
-                raise ExceptionGroup("Neither scientific offering could start",
+                raise ExceptionGroup("No configured scientific offering could start",
                                      [lane.startup_failure for lane in lanes])
             process = ProviderProcess(
                 lanes=lanes, interpreter=interpreter,
@@ -217,10 +214,10 @@ async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publica
         raise BaseExceptionGroup("Provider startup/runtime and runner retirement failures", causes) from None
 
 
-async def _retire_runners(hf, chf):
+async def _retire_runners(*runners):
     failures = []
     requested = []
-    for runner in (hf, chf):
+    for runner in runners:
         if runner is not None and not runner.retirement_confirmed:
             try:
                 runner.request_retirement()
@@ -236,18 +233,23 @@ async def _retire_runners(hf, chf):
     return failures
 
 
-def _prepare_hello(frozen):
+def _provider_lanes(frozen):
+    declarations = (
+        (frozen.runtime.hf, HF_SOCKET_PATH, "hello/hf.txt"),
+        (frozen.runtime.chf, CHF_SOCKET_PATH, "hello/chf.txt"),
+    )
     files = {file.path: file.content for file in frozen.files}
-    if set(files) != _FROZEN_FILES:
+    if set(files) != {path for _, _, path in declarations} | {"deployment/topology.json"}:
         raise ValueError("Frozen generation has an invalid public file inventory")
     try:
-        descriptions = tuple(files[path].decode("utf-8") for path in _HELLO_FILES)
+        return tuple(
+            ProviderLane(generation, socket_path, AnalysisOffering(
+                generation.generation.analysis_kind_ref, files[path].decode("utf-8"),
+            ))
+            for generation, socket_path, path in declarations
+        )
     except UnicodeDecodeError as cause:
         raise ValueError("Frozen hello description is not UTF-8 text") from cause
-    return ProviderAnnouncement(_DISPLAY_NAME, _DESCRIPTION, tuple(
-        AnalysisOffering(lane.generation.analysis_kind_ref, description)
-        for lane, description in zip((frozen.runtime.hf, frozen.runtime.chf), descriptions, strict=True)
-    ))
 
 
 def main() -> int:

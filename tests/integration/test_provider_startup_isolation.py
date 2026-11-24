@@ -16,7 +16,7 @@ from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 from nmrpeak_provider import provider_main
 from nmrpeak_provider.canonical_json import canonical_json_bytes
 from nmrpeak_provider.provider_config import ObservationPolicy, ProviderProcessPolicy
-from nmrpeak_provider.provider_process import ProviderAnnouncement, ProviderProcess
+from nmrpeak_provider.provider_process import ProviderAnnouncement, ProviderLane, ProviderProcess
 from nmrpeak_provider.provider_readiness import ProviderReadiness, is_provider_ready
 from tests.fakes.interpreter_values import HF_VALUE, VALUE
 from tests.fakes.scientific_service import scientific_lane
@@ -69,11 +69,12 @@ class StartupIsolationTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(provider_main, "prepare_scientific_offering", side_effect=offerings), \
                  patch.object(provider_main, "ProviderProcess", side_effect=construct):
                 retained.original = asyncio.create_task(provider_main._serve(
-                    policy=policy, frozen=SimpleNamespace(runtime=SimpleNamespace(hf=generations[0], chf=generations[1])),
+                    policy=policy, lanes=tuple(ProviderLane(generation, "/unused/session.sock",
+                        AnalysisOffering(generation.generation.analysis_kind_ref, "Fixture offering"))
+                        for generation in generations),
                     interpreter=interpreter(), settings=settings, provider_ref=api.provider_ref,
                     publication=publication, outbox_socket=socket,
-                    announcement=ProviderAnnouncement("NMRPeak", "Startup fixture", tuple(
-                        AnalysisOffering(lane.generation.analysis_kind_ref, "Fixture offering") for lane in generations)),
+                    announcement=ProviderAnnouncement("NMRPeak", "Startup fixture"),
                     readiness=readiness, identity_lock=Mock()))
                 try:
                     yield retained
