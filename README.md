@@ -102,11 +102,13 @@ These consumer tests deliberately do not inspect the SDK's HTTP helper.
 The SDK tests cover subprocess startup, exit confirmation and cleanup:
 [HTTP-helper shutdown tests](https://github.com/numpde/nmr-provider-tools/blob/fix/release-settled-cancelled-attempts/packages/provider-core/tests/integration/chat/adversarial/test_fuzz_provider_http_shutdown.py).
 
-`shutdown_drain_seconds` is currently parsed and validated but not enforced.
 NMRPeak waits for accepted Jobs to finish their existing work and local
 report handoff; requesting an operator stop is not a cancellation confirmed
 by the central NMR Jobs API. A hard shutdown cutoff requires a way to
 durably recover the original started Attempt after a provider restart.
+Configuration v4 therefore has no shutdown deadline that permits dropping an
+unaccepted report. A permanent delivery refusal keeps the original report and
+process alive; the SDK does not infer permission to resubmit it.
 
 Interpreter endpoints are read in filename order from
 `secrets/deployments/<name>/openai-chat-completions.d`. Each `.toml` file names

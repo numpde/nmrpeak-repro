@@ -8,14 +8,15 @@ from time import monotonic
 
 from provider_core.api import ApiFailure
 from provider_core.hello_publisher import HelloPublisher
-from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess
+from provider_core.analysis import AnalysisOutcomeUnresolved
 from provider_core.attempt_record import RecoveryScope, StartPending
+from provider_core.attempt_shutdown import drain_attempts
 from provider_core.adapters.nmr.v1.attempt_request import start_body
 from provider_core.controller import AttemptController, ControllerFailed, LiveStartPolicy
 from provider_core.task_boundary import contain_task_exit
 from provider_core.type_requirements import require_type
 from provider_core.diagnostics import failure_evidence
-from provider_core.execution import AttemptExecutor, ConditionRecovery, ExecutionFailed, ExecutionRefused, ObservationRecovery
+from provider_core.execution import AttemptExecutor, ConditionRecovery, ExecutionFailed, ObservationRecovery
 from provider_core.ownership import AttemptClaims, LiveAttemptLimits, LiveCapacityFull, OwnershipRefused
 from provider_core.producer_checkpoint import DeliveryAcceptedCheckpoint
 from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
@@ -84,7 +85,6 @@ class ProviderProcess:
         self._stop = asyncio.Event()
         self._scientific_stopping = asyncio.Event()
         self._state = "new"
-        self._shutdown_not_after = None
         self.publisher = HelloPublisher(
             hello_api, provider_ref=provider_ref,
             display_name=announcement.display_name, description=announcement.description,
@@ -336,56 +336,21 @@ class ProviderProcess:
         return True
 
     async def _drain(self):
-        if self._shutdown_not_after is None:
-            self._shutdown_not_after = monotonic() + self.policy.shutdown_drain_seconds
-        controllers = self._controllers()
-        blocked = set()
         failures = []
-        for controller in controllers:
-            controller.request_stop()
-        for controller in controllers:
-            try:
-                await controller.join()
-            except asyncio.CancelledError as cause:
-                failures.append(cause)
-            except BaseException as cause:
-                self._notice("Original Attempt driver stopped with retained evidence", cause)
-        while any(not controller.shutdown_ready and controller not in blocked for controller in controllers):
-            for controller in controllers:
-                if not controller.shutdown_ready and controller not in blocked:
-                    operation = controller.operation
-                    disposition_attempted = False
-                    try:
-                        if (type(operation) is AttemptExecutor and operation.work_settled
-                                and operation.last_failure is not None
-                                and type(operation.last_failure.outcome) in (AnalysisSuccess, AnalysisFailure)):
-                            disposition_attempted = True
-                            await operation.retain_suppressed_disposition()
-                        await controller.settle()
-                    except (ExecutionRefused, asyncio.CancelledError) as cause:
-                        blocked.add(controller)
-                        failures.append(cause)
-                    except BaseException as cause:
-                        self._notice("Original Attempt cleanup or report remains owned", cause)
-                        if (disposition_attempted
-                                or (type(cause) is ControllerFailed and cause.cleanup_failures)
-                                or monotonic() >= self._shutdown_not_after):
-                            blocked.add(controller)
-                            failures.append(cause)
-            if any(not controller.shutdown_ready and controller not in blocked for controller in controllers):
-                try:
-                    await asyncio.sleep(self.policy.feed_interval_seconds)
-                except asyncio.CancelledError as cause:
-                    blocked.update(controller for controller in controllers if not controller.shutdown_ready)
-                    failures.append(cause)
-                    break
+        try:
+            await drain_attempts(
+                self._controllers(), retry_seconds=self.policy.feed_interval_seconds,
+                report_failure=lambda cause: self._notice("Original Attempt cleanup or report remains owned", cause),
+            )
+        except BaseException as cause:
+            failures.append(cause)
         for retire in (lambda: self.api.retire(owner=self),
                        self.publisher.withdraw, self.publisher.retire, self.delivery.retire):
             try:
                 await retire()
             except BaseException as cause:
                 failures.append(cause)
-        if (not blocked and self.api.retirement_confirmed and self.publisher.retirement_confirmed and not self.publisher.withdrawal_required
+        if (self.api.retirement_confirmed and self.publisher.retirement_confirmed and not self.publisher.withdrawal_required
                 and self.delivery.retirement_confirmed):
             self._state = "stopped"
         if failures:

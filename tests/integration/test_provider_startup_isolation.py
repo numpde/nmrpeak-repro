@@ -63,7 +63,7 @@ class StartupIsolationTests(unittest.IsolatedAsyncioTestCase):
         settings = SimpleNamespace(identity=api.identity, expected_topology="web", http=SimpleNamespace(
             new_transport=lambda: ApiTransport(api), exchange_seconds=2, retirement_seconds=0.2))
         policy = SimpleNamespace(runner=DEADLINES, process=ProviderProcessPolicy(
-            0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30), startup_policy))
+            0.01, 60, 0.2, 20, ObservationPolicy(0.01, 1, 30), startup_policy))
         failures = []
         try:
             with patch.object(provider_main, "prepare_scientific_offering", side_effect=offerings), \

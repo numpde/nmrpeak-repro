@@ -225,7 +225,18 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             failures.append(cause)
         # Each witness releases held operations before leaving. Failed science
         # cleanup must not erase a body failure or skip independent test peers.
-        for close in (service._drain, inbox.close, server.close):
+        async def drain():
+            if controller.last_failure is None:
+                await service._drain()
+            else:
+                with self.assertRaises(BaseExceptionGroup) as caught:
+                    await service._drain()
+                original, unexpected = caught.exception.split(lambda cause: cause is controller.last_failure)
+                self.assertIsNotNone(original)
+                self.assertIsNone(unexpected)
+                self.assertTrue(controller.shutdown_ready)
+
+        for close in (drain, inbox.close, server.close):
             try:
                 await close()
             except BaseException as cause:
@@ -503,9 +514,18 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(any(path.endswith(("/complete", "/fail")) for _, path, _ in backend.calls))
         finally:
             (channel / "release_generate").touch()
-            await service._drain()
-            await inbox.close()
-            queue.close()
+            try:
+                if expires:
+                    with self.assertRaises(BaseExceptionGroup) as caught:
+                        await service._drain()
+                    original, unexpected = caught.exception.split(lambda cause: cause is lane.controller.last_failure)
+                    self.assertIsNotNone(original)
+                    self.assertIsNone(unexpected)
+                else:
+                    await service._drain()
+            finally:
+                await inbox.close()
+                queue.close()
 
     async def test_retry_after_gates_discovery_for_both_lanes(self):
         service = await self._idle_process()
@@ -651,7 +671,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             ), interpreter=interpreter(),
             new_api=api.new_api,
             new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
-            policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 0.1 if expires else 1, 30), "partial"),
+            policy=ProviderProcessPolicy(0.01, 60, 0.2, 20, ObservationPolicy(0.01, 0.1 if expires else 1, 30), "partial"),
             announcement=ProviderAnnouncement("NMRPeak", "Stop fixture"),
         )
         original_execute = NmrpeakAnalysisSession.execute
@@ -700,10 +720,10 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
     async def test_stop_after_result_records_suppression_and_finishes_shutdown(self):
         await self._stop_after_result(refuse_suppression=False)
 
-    async def test_refused_suppression_retains_the_claim_and_stops_retrying(self):
+    async def test_refused_suppression_retains_resources_until_original_disposition_completes(self):
         await self._stop_after_result(refuse_suppression=True)
 
-    async def test_suppression_failure_retains_the_claim_and_stops_retrying(self):
+    async def test_suppression_failure_preserves_evidence_until_original_disposition_completes(self):
         await self._stop_after_result(refuse_suppression=True, unexpected=True)
 
     async def _stop_after_result(self, *, refuse_suppression, unexpected=False):
@@ -726,49 +746,58 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             ), interpreter=interpreter(),
             new_api=api.new_api,
             new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
-            policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30), "partial"),
+            policy=ProviderProcessPolicy(0.01, 60, 0.2, 20, ObservationPolicy(0.01, 1, 30), "partial"),
             announcement=ProviderAnnouncement("NMRPeak", "Stop fixture"),
         )
         original_execute = NmrpeakAnalysisSession.execute
-        cleanup_failures = []
+        disposition_refused = asyncio.Event()
+        allow_disposition = asyncio.Event()
+        original_disposition = AttemptExecutor.retain_suppressed_disposition
 
         async def stop_after_result(session, prepared, *, report_condition):
             result = await original_execute(session, prepared, report_condition=report_condition)
             service._scientific_stopping.set()
             return result
 
-        def bounded_notice(message, cause):
-            if message == "Original Attempt cleanup or report remains owned":
-                cleanup_failures.append(cause)
-                if len(cleanup_failures) == 2:
-                    raise AssertionError("Shutdown repeated an unresolved settlement")
-
         try:
             refusal = (RuntimeError("Fixture disposition failure") if unexpected
                        else ExecutionRefused("Fixture refuses suppression"))
-            refuse = AsyncMock(side_effect=refusal)
-            disposition = (patch.object(AttemptExecutor, "retain_suppressed_disposition", refuse)
+
+            async def gated_disposition(executor):
+                if not allow_disposition.is_set():
+                    disposition_refused.set()
+                    raise refusal
+                return await original_disposition(executor)
+
+            disposition = (patch.object(AttemptExecutor, "retain_suppressed_disposition", gated_disposition)
                            if refuse_suppression else nullcontext())
-            with patch.object(NmrpeakAnalysisSession, "execute", stop_after_result), \
-                 patch.object(service, "_notice", bounded_notice), disposition:
-                with self.assertRaises(BaseExceptionGroup) as caught:
-                    await asyncio.wait_for(service.run(on_ready=Mock(), on_unready=Mock()), 10)
-            self.assertIsNone(caught.exception.subgroup(lambda error: isinstance(error, AssertionError)))
+            with patch.object(NmrpeakAnalysisSession, "execute", stop_after_result), disposition, \
+                    patch.object(service.delivery, "retire", wraps=service.delivery.retire) as retire_shared:
+                shutdown = asyncio.create_task(service.run(on_ready=Mock(), on_unready=Mock()))
+                try:
+                    if refuse_suppression:
+                        await asyncio.wait_for(disposition_refused.wait(), 5)
+                        self.assertFalse(shutdown.done())
+                        self.assertFalse(service.shutdown_ready)
+                        self.assertIn(service.lanes[0].controller, service._claims.live_owners())
+                        retire_shared.assert_not_awaited()
+                        allow_disposition.set()
+                    with self.assertRaises(BaseExceptionGroup) as caught:
+                        await asyncio.wait_for(shutdown, 10)
+                finally:
+                    allow_disposition.set()
+                    await asyncio.gather(shutdown, return_exceptions=True)
             controller = service.lanes[0].controller
             self.assertTrue(calls(channel, "generated"))
             self.assertIsNotNone(caught.exception.subgroup(lambda error: error is controller.last_failure))
             if refuse_suppression:
-                refuse.assert_awaited_once()
                 self.assertIsNotNone(caught.exception.subgroup(lambda error: error is refusal))
-                self.assertFalse(service.shutdown_ready)
-                self.assertIn(controller, service._claims.live_owners())
-                self.assertTrue(service.api.retirement_confirmed)
-                self.assertTrue(service.publisher.api.retirement_confirmed)
-                self.assertTrue(service.delivery.retirement_confirmed)
-            else:
-                self.assertIsInstance(controller.operation._checkpoint, SuppressedCheckpoint)
-                self.assertTrue(service.shutdown_ready)
-                self.assertFalse(service._claims.live_owners())
+            _, unexpected = caught.exception.split(
+                lambda error: (error is controller.last_failure) or (refuse_suppression and error is refusal))
+            self.assertIsNone(unexpected)
+            self.assertIsInstance(controller.operation._checkpoint, SuppressedCheckpoint)
+            self.assertTrue(service.shutdown_ready)
+            self.assertFalse(service._claims.live_owners())
             self.assertFalse(queue.inventory(api.origin, api.provider_ref))
             self.assertFalse(any(path.endswith(("/complete", "/fail")) for _, path, _ in api.calls))
         finally:
@@ -865,7 +894,11 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(item["job_ref"], "job:healthy")
                     self.assertFalse(service._stop.is_set())
                     service.request_stop()
-                    await asyncio.wait_for(asyncio.shield(original), 5)
+                    with self.assertRaises(BaseExceptionGroup) as caught:
+                        await asyncio.wait_for(asyncio.shield(original), 5)
+                    retained_failure, unexpected = caught.exception.split(lambda cause: cause is retained)
+                    self.assertIsNotNone(retained_failure)
+                    self.assertIsNone(unexpected)
                     self.assertTrue(service.shutdown_ready)
         finally:
             service.request_stop()
@@ -924,7 +957,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             ), interpreter=interpreter(),
             new_api=api.new_api,
             new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
-            policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30), "partial"),
+            policy=ProviderProcessPolicy(0.01, 60, 0.2, 20, ObservationPolicy(0.01, 1, 30), "partial"),
             announcement=ProviderAnnouncement("NMRPeak", "Idle fixture"),
         )
 
@@ -954,46 +987,6 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events, ["api", "hello", "delivery"])
         self.assertIn(failure, caught.exception.exceptions)
         self.assertTrue(service.shutdown_ready)
-
-    async def test_cancellation_during_settlement_backoff_retires_independent_clients(self):
-        service = await self._idle_process()
-        controller = Mock(request_stop=Mock(), join=AsyncMock(), operation=None,
-                          shutdown_ready=False, settle=AsyncMock(side_effect=RuntimeError("still owned")))
-        with patch.object(service, "_controllers", return_value=(controller,)), \
-             patch.object(service, "_notice"), \
-             patch("nmrpeak_provider.provider_process.asyncio.sleep", new=AsyncMock(side_effect=asyncio.CancelledError)):
-            with self.assertRaises(BaseExceptionGroup) as caught:
-                await service._drain()
-        self.assertIsNotNone(caught.exception.subgroup(lambda error: isinstance(error, asyncio.CancelledError)))
-        self.assertTrue(service.api.retirement_confirmed)
-        self.assertTrue(service.publisher.api.retirement_confirmed)
-        self.assertTrue(service.delivery.retirement_confirmed)
-        self.assertFalse(service.shutdown_ready)
-
-    async def test_failed_original_settlement_exhausts_one_shutdown_budget_without_restarting_it(self):
-        from time import monotonic
-        service = await self._idle_process()
-        service.policy = replace(service.policy, shutdown_drain_seconds=0.03, feed_interval_seconds=0.005)
-        failure = OSError("Original settlement remains unconfirmed")
-        controller = Mock(request_stop=Mock(), join=AsyncMock(), operation=None,
-                          shutdown_ready=False, settle=AsyncMock(side_effect=failure))
-        with patch.object(service, "_controllers", return_value=(controller,)), \
-             patch.object(service, "_notice"):
-            started = monotonic()
-            with self.assertRaises(BaseExceptionGroup) as caught:
-                await asyncio.wait_for(service._drain(), 1)
-            self.assertIn(failure, caught.exception.exceptions)
-            self.assertLess(monotonic() - started, 1)
-            deadline = service._shutdown_not_after
-            previous_calls = controller.settle.await_count
-            with self.assertRaises(BaseExceptionGroup):
-                await service._drain()
-            self.assertEqual(service._shutdown_not_after, deadline)
-            self.assertEqual(controller.settle.await_count, previous_calls + 1)
-        self.assertFalse(service.shutdown_ready)
-        self.assertTrue(service.api.retirement_confirmed)
-        self.assertTrue(service.publisher.api.retirement_confirmed)
-        self.assertTrue(service.delivery.retirement_confirmed)
 
     async def test_independent_cleanup_failure_retains_the_primary_failure(self):
         service = await self._idle_process()
@@ -1058,7 +1051,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             inbox._respond = respond
             await inbox.start()
             try:
-                policy = ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30), "partial")
+                policy = ProviderProcessPolicy(0.01, 60, 0.2, 20, ObservationPolicy(0.01, 1, 30), "partial")
                 ready = Mock()
                 service = ProviderProcess(
                     lanes=tuple(

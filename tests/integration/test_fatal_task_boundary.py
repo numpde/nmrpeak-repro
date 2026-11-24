@@ -61,7 +61,7 @@ async def fatal_science_probe():
                 ),
                 interpreter=interpreter(), new_api=api.new_api,
                 new_delivery=lambda: DeliveryClient(endpoint, exchange_seconds=2, retirement_seconds=0.2),
-                policy=ProviderProcessPolicy(0.01, 60, 2, 0.2, 20, ObservationPolicy(0.01, 1, 30), "partial"),
+                policy=ProviderProcessPolicy(0.01, 60, 0.2, 20, ObservationPolicy(0.01, 1, 30), "partial"),
                 announcement=ProviderAnnouncement("NMRPeak", "Fatal-boundary fixture"),
             )
             try:

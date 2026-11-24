@@ -77,7 +77,6 @@ class ProviderProcessPolicy:
 
     feed_interval_seconds: float
     hello_interval_seconds: float
-    shutdown_drain_seconds: float
     forced_join_seconds: float
     inventory_maximum_pages: int
     observation: ObservationPolicy
@@ -85,7 +84,7 @@ class ProviderProcessPolicy:
 
     def __post_init__(self) -> None:
         for value in (self.feed_interval_seconds, self.hello_interval_seconds,
-                      self.shutdown_drain_seconds, self.forced_join_seconds):
+                      self.forced_join_seconds):
             if type(value) not in {int, float} or not math.isfinite(value) or value <= 0:
                 raise ProviderConfigurationRejected("NMRPeak process waits must be positive finite seconds")
         if type(self.inventory_maximum_pages) is not int or self.inventory_maximum_pages < 1:
@@ -171,7 +170,6 @@ def render_provider_runtime_config(policy, *, frozen_generation_id, api_proxy_so
             "startup_policy": process.startup_policy,
             "feed_interval_seconds": process.feed_interval_seconds,
             "hello_interval_seconds": process.hello_interval_seconds,
-            "shutdown_drain_seconds": process.shutdown_drain_seconds,
             "forced_join_seconds": process.forced_join_seconds,
             "inventory_maximum_pages": process.inventory_maximum_pages,
             "observation_interval_seconds": observation.poll_interval_seconds,
@@ -232,13 +230,13 @@ def _policy(document, shared_project, shared_gid):
         if field in api:
             _absolute_path(api[field], f"API {field}")
     process = _table(document, "process", {
-        "feed_interval_seconds", "hello_interval_seconds", "shutdown_drain_seconds",
+        "feed_interval_seconds", "hello_interval_seconds",
         "forced_join_seconds", "inventory_maximum_pages", "observation_interval_seconds",
         "observation_gap_seconds", "observation_retry_max_seconds", "startup_policy",
     })
     process_policy = ProviderProcessPolicy(
         process["feed_interval_seconds"], process["hello_interval_seconds"],
-        process["shutdown_drain_seconds"], process["forced_join_seconds"],
+        process["forced_join_seconds"],
         process["inventory_maximum_pages"], ObservationPolicy(
             process["observation_interval_seconds"], process["observation_gap_seconds"],
             process["observation_retry_max_seconds"],

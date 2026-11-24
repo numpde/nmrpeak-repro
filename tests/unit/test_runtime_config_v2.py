@@ -22,7 +22,6 @@ gid = 1234
 startup_policy = "partial"
 feed_interval_seconds = 5
 hello_interval_seconds = 3600
-shutdown_drain_seconds = 330
 forced_join_seconds = 10
 inventory_maximum_pages = 20
 observation_interval_seconds = 1

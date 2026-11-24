@@ -213,7 +213,7 @@ async def serve(selection, provider_ref):
     policy = replace(policy, api=policy.api | {'origin': api.origin, 'provider_ref': provider_ref,
         'credential_file': key_source, 'ca_file': ca_source},
         process=replace(policy.process, feed_interval_seconds=0.05, hello_interval_seconds=1,
-            shutdown_drain_seconds=30, forced_join_seconds=2,
+            forced_join_seconds=2,
             observation=replace(policy.process.observation, poll_interval_seconds=0.1, gap_seconds=30)),
         runner=replace(policy.runner, connect_seconds=30, ready_seconds=240),
         interpreter=replace(policy.interpreter, interpretation_timeout_seconds=30))
