@@ -6,9 +6,8 @@ import logging
 from pathlib import Path
 import signal
 
-from provider_core.api import ProviderAPI
+from provider_core.provider_clients import ProviderClients
 from provider_core.delivery_client import DeliveryEndpoint
-from provider_core.shared_delivery_client import SharedDeliveryClient
 from provider_core.diagnostics import failure_evidence
 from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 
@@ -125,15 +124,6 @@ async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publica
 
     previous = {number: signal.signal(number, stop) for number in (signal.SIGINT, signal.SIGTERM)}
 
-    def new_api():
-        return ProviderAPI(settings.identity, settings.http.new_transport(),
-                           expected_topology=settings.expected_topology)
-
-    def new_delivery():
-        endpoint = DeliveryEndpoint(settings.identity.origin, provider_ref, Path(outbox_socket))
-        return SharedDeliveryClient(endpoint, publication, exchange_seconds=settings.http.exchange_seconds,
-                                    retirement_seconds=settings.http.retirement_seconds)
-
     async def start_lane(lane, socket, name):
         try:
             if signal_requested or startup_stopping:
@@ -159,6 +149,11 @@ async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publica
                                          [cause, cleanup]) from None
 
     try:
+        clients = ProviderClients(
+            settings, publication, DeliveryEndpoint(settings.identity.origin, provider_ref, Path(outbox_socket)),
+            delivery_exchange_seconds=settings.http.exchange_seconds,
+            delivery_retirement_seconds=settings.http.retirement_seconds,
+        )
         async with asyncio.TaskGroup() as startups:
             starting = (startups.create_task(contain_task_exit(start_lane, lanes[0], HF_SOCKET_PATH, "hf")),
                         startups.create_task(contain_task_exit(start_lane, lanes[1], CHF_SOCKET_PATH, "chf")))
@@ -170,7 +165,7 @@ async def _serve(*, policy, frozen, interpreter, settings, provider_ref, publica
                                      [lane.startup_failure for lane in lanes])
             process = ProviderProcess(
                 lanes=lanes, interpreter=interpreter,
-                new_api=new_api, new_delivery=new_delivery, policy=policy.process,
+                new_api=clients.new_api, new_delivery=clients.new_delivery, policy=policy.process,
                 announcement=announcement,
             )
             try:

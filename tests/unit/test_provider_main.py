@@ -221,7 +221,7 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
             self.assertIn(message, result.stderr)
         self.assertNotIn("Dependency chatter", result.stderr)
 
-    async def _serve(self, hf, chf, *, service=None, handlers=None):
+    async def _serve(self, hf, chf, *, service=None, handlers=None, identity_lock=None):
         policy = decode_provider_runtime_config(RUNTIME).policy
         lane = SimpleNamespace(result_facts=object())
         frozen = SimpleNamespace(runtime=SimpleNamespace(hf=lane, chf=lane))
@@ -241,11 +241,25 @@ with patch('nmrpeak_provider.provider_main.run_provider', run):
                 patch.object(provider_main, "ProviderProcess", side_effect=construct), \
                 patch.object(provider_main.signal, "signal", side_effect=install):
             await provider_main._serve(
-                policy=policy, frozen=frozen, interpreter=object(), settings=object(),
+                policy=policy, frozen=frozen, interpreter=object(), settings=SimpleNamespace(identity=SimpleNamespace(origin="https://api.example"), http=SimpleNamespace(exchange_seconds=1, retirement_seconds=1)),
                 provider_ref="provider:nmrpeak", publication=object(), outbox_socket="/outbox/http.sock", announcement=object(),
-                readiness=SimpleNamespace(publish=Mock(), withdraw=Mock()), identity_lock=Mock(),
+                readiness=SimpleNamespace(publish=Mock(), withdraw=Mock()), identity_lock=identity_lock or Mock(),
             )
         return process
+
+    async def test_client_setup_failure_restores_signals_and_releases_unused_identity(self):
+        handlers, identity_lock = {}, Mock()
+        failure = ValueError("fixture client setup failure")
+        owners = [runner("hf", []), runner("chf", [])]
+
+        with patch.object(provider_main, "ProviderClients", side_effect=failure):
+            with self.assertRaises(ValueError) as caught:
+                await self._serve(*owners, handlers=handlers, identity_lock=identity_lock)
+
+        self.assertIs(caught.exception, failure)
+        identity_lock.close.assert_called_once_with()
+        self.assertEqual(handlers, {signal.SIGINT: signal.SIG_DFL, signal.SIGTERM: signal.SIG_DFL})
+        self.assertFalse(any(owner.retirement_confirmed for owner in owners))
 
     async def test_preparation_failure_before_allocation_keeps_the_healthy_lane(self):
         for index in (0, 1):

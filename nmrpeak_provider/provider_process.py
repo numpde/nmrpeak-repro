@@ -7,6 +7,7 @@ import secrets
 from time import monotonic
 
 from provider_core.api import ApiFailure
+from provider_core.hello_publisher import HelloPublisher
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess
 from provider_core.attempt_record import RecoveryScope, StartPending
 from provider_core.adapters.nmr.v1.attempt_request import start_body
@@ -61,7 +62,7 @@ class ProviderProcess:
         require_type(policy, ProviderProcessPolicy)
         self.policy, self.announcement, self.interpreter = policy, announcement, interpreter
         self._new_api, self._new_delivery = new_api, new_delivery
-        self.api, self.hello_api, self.delivery = new_api(), new_api(), new_delivery()
+        self.api, hello_api, self.delivery = new_api(), new_api(), new_delivery()
         self.lanes = lanes
         for lane in self.lanes:
             if lane.offering is not None and lane.offering.result_facts != lane.generation.result_facts:
@@ -80,7 +81,11 @@ class ProviderProcess:
         self._scientific_stopping = asyncio.Event()
         self._state = "new"
         self._shutdown_not_after = None
-        self._announced_offerings = None
+        self.publisher = HelloPublisher(
+            hello_api, provider_ref=provider_ref,
+            display_name=announcement.display_name, description=announcement.description,
+            offerings=self._available_offerings, stopping=self._stop, retry_policy=self._hello_retry,
+        )
         self.diagnostic_failure = None
 
     def _controllers(self):
@@ -90,7 +95,7 @@ class ProviderProcess:
     @property
     def shutdown_ready(self):
         return (self._state == "stopped" and all(owner.shutdown_ready for owner in self._controllers())
-                and self.api.retirement_confirmed and self.hello_api.retirement_confirmed
+                and self.api.retirement_confirmed and self.publisher.retirement_confirmed and not self.publisher.withdrawal_required
                 and self.delivery.retirement_confirmed)
 
     def request_stop(self):
@@ -110,7 +115,7 @@ class ProviderProcess:
                 for lane in self.lanes:
                     tasks.create_task(contain_task_exit(self._observe_offering_exit, lane))
                 try:
-                    await self._announce()
+                    await self.publisher.refresh()
                 except asyncio.CancelledError:
                     raise
                 except BaseException as cause:
@@ -123,9 +128,12 @@ class ProviderProcess:
                         on_ready()
                     else:
                         on_unready()
-                    tasks.create_task(contain_task_exit(self._lane_loop, self.lanes[0]))
-                    tasks.create_task(contain_task_exit(self._lane_loop, self.lanes[1]))
-                    tasks.create_task(contain_task_exit(self._hello_loop))
+                    for lane in self.lanes:
+                        tasks.create_task(contain_task_exit(self._lane_loop, lane))
+                    tasks.create_task(contain_task_exit(
+                        self.publisher.run, refresh_seconds=self.policy.hello_interval_seconds,
+                        poll_seconds=self.policy.feed_interval_seconds,
+                    ))
                     tasks.create_task(contain_task_exit(self._availability_loop, on_ready, on_unready, ready))
         except BaseException as cause:
             primary = (cause if primary is None else BaseExceptionGroup(
@@ -284,23 +292,11 @@ class ProviderProcess:
         return tuple(offering for offering in self.announcement.analysis_offerings
                      if offering.analysis_kind_ref in kinds)
 
-    async def _announce(self):
-        while not self._stop.is_set():
-            try:
-                offerings = self._available_offerings()
-                await self.hello_api.publish_hello(
-                    provider_ref=self.lanes[0].generation.generation.provider_ref,
-                    display_name=self.announcement.display_name, description=self.announcement.description,
-                    analysis_offerings=offerings, owner=self,
-                )
-                self._announced_offerings = offerings
-                return
-            except ApiFailure as cause:
-                await self.hello_api.retire(owner=self)
-                if not self.hello_api.can_refresh_hello(cause):
-                    raise
-                self._notice("Provider Hello remains unconfirmed", cause)
-                await self._pause(max(self.policy.feed_interval_seconds, cause.retry_after_seconds or 0))
+    def _hello_retry(self, cause):
+        if not self.publisher.api.can_refresh_hello(cause):
+            raise cause
+        self._notice("Provider Hello remains unconfirmed", cause)
+        return self.policy.feed_interval_seconds
 
     async def _availability_loop(self, on_ready, on_unready, ready):
         # Hello recovery may remain in network backoff. Local readiness must
@@ -330,15 +326,6 @@ class ProviderProcess:
                 else:
                     offering.withdraw(original_exit)
             return
-
-    async def _hello_loop(self):
-        next_hello = monotonic() + self.policy.hello_interval_seconds
-        while not await self._pause(min(self.policy.feed_interval_seconds,
-                                        max(0, next_hello - monotonic()))):
-            offerings = self._available_offerings()
-            if offerings != self._announced_offerings or monotonic() >= next_hello:
-                await self._announce()
-                next_hello = monotonic() + self.policy.hello_interval_seconds
 
     async def _pause(self, seconds):
         try:
@@ -392,12 +379,12 @@ class ProviderProcess:
                     failures.append(cause)
                     break
         for retire in (lambda: self.api.retire(owner=self),
-                       lambda: self.hello_api.retire(owner=self), self.delivery.retire):
+                       self.publisher.withdraw, self.publisher.retire, self.delivery.retire):
             try:
                 await retire()
             except BaseException as cause:
                 failures.append(cause)
-        if (not blocked and self.api.retirement_confirmed and self.hello_api.retirement_confirmed
+        if (not blocked and self.api.retirement_confirmed and self.publisher.retirement_confirmed and not self.publisher.withdrawal_required
                 and self.delivery.retirement_confirmed):
             self._state = "stopped"
         if failures:

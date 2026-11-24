@@ -56,7 +56,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
         path = service.delivery.endpoint.socket_path.parent / "ready"
         readiness = ProviderReadiness.begin(path)
         recovering = asyncio.Event()
-        publish = service.hello_api.publish_hello
+        publish = service.publisher.api.publish_hello
         count = 0
         async def hello(**arguments):
             nonlocal count
@@ -68,8 +68,8 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
                 status=429, headers=((b"retry-after", b"30"),)))
         original = None
         try:
-            with patch.object(service.hello_api, "publish_hello", side_effect=hello), \
-                 patch.object(service.hello_api, "can_refresh_hello", return_value=True):
+            with patch.object(service.publisher.api, "publish_hello", side_effect=hello), \
+                 patch.object(service.publisher.api, "can_refresh_hello", return_value=True):
                 original = asyncio.create_task(service.run(on_ready=readiness.publish,
                                                            on_unready=readiness.withdraw))
                 async with asyncio.timeout(5):
@@ -527,11 +527,11 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
         service = await self._idle_process()
         failure = ApiFailure("hello", "rate limited", response=SimpleNamespace(
             status=429, headers=((b"retry-after", b"30"),)))
-        with patch.object(service.hello_api, "publish_hello", AsyncMock(side_effect=[failure, None])), \
-             patch.object(service.hello_api, "retire", AsyncMock()), \
-             patch.object(service.hello_api, "can_refresh_hello", return_value=True), \
-             patch.object(service, "_notice"), patch.object(service, "_pause", AsyncMock()) as pause:
-            await service._announce()
+        with patch.object(service.publisher.api, "publish_hello", AsyncMock(side_effect=[failure, None])), \
+             patch.object(service.publisher.api, "retire", AsyncMock()), \
+             patch.object(service.publisher.api, "can_refresh_hello", return_value=True), \
+             patch.object(service, "_notice"), patch.object(service.publisher, "pause", AsyncMock()) as pause:
+            await service.publisher.refresh()
             pause.assert_awaited_once_with(30)
 
     async def test_startup_does_not_read_outbox_inventory(self):
@@ -757,7 +757,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(service.shutdown_ready)
                 self.assertIn(controller, service._claims.live_owners())
                 self.assertTrue(service.api.retirement_confirmed)
-                self.assertTrue(service.hello_api.retirement_confirmed)
+                self.assertTrue(service.publisher.api.retirement_confirmed)
                 self.assertTrue(service.delivery.retirement_confirmed)
             else:
                 self.assertIsInstance(controller.operation._checkpoint, SuppressedCheckpoint)
@@ -882,7 +882,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
         service = await self._idle_process()
         ready = Mock()
         with patch.object(service.delivery, "pending", new=AsyncMock()) as pending, \
-                patch.object(service, "_announce", new=AsyncMock()) as announce:
+                patch.object(service.publisher, "refresh", new=AsyncMock()) as announce:
             service.request_stop()
             await service.run(on_ready=ready, on_unready=Mock())
         pending.assert_not_awaited()
@@ -897,7 +897,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
         async def announce():
             service.request_stop()
 
-        with patch.object(service, "_announce", side_effect=announce) as called:
+        with patch.object(service.publisher, "refresh", side_effect=announce) as called:
             await service.run(on_ready=ready, on_unready=Mock())
         called.assert_awaited_once()
         ready.assert_not_called()
@@ -923,7 +923,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
     async def test_fatal_client_cleanup_does_not_skip_independent_owners(self):
         service = await self._idle_process()
         failure = BaseExceptionGroup("Original API retirement failed", [SystemExit(7)])
-        hello, delivery = service.hello_api.retire, service.delivery.retire
+        hello, delivery = service.publisher.api.retire, service.delivery.retire
         events = []
 
         async def broken(*, owner):
@@ -939,7 +939,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             await delivery()
 
         with patch.object(service.api, "retire", broken), \
-             patch.object(service.hello_api, "retire", retire_hello), \
+             patch.object(service.publisher.api, "retire", retire_hello), \
              patch.object(service.delivery, "retire", retire_delivery):
             with self.assertRaises(BaseExceptionGroup) as caught:
                 await service._drain()
@@ -958,7 +958,7 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
                 await service._drain()
         self.assertIsNotNone(caught.exception.subgroup(lambda error: isinstance(error, asyncio.CancelledError)))
         self.assertTrue(service.api.retirement_confirmed)
-        self.assertTrue(service.hello_api.retirement_confirmed)
+        self.assertTrue(service.publisher.api.retirement_confirmed)
         self.assertTrue(service.delivery.retirement_confirmed)
         self.assertFalse(service.shutdown_ready)
 
@@ -984,14 +984,14 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(controller.settle.await_count, previous_calls + 1)
         self.assertFalse(service.shutdown_ready)
         self.assertTrue(service.api.retirement_confirmed)
-        self.assertTrue(service.hello_api.retirement_confirmed)
+        self.assertTrue(service.publisher.api.retirement_confirmed)
         self.assertTrue(service.delivery.retirement_confirmed)
 
     async def test_independent_cleanup_failure_retains_the_primary_failure(self):
         service = await self._idle_process()
         primary = RuntimeError("Original provider announcement failure")
         cleanup = BaseExceptionGroup("Independent API cleanup failure", [SystemExit(7)])
-        with patch.object(service, "_announce", AsyncMock(side_effect=primary)), \
+        with patch.object(service.publisher, "refresh", AsyncMock(side_effect=primary)), \
              patch.object(service.api, "retire", AsyncMock(side_effect=cleanup)):
             with self.assertRaises(BaseExceptionGroup) as caught:
                 await service.run(on_ready=Mock(), on_unready=Mock())
