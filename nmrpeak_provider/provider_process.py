@@ -268,9 +268,8 @@ class ProviderProcess:
                     await self.api.retire(owner=self)
                     if not (self.api.can_retry_job_discovery(cause) or self.api.can_retry_read(cause)):
                         raise
-                    retry_after = cause.retry_after_seconds
-                    if retry_after is not None:
-                        self._discovery_not_before = monotonic() + retry_after
+                    retry_seconds = max(self.policy.feed_interval_seconds, cause.retry_after_seconds or 0)
+                    self._discovery_not_before = monotonic() + retry_seconds
                     self._notice("Job discovery temporarily unavailable", cause)
                     return None
                 if lane.cursor is None:

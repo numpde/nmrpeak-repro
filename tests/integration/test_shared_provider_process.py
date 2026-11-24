@@ -43,7 +43,7 @@ from nmrpeak_provider.provider_readiness import ProviderReadiness, is_provider_r
 from tests.fakes.model_http import LoopbackHTTP, Reply, reply
 from tests.fakes.shared_api import ApiTransport, SharedApi
 from provider_core.network import NetworkIOObservation
-from provider_core.transport import ExchangeFailed
+from provider_core.transport import ExchangeFailed, HttpResponse
 from tests.unit.test_analysis_session import scientific_lane, calls, wait_for_call
 from tests.fakes.interpreter_values import HF_VALUE, VALUE
 from tests.unit.test_analysis_session import interpreter
@@ -542,6 +542,45 @@ class SharedProviderProcessTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(jobs.await_count, 1)
             self.assertIsNone(await service._select(service.lanes[1]))
             self.assertEqual(jobs.await_count, 2)
+
+    async def test_discovery_refusal_without_retry_after_pauses_all_lanes(self):
+        for status, code in ((401, "authentication_failed"), (403, "authorization_denied"),
+                             (503, "service_unavailable")):
+            with self.subTest(status=status):
+                service = await self._idle_process(with_job=True)
+                problem = json.dumps({
+                    "type": "urn:nmr-api:problem:" + code.replace("_", "-"),
+                    "title": "Fixture discovery refusal", "status": status,
+                    "instance": "urn:nmr-api:request:fixture", "request_id": "request:fixture",
+                    "code": code, "detail": "Fixture refusal before any work starts",
+                }).encode()
+                refusal = HttpResponse(status, (
+                    (b"content-type", b"application/problem+json"), (b"cache-control", b"no-store"),
+                    (b"nmr-api-topology", b"web"), (b"x-request-id", b"request:fixture"),
+                ), problem)
+                exchange = service.api._transport.exchange
+                exchanges = []
+
+                async def unavailable_once(request, *, maximum_bytes, owner):
+                    exchanges.append(request)
+                    if len(exchanges) == 1:
+                        return refusal
+                    return await exchange(request, maximum_bytes=maximum_bytes, owner=owner)
+
+                with patch("nmrpeak_provider.provider_process.monotonic", return_value=100) as now, \
+                     patch.object(service.api._transport, "exchange", side_effect=unavailable_once), \
+                     patch.object(service, "_notice"):
+                    self.assertIsNone(await service._select(service.lanes[0]))
+                    self.assertIsNone(await service._select(service.lanes[1]))
+                    self.assertEqual(len(exchanges), 1)
+                    self.assertFalse(service.api._transport.api.started)
+                    now.return_value += service.policy.feed_interval_seconds
+                    self.assertIsNone(await service._select(service.lanes[1]))
+                    self.assertEqual(len(exchanges), 2)
+                    self.assertIsNotNone(await service._select(service.lanes[0]))
+                    self.assertTrue(all(lane.available for lane in service.lanes))
+                    self.assertFalse(service.api._transport.api.started)
+                await service.api.retire(owner=service)
 
     async def test_hello_respects_server_retry_after(self):
         service = await self._idle_process()
