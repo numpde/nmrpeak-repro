@@ -18,6 +18,7 @@ from .frozen_generation import load_frozen_generation
 from .input_interpreter import INTERPRETER_CONFIG_DIRECTORY, InputInterpreter
 from .openai_chat_interpreter import load_openai_chat_endpoint_specs
 from .process_logging import configure_process_logging
+from .product import NMRPEAK_PRODUCT
 from .provider_config import (
     CHF_SOCKET_PATH, CONFIG_PATH, FROZEN_ROOT, HF_SOCKET_PATH, IDENTITY_LOCK_PATH,
     JOURNAL_PATH, ProviderConfigurationRejected,
@@ -242,13 +243,16 @@ async def _retire_runners(*runners):
 
 
 def _provider_lanes(frozen):
-    declarations = (
-        (frozen.runtime.hf, HF_SOCKET_PATH, "hello/hf.txt"),
-        (frozen.runtime.chf, CHF_SOCKET_PATH, "hello/chf.txt"),
-    )
+    bindings = {
+        "hf": (frozen.runtime.hf, HF_SOCKET_PATH, "hello/hf.txt"),
+        "chf": (frozen.runtime.chf, CHF_SOCKET_PATH, "hello/chf.txt"),
+    }
     files = {file.path: file.content for file in frozen.files}
-    if set(files) != {path for _, _, path in declarations} | {"deployment/topology.json"}:
+    if set(files) != {path for _, _, path in bindings.values()} | {"deployment/topology.json"}:
         raise ValueError("Frozen generation has an invalid public file inventory")
+    # The frozen format retains both scientific bindings; the product declaration
+    # alone selects the lanes to start and announce.
+    declarations = (bindings[offering.implementation_ref] for offering in NMRPEAK_PRODUCT.offerings)
     try:
         return tuple(
             ProviderLane(generation, socket_path, AnalysisOffering(

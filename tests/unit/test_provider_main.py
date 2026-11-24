@@ -225,6 +225,17 @@ class ProviderEntrypointTests(unittest.IsolatedAsyncioTestCase):
         chf.request_retirement.assert_called_once_with()
         self.assertTrue(chf.retirement_confirmed)
 
+    def test_removing_a_product_offering_removes_its_service_and_hello_lane(self):
+        frozen = FrozenGeneration("sha256:" + "1" * 64, runtime(), FILES)
+        for offering in provider_main.NMRPEAK_PRODUCT.offerings:
+            with self.subTest(remaining=offering.implementation_ref):
+                product = replace(provider_main.NMRPEAK_PRODUCT, offerings=(offering,))
+                with patch.object(provider_main, "NMRPEAK_PRODUCT", product):
+                    lanes = provider_main._provider_lanes(frozen)
+                self.assertEqual(len(lanes), 1)
+                self.assertEqual(lanes[0].analysis_offering.analysis_kind_ref, offering.analysis_kind_ref)
+                self.assertIs(lanes[0].generation, getattr(frozen.runtime, offering.implementation_ref))
+
     def test_hello_uses_only_authenticated_frozen_descriptions(self):
         frozen = FrozenGeneration("sha256:" + "1" * 64, runtime(), FILES)
         lanes = provider_main._provider_lanes(frozen)
