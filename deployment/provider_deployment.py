@@ -37,7 +37,6 @@ from deployment.provider_volumes import (
 )
 from nmrpeak_provider.diagnostic_text import diagnostic_text, exception_diagnostic
 from nmrpeak_provider.local_input import LocalInputSnapshotError, read_bounded_regular_file
-from nmrpeak_provider.interpreter_settings import parse_endpoint_settings
 from nmrpeak_provider.provider_config import (
     CONFIG_PATH, api_input_target, captured_api_fields, decode_provider_template,
     render_provider_runtime_config, runtime_config_id,
@@ -52,10 +51,6 @@ from nmrpeak_provider.attempt_journal import validate_frozen_generation_id
 from nmrpeak_provider.frozen_generation import (
     frozen_generation_id,
     load_frozen_generation,
-)
-from nmrpeak_provider.interpreter_policy import (
-    MAX_INTERPRETER_CONFIG_BYTES,
-    MAX_INTERPRETER_ENDPOINTS,
 )
 from repository_checks.chf_checkpoint import (
     checkpoint_volume_name as chf_volume_name,
@@ -375,51 +370,12 @@ def _contained_shared_projection(
     return document
 
 
-def _capture_interpreter_inputs(state_root):
-    """Capture endpoint definitions and only their referenced private inputs."""
-    root = state_root / "openai-chat-completions.d"
-    descriptor = None
-    try:
-        descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
-        metadata = os.fstat(descriptor)
-        if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.geteuid():
-            raise DeploymentOperationRejected("Interpreter endpoint directory must be a regular operator-owned directory")
-        root = Path(f"/proc/{os.getpid()}/fd/{descriptor}")
-        entries = list(root.iterdir())
-        selected = sorted((entry for entry in entries if entry.suffix == ".toml"), key=lambda entry: entry.name)
-        if not selected or len(selected) > MAX_INTERPRETER_ENDPOINTS or len(entries) > 32:
-            raise DeploymentOperationRejected("Interpreter endpoint inventory is empty or exceeds its limit")
-        files = {}
-        references = {}
-        for entry in selected:
-            raw = _read_capture_source(entry, secret=True)
-            if len(raw) > MAX_INTERPRETER_CONFIG_BYTES:
-                raise DeploymentOperationRejected("Interpreter endpoint input exceeds its configured byte limit")
-            try:
-                settings = parse_endpoint_settings(raw)
-            except ValueError as cause:
-                raise DeploymentOperationRejected("Interpreter endpoint configuration is invalid") from cause
-            files["interpreter/" + entry.name] = raw
-            references[settings["key_file"]] = True
-            if "ca_file" in settings:
-                references.setdefault(settings["ca_file"], False)
-        if {entry.name for entry in entries} != {entry.name for entry in selected} | set(references):
-            raise DeploymentOperationRejected("Interpreter endpoint inventory contains missing or unreferenced files")
-        for name, secret in references.items():
-            files["interpreter/" + name] = _read_capture_source(root / name, secret=secret)
-        return files
-    except OSError as cause:
-        raise DeploymentOperationRejected("Cannot capture the interpreter endpoint directory") from cause
-    finally:
-        if descriptor is not None:
-            os.close(descriptor)
-
-
 def _validate_captured_runtime(
     docker,
     image,
     files,
     *,
+    input_mounts,
     arguments=("validate",),
     provider_host_uid=None,
 ):
@@ -447,6 +403,8 @@ def _validate_captured_runtime(
                 # TLS trust capture materializes lazy certificate directories in private scratch.
                 "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=16m,mode=0700,uid=65532,gid=65532",
                 "--mount", f"type=bind,source={captured},target={CONFIG_PATH.parent},readonly",
+                *[argument for mount in input_mounts for argument in (
+                    "--mount", f"type=bind,source={mount['source']},target={mount['target']},readonly")],
                 "--entrypoint", "/usr/local/bin/python3.12", image,
                 "-I", "-B", "-m", "nmrpeak_provider.deployment_runtime", *arguments,
             ))
@@ -495,6 +453,8 @@ def _held_maintenance_api_route(docker, repository, deployment, image, provider_
     projection = _contained_shared_projection(
         docker, image.image_id, raw, projection_host_uid=projection_host_uid,
     )
+    # Maintenance borrows the signer, not the interpreter granted to the provider.
+    projection["input_mounts"] = facts["input_mounts"]
     if any(projection[key] != value for key, value in facts.items()):
         raise DeploymentOperationRejected("Configured API changed during maintenance capture; preserve the journal")
     if projection["journal_authority_id"] != authority_id:
@@ -502,8 +462,10 @@ def _held_maintenance_api_route(docker, repository, deployment, image, provider_
     files = {"api.json": json.dumps(captured_api_fields(policy.api), sort_keys=True,
                                     separators=(",", ":"), allow_nan=False).encode("utf-8")}
     for source in projection["input_paths"]:
+        if source == projection["credential_file"]:
+            continue
         leaf = api_input_target(source).relative_to(CONFIG_PATH.parent).as_posix()
-        files[leaf] = _read_capture_source(Path(source), secret=source == projection["credential_file"])
+        files[leaf] = _read_capture_source(Path(source), secret=False)
     temporary = Path(mkdtemp(prefix="nmrpeak-maintenance-"))
     retain = False
     try:
@@ -515,6 +477,7 @@ def _held_maintenance_api_route(docker, repository, deployment, image, provider_
         )
         socket = projection["shared"]["proxy_socket"]
         validated = _validate_captured_runtime(docker, image.image_id, files,
+                                               input_mounts=projection["input_mounts"],
                                                arguments=("validate-api", "--proxy-socket", socket),
                                                provider_host_uid=provider_host_uid)
         expected = {key: projection[key] for key in ("provider_ref", "api_origin", "api_topology", "journal_authority_id")}
@@ -539,6 +502,7 @@ def _compose_binding_route(document, projection):
     document["volumes"].update(shared["volumes"])
     provider = document["services"]["provider"]
     provider.setdefault("volumes", []).extend(shared["mounts"])
+    provider["volumes"].extend(projection["input_mounts"])
     provider["group_add"] = list(dict.fromkeys(provider.get("group_add", []) + shared["group_add"]))
     return document
 
@@ -589,10 +553,12 @@ def render_deployment_plan(
     if policy.runner.ready_seconds > 600:
         raise DeploymentOperationRejected("Runner ready timeout exceeds the Compose health start window")
     state_root = root / "secrets/deployments" / deployment
-    runtime_files = _capture_interpreter_inputs(state_root)
+    runtime_files = {}
     for path in projection["input_paths"]:
+        if path == projection["credential_file"]:
+            continue
         leaf = api_input_target(path).relative_to(CONFIG_PATH.parent).as_posix()
-        runtime_files[leaf] = _read_capture_source(Path(path), secret=path == projection["credential_file"])
+        runtime_files[leaf] = _read_capture_source(Path(path), secret=False)
     environment = _compose_environment(
         root, deployment, selection.provider_ref, images, checkpoints,
         provider_config=state_root / "runtime-configs/pending/provider.toml",
@@ -633,6 +599,7 @@ def render_deployment_plan(
         docker,
         images.provider,
         runtime_files,
+        input_mounts=projection["input_mounts"],
         provider_host_uid=provider_host_uid,
     )
     expected = {"provider_ref": selection.provider_ref, "api_origin": projection["api_origin"],
@@ -1239,6 +1206,8 @@ def _run_journal_api_client(docker, image, projection, captured, module, argumen
     token = secrets.token_hex(16)
     name = "nmrpeak-journal-archive-" + token
     grants = ("--mount", f"type=bind,src={captured},dst={CONFIG_PATH.parent},readonly",
+              *[argument for mount in projection["input_mounts"] for argument in (
+                  "--mount", f"type=bind,src={mount['source']},dst={mount['target']},readonly")],
               "--mount", f"type=volume,src={volume},dst={client['target']},readonly,volume-nocopy")
     return _run_owned_reader(docker, name, token, (
         "--rm", "--pull", "never", "--network", "none", "--read-only", "--user", "65532:65532",

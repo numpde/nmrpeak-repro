@@ -223,7 +223,7 @@ def _provider_posture(service: dict[str, object], *, binding_projection: dict) -
     }
     if service.get("group_add") != shared["group_add"]:
         raise DeploymentTopologyRejected("Provider groups differ from the SDK shared grants")
-    _mounts(service, expected_mounts, delegated_mounts=tuple(shared["mounts"]))
+    _mounts(service, expected_mounts, delegated_mounts=tuple(shared["mounts"] + binding_projection["input_mounts"]))
     mounts = {item["target"]: item for item in service["volumes"]}
     expected_sources = {
         "/run/nmrpeak-provider-lock": "provider-identity-lock",

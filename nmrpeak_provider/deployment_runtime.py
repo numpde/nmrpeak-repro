@@ -10,7 +10,7 @@ from provider_core.api_config import require_api_fields
 from provider_core.shared_grants import SharedGrants
 
 from .journal_identity import journal_api_authority_id
-from .provider_config import decode_provider_template
+from .provider_config import CONFIG_PATH, api_input_target, decode_provider_template
 from .provider_diagnostics import describe_nmrpeak_failure
 
 
@@ -26,7 +26,14 @@ def api_facts(api):
 def project_provider_inputs(provider_file):
     policy = decode_provider_template(Path(provider_file).read_bytes())
     grants = SharedGrants(policy.shared_project, policy.shared_gid).compose()
-    return project_api_inputs(policy) | {"shared": grants}
+    projection = project_api_inputs(policy)
+    directory = Path(policy.api["credential_file"]).parent / "interpreters/provider/openai-chat-completions.d"
+    projection["input_mounts"].append({
+        "type": "bind", "source": str(directory),
+        "target": str(CONFIG_PATH.parent / "interpreter"),
+        "read_only": True, "bind": {"create_host_path": False},
+    })
+    return projection | {"shared": grants}
 
 
 def project_api_inputs(policy):
@@ -34,7 +41,11 @@ def project_api_inputs(policy):
     inputs = [policy.api["credential_file"]]
     if "ca_file" in policy.api:
         inputs.append(policy.api["ca_file"])
-    return {"input_paths": inputs, "credential_file": policy.api["credential_file"], **api_facts(policy.api)}
+    credential = policy.api["credential_file"]
+    return {"input_paths": inputs, "credential_file": credential,
+            "input_mounts": [{"type": "bind", "source": credential,
+                "target": str(api_input_target(credential)), "read_only": True,
+                "bind": {"create_host_path": False}}], **api_facts(policy.api)}
 
 
 def validate_captured_runtime():

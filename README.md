@@ -127,6 +127,20 @@ files and the files they reference. Migrate older endpoint files containing
 deployment. The `[interpreter]` section in `provider.toml` now sets the single
 `interpretation_timeout_seconds`; remove the old request and turn timeouts.
 
+Runtime keys are installed once under
+`~/.local/share/nmr/credentials/<API-hostname>/<profile>/<provider-id>/`.
+The API config selects `credential.json` there; ordered interpreter TOMLs and
+sibling keys live in `interpreters/provider/openai-chat-completions.d/`.
+The provider binds the signer and endpoint directory read-only. Generation
+snapshots retain nonsecret settings and CA material, without copying keys.
+Ancestors stay operator-owned `0700`; the endpoint directory is operator-owned
+with the mapped runtime group and mode `0750`. Secret files belong to the
+mapped provider UID and use `0400` or `0600`. Replacing an installed credential
+requires API-authorized rotation and provider recreation; review retained
+Attempt and delivery obligations before retiring the previous credential.
+The changed source must be rebuilt before activation. Further tests and builds
+are deferred at the user's request.
+
 `make packages/images/retire DOCKER_CONTEXT=<name>` removes obsolete owned
 images from the selected local engine. It retains current inputs, image IDs
 recorded by retained generations and build captures, images used by running or
