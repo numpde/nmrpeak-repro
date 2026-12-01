@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 from provider_core.api_config import ApiPublicationMaterial, ApiSettings, api_settings_with_material
-from provider_core.startup_file import StartupFileRejected
+from provider_core.startup_file import StartupFileRejected, read_startup_file
 
 from .local_input import LocalInputFailureReason, LocalInputSnapshotError, read_bounded_regular_file
 from . import provider_config
@@ -48,6 +48,10 @@ def read_startup_input(path, *, maximum_bytes, label, secret=False):
 def read_captured_api_input(path, *, maximum_bytes, secret=False):
     label = "captured API credential" if secret else "captured API trust input"
     target = Path(path)
+    if secret:
+        if target != provider_config.API_CREDENTIAL_PATH:
+            raise StartupFileRejected("Cannot read API credential: the file is not the provider's direct credential grant.")
+        return read_startup_file(target, maximum_bytes=maximum_bytes, secret=True)
     if target.parent != provider_config.API_INPUT_ROOT or re.fullmatch(r"[0-9a-f]{64}", target.name) is None:
         raise StartupFileRejected(f"Cannot read {label}: the API input is not a captured grant.")
     return read_startup_input(target, maximum_bytes=maximum_bytes, label=label, secret=secret)

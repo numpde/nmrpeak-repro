@@ -10,7 +10,7 @@ from provider_core.api_config import require_api_fields
 from provider_core.shared_grants import SharedGrants
 
 from .journal_identity import journal_api_authority_id
-from .provider_config import CONFIG_PATH, api_input_target, decode_provider_template
+from .provider_config import API_CREDENTIAL_PATH, INTERPRETER_CONFIG_DIRECTORY, decode_provider_template
 from .provider_diagnostics import describe_nmrpeak_failure
 
 
@@ -30,7 +30,7 @@ def project_provider_inputs(provider_file):
     directory = Path(policy.api["credential_file"]).parent / "interpreters/provider/openai-chat-completions.d"
     projection["input_mounts"].append({
         "type": "bind", "source": str(directory),
-        "target": str(CONFIG_PATH.parent / "interpreter"),
+        "target": str(INTERPRETER_CONFIG_DIRECTORY),
         "read_only": True, "bind": {"create_host_path": False},
     })
     return projection | {"shared": grants}
@@ -44,7 +44,7 @@ def project_api_inputs(policy):
     credential = policy.api["credential_file"]
     return {"input_paths": inputs, "credential_file": credential,
             "input_mounts": [{"type": "bind", "source": credential,
-                "target": str(api_input_target(credential)), "read_only": True,
+                "target": str(API_CREDENTIAL_PATH), "read_only": True,
                 "bind": {"create_host_path": False}}], **api_facts(policy.api)}
 
 

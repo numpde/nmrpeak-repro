@@ -17,6 +17,8 @@ from .native_policy import RETIREMENT_SECONDS
 SCHEMA_ID = "nmrpeak.provider.runtime_config.v4"
 CONFIG_PATH = Path("/run/config/nmrpeak-provider/provider.toml")
 API_INPUT_ROOT = CONFIG_PATH.parent / "grants"
+API_CREDENTIAL_PATH = Path("/run/secrets/nmrpeak-provider/credential.json")
+INTERPRETER_CONFIG_DIRECTORY = Path("/run/interpreter/nmrpeak-provider")
 FROZEN_ROOT = Path("/run/nmrpeak-provider/frozen")
 IDENTITY_LOCK_PATH = Path("/run/nmrpeak-provider-lock/provider.lock")
 JOURNAL_PATH = Path("/var/lib/nmrpeak-provider/journal")
@@ -207,9 +209,9 @@ def api_input_target(path: str) -> Path:
 
 def captured_api_fields(api):
     fields = dict(api)
-    for name in ("credential_file", "ca_file"):
-        if name in fields:
-            fields[name] = str(api_input_target(fields[name]))
+    fields["credential_file"] = str(API_CREDENTIAL_PATH)
+    if "ca_file" in fields:
+        fields["ca_file"] = str(api_input_target(fields["ca_file"]))
     return fields
 
 

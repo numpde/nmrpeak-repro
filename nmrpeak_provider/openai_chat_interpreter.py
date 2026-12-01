@@ -3,18 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 import ssl
 
 from provider_core.api_config import https_trust
 from provider_core.chat import ChatEndpointFactory, ChatEndpointSpec
+from provider_core.startup_file import read_startup_file
 
 from nmrpeak_provider.interpreter import require_interpreter_configuration_id
 from nmrpeak_provider.interpreter_policy import MAX_INTERPRETER_CONFIG_BYTES, MAX_INTERPRETER_ENDPOINTS
 from nmrpeak_provider.interpreter_settings import parse_endpoint_settings
-from nmrpeak_provider.local_input import (
-    LocalInputSnapshotError, read_ordered_files_with_references,
-)
 
 
 _MAX_CONFIG_DIRECTORY_ENTRIES = 32
@@ -43,43 +42,34 @@ class OpenAIChatEndpointSpec:
 
 
 def load_openai_chat_endpoint_specs(directory: str | Path, /) -> tuple[OpenAIChatEndpointSpec, ...]:
-    """Snapshot the filename-ordered endpoints and their referenced inputs."""
+    """Read ordered endpoint files and let the SDK admit each sibling key.
+
+    This uses the Chef/Mol startup pattern. Files are captured once at startup;
+    replacing several endpoint files is not an atomic configuration update.
+    """
     directory = Path(directory)
     try:
-        parsed = {}
-        def referenced(selected):
-            requested = {}
-            for name, raw in selected:
-                settings = parse_endpoint_settings(raw)
-                parsed[name] = settings
-                requested[settings["key_file"]] = MAX_INTERPRETER_CONFIG_BYTES
-                if "ca_file" in settings:
-                    requested.setdefault(settings["ca_file"], 1024 * 1024)
-            return requested
-
-        selected, inputs = read_ordered_files_with_references(
-            directory, filename_suffix=".toml", maximum_directory_entries=_MAX_CONFIG_DIRECTORY_ENTRIES,
-            maximum_files=MAX_INTERPRETER_ENDPOINTS, maximum_file_bytes=MAX_INTERPRETER_CONFIG_BYTES,
-            references=referenced,
-        )
-        if not selected:
-            raise ValueError("Interpreter configuration directory has no TOML files.")
+        entries = tuple(islice(directory.iterdir(), _MAX_CONFIG_DIRECTORY_ENTRIES + 1))
+        selected = sorted(path for path in entries if path.suffix == ".toml")
+        if len(entries) > _MAX_CONFIG_DIRECTORY_ENTRIES or not 1 <= len(selected) <= MAX_INTERPRETER_ENDPOINTS:
+            raise ValueError("Interpreter directory must contain one to four TOML endpoints and at most 32 entries.")
         result = []
-        for name, _raw in selected:
-            settings = parsed[name]
-            key_bytes = inputs[settings["key_file"]]
+        for path in selected:
+            settings = parse_endpoint_settings(read_startup_file(path, maximum_bytes=MAX_INTERPRETER_CONFIG_BYTES))
+            key_bytes = read_startup_file(directory / settings["key_file"], maximum_bytes=MAX_INTERPRETER_CONFIG_BYTES, secret=True)
             if not key_bytes.isascii():
                 raise ValueError("Interpreter API key must contain ASCII text.")
             api_key = key_bytes.decode("ascii").removesuffix("\n")
             ca_file = settings.get("ca_file")
-            trust = https_trust(None if ca_file is None else inputs[ca_file], label="interpreter")
+            ca_bytes = None if ca_file is None else read_startup_file(directory / ca_file, maximum_bytes=1024 * 1024)
+            trust = https_trust(ca_bytes, label="interpreter")
             result.append(OpenAIChatEndpointSpec(
-                configuration_id=name.removesuffix(".toml"), url=settings["url"], api_key=api_key,
+                configuration_id=path.stem, url=settings["url"], api_key=api_key,
                 model=settings["model"], reasoning_effort=settings.get("reasoning_effort"), trust=trust,
             ))
         return tuple(result)
-    except (LocalInputSnapshotError, UnicodeError, OSError, ssl.SSLError) as error:
-        raise ValueError("Cannot load the captured interpreter endpoint inputs.") from error
+    except (UnicodeError, OSError, ssl.SSLError) as error:
+        raise ValueError("Cannot load the provider interpreter endpoint inputs.") from error
 
 
 def endpoint_factories(specs: tuple[OpenAIChatEndpointSpec, ...]):

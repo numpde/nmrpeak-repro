@@ -6,7 +6,6 @@ import asyncio
 from dataclasses import dataclass, field, replace
 import logging
 import json
-from pathlib import Path
 import unicodedata
 
 from .diagnostic_text import diagnostic_text
@@ -54,11 +53,7 @@ from .provider_events import (
     render_provider_event,
 )
 from .text_provenance import UserProvidedText
-
-
-INTERPRETER_CONFIG_DIRECTORY = Path(
-    "/run/config/nmrpeak-provider/interpreter"
-)
+from .provider_config import INTERPRETER_CONFIG_DIRECTORY
 MAX_FREEFORM_INPUT_BYTES = 16_384
 _LOG = logging.getLogger(__name__)
 
