@@ -1,7 +1,6 @@
 """Compose SDK scientific ownership with one admitted service offering."""
 
 import asyncio
-import logging
 import os
 import stat
 import time
@@ -14,8 +13,6 @@ from provider_core.runner_session import RunnerSession
 from .chf_science import ChfContribution
 from .hf_science import HfContribution
 from .owner_session_endpoint import open_owner_session_directory
-
-_LOG = logging.getLogger(__name__)
 
 
 class ScientificOffering:
@@ -97,8 +94,10 @@ class ScientificOffering:
             if not self.retirement_observation.settled or not self.retirement_observation.failures:
                 raise
             self.withdraw(cause)
-            _LOG.warning("Scientific allocation retired with historical cleanup failures; runner_ref=%s; failure_count=%d",
-                         self.host.session.role, len(self.retirement_observation.failures))
+            # Settlement is positive, but the caller still owns this original
+            # failure. Session cleanup reports it through the SDK service;
+            # provider shutdown collects it with other independent failures.
+            raise
 
 
 async def prepare_scientific_offering(socket_path, lane, deadlines):

@@ -37,8 +37,9 @@ _LOG = logging.getLogger(__name__)
 class NmrpeakAnalysisSession:
     """Own one acknowledged Attempt while its offering retains the loaded model."""
 
-    def __init__(self, offering, interpreter, scope):
+    def __init__(self, offering, interpreter, scope, *, report_failure):
         self.scope, self.offering, self.interpreter = scope, offering, interpreter
+        self._report_failure = report_failure
         self._acknowledged = self._prepared = self._request = None
         self._phase = "new"
         self._closed = False
@@ -51,8 +52,6 @@ class NmrpeakAnalysisSession:
         self._candidate_digest = None
         self._received_report = None
         self._retirement = None
-        # Native retirement can settle resources while these original causes remain.
-        self.retirement_failure = None
 
     @property
     def diagnostic_failure(self):
@@ -483,9 +482,11 @@ class NmrpeakAnalysisSession:
                 failures.append(cause)
             if self.offering.retirement_confirmed and all(isinstance(cause, Exception) for cause in failures):
                 if failures:
-                    self.retirement_failure = BaseExceptionGroup("Scientific cleanup failed before native retirement", failures)
-                    _LOG.warning("Scientific cleanup failed before confirmed native retirement; execution_attempt_ref=%s; failure_count=%d",
-                                 self._acknowledged.admission.execution_attempt_ref, len(failures))
+                    failure = BaseExceptionGroup("Scientific cleanup failed before native retirement", failures)
+                    try:
+                        self._report_failure(failure)
+                    except BaseException as diagnostic:
+                        raise BaseExceptionGroup("Scientific cleanup and failure reporting failed", (failure, diagnostic)) from None
                 return
         if failures:
             raise BaseExceptionGroup("Scientific report and resource settlement failed", failures)

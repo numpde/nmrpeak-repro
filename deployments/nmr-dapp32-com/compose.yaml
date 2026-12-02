@@ -1,4 +1,5 @@
-# Keep this deployment's existing external journal and identity lock.
+# Legacy volumes stay declared for old-image maintenance; the new provider
+# mounts neither. Its SDK lifetime volume is owned by the common recipe.
 name: nmrpeak-nmr-dapp32-com
 volumes:
   provider-identity-lock:

@@ -25,15 +25,8 @@ services:
     group_add: ["1000"]
     volumes:
       - type: volume
-        source: provider-identity-lock
-        target: /run/nmrpeak-provider-lock
-        read_only: true
-        volume: {nocopy: true}
-      - type: volume
-        source: provider-journal
-        target: /var/lib/nmrpeak-provider
-        read_only: true
-        volume: {nocopy: true}
+        source: provider-lifetime
+        target: /run/provider-lifetime
       - type: volume
         source: hf-session
         target: /run/nmrpeak-provider/hf
@@ -130,6 +123,7 @@ services:
         max-size: 10m
 
 volumes:
+  provider-lifetime: {}
   hf-session:
     driver: local
     driver_opts:

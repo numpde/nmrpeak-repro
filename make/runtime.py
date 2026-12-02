@@ -95,7 +95,7 @@ class Runtime:
             if role != 'provider' and labels.get('io.numpde.nmrpeak.runner.ref') != 'nmrpeak_' + role.removesuffix('-runner') + '_v1':
                 raise RuntimeError(f'Cannot start {role}: selected image {image["Id"]} declares another scientific runner')
         # The exact selected image and mounts admit the real signer, endpoint
-        # directory, API trust and retained legacy journal before any stop.
+        # directory, API trust and service policy before any stop.
         self.run(command + ['run', '--rm', '--no-deps', '-T', 'provider', *plan['services']['provider']['command'], '--check-config'])
         for role in ('hf-runner', 'chf-runner'):
             # Use the original native verifier against each exact mounted volume

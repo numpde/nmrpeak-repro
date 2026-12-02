@@ -46,6 +46,8 @@ ENV HOME=/tmp \
     PYTHONSAFEPATH=1 \
     PYTHONUNBUFFERED=1
 
+# Docker copies this private root into a fresh SDK lifetime volume.
+RUN install -d -m 0700 -o 65532 -g 65532 /run/provider-lifetime
 USER 65532:65532
 WORKDIR /tmp
 ENTRYPOINT ["python", "-m", "nmrpeak_provider.provider_main"]

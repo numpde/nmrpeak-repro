@@ -3,11 +3,14 @@
 
 import fcntl
 from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass
+from hashlib import sha256
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import resource
+import stat
 import subprocess
 import sys
 import tempfile
@@ -15,8 +18,7 @@ import time
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from nmrpeak_provider.canonical_json import parse_canonical_json_bytes
-from nmrpeak_provider.frozen_generation import frozen_generation_id, _load_files, _read_regular_file, _require_exact_inventory
+from nmrpeak_provider.canonical_json import JsonValue, parse_canonical_json_bytes
 from tempfile import TemporaryDirectory
 from repository_checks.nmrpeak_image_inputs import materialize_image_context
 
@@ -25,6 +27,154 @@ HEX = re.compile(r"[0-9a-f]{64}")
 INPUT_LABEL = "io.numpde.nmrpeak.image.input-id"
 BUILD_LABEL = "io.numpde.nmrpeak.build.input-id"
 TEST_LABEL = "io.numpde.nmrpeak.test-base-key"
+
+
+# Retained-image protection still consumes historical manifests. Keep only
+# that reader here; provider runtime owns no generation/journal machinery.
+_DOMAIN = b"nmrpeak.frozen_generation.v1\0"
+_MANIFEST_NAME = "manifest.json"
+_SHA256_REF = re.compile(r"sha256:[0-9a-f]{64}")
+_MAX_NAMED_FILES = 16
+_MAX_NAMED_FILE_BYTES = 65_536
+
+
+@dataclass(frozen=True, slots=True)
+class FrozenFile:
+    """One digest-bound public file retained beside the manifest."""
+
+    path: str
+    content: bytes
+
+
+
+def frozen_generation_id(manifest: bytes) -> str:
+    """Derive the content identity from exact canonical manifest bytes."""
+
+    parse_canonical_json_bytes(manifest)
+    return "sha256:" + sha256(_DOMAIN + manifest).hexdigest()
+
+
+
+def _load_files(root: Path, value: JsonValue) -> tuple[FrozenFile, ...]:
+    if type(value) is not list or len(value) > _MAX_NAMED_FILES:
+        raise ValueError("Frozen generation file inventory is invalid")
+    files: list[FrozenFile] = []
+    paths: set[str] = set()
+    for entry in value:
+        if type(entry) is not dict or set(entry) != {"byte_length", "path", "sha256"}:
+            raise ValueError("Frozen generation file entry is invalid")
+        path = entry["path"]
+        length = entry["byte_length"]
+        digest = entry["sha256"]
+        _require_relative_path(path)
+        if path == _MANIFEST_NAME or path in paths:
+            raise ValueError("Frozen generation file paths must be unique")
+        if type(length) is not int or not 0 <= length <= _MAX_NAMED_FILE_BYTES:
+            raise ValueError("Frozen generation file length is invalid")
+        if not _is_sha256_ref(digest):
+            raise ValueError("Frozen generation file digest is invalid")
+        try:
+            content = _read_retained_file(root, path, _MAX_NAMED_FILE_BYTES)
+        except OSError as error:
+            raise ValueError(
+                "Frozen generation named file path is not a retained regular path"
+            ) from error
+        if len(content) != length or "sha256:" + sha256(content).hexdigest() != digest:
+            raise ValueError("Frozen generation named file does not match its manifest")
+        paths.add(path)
+        files.append(FrozenFile(path, content))
+    return tuple(files)
+
+
+
+def _require_exact_inventory(root: Path, files: tuple[FrozenFile, ...]) -> None:
+    expected_files = {_MANIFEST_NAME, *(frozen_file.path for frozen_file in files)}
+    expected_directories = {
+        PurePosixPath(*PurePosixPath(frozen_file.path).parts[:depth]).as_posix()
+        for frozen_file in files
+        for depth in range(1, len(PurePosixPath(frozen_file.path).parts))
+    }
+    actual_files: set[str] = set()
+    actual_directories: set[str] = set()
+    for candidate in root.rglob("*"):
+        relative = candidate.relative_to(root).as_posix()
+        if candidate.is_symlink():
+            raise ValueError("Frozen generation directory must not contain symlinks")
+        if candidate.is_file():
+            actual_files.add(relative)
+        elif candidate.is_dir():
+            actual_directories.add(relative)
+        else:
+            raise ValueError("Frozen generation directory contains a special file")
+    if actual_files != expected_files or actual_directories != expected_directories:
+        raise ValueError("Frozen generation directory inventory does not match")
+
+
+
+def _read_regular_file(path: Path, maximum_bytes: int) -> bytes:
+    descriptor = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+    try:
+        status = os.fstat(descriptor)
+        if not stat.S_ISREG(status.st_mode) or status.st_size > maximum_bytes:
+            raise ValueError("Frozen generation input must be a bounded regular file")
+        content = os.read(descriptor, maximum_bytes + 1)
+        if len(content) != status.st_size:
+            raise ValueError("Frozen generation input changed while it was read")
+        return content
+    finally:
+        os.close(descriptor)
+
+
+
+def _read_retained_file(root: Path, relative_path: str, maximum_bytes: int) -> bytes:
+    """Open every retained path component without following a symlink."""
+
+    parts = PurePosixPath(relative_path).parts
+    directory_fd = os.open(
+        root,
+        os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW,
+    )
+    try:
+        for part in parts[:-1]:
+            child_fd = os.open(
+                part,
+                os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW,
+                dir_fd=directory_fd,
+            )
+            os.close(directory_fd)
+            directory_fd = child_fd
+        descriptor = os.open(
+            parts[-1],
+            os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW,
+            dir_fd=directory_fd,
+        )
+        try:
+            status = os.fstat(descriptor)
+            if not stat.S_ISREG(status.st_mode) or status.st_size > maximum_bytes:
+                raise ValueError("Frozen generation input must be a bounded regular file")
+            content = os.read(descriptor, maximum_bytes + 1)
+            if len(content) != status.st_size:
+                raise ValueError("Frozen generation input changed while it was read")
+            return content
+        finally:
+            os.close(descriptor)
+    finally:
+        os.close(directory_fd)
+
+
+
+def _require_relative_path(value: object) -> None:
+    if type(value) is not str or not value or len(value.encode("utf-8")) > 255:
+        raise ValueError("Frozen generation file path is invalid")
+    path = PurePosixPath(value)
+    if path.is_absolute() or path.as_posix() != value or any(part in {"", ".", ".."} for part in path.parts):
+        raise ValueError("Frozen generation file path must be normalized and relative")
+
+
+
+def _is_sha256_ref(value: object) -> bool:
+    return type(value) is str and _SHA256_REF.fullmatch(value) is not None
+
 
 
 class RetirementRefused(RuntimeError):

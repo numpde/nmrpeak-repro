@@ -5,7 +5,7 @@ The checked-in deployments/localhost and deployments/nmr-dapp32-com compositions
 use the same make config/up/down/status/logs workflow as Chef/Mol. The host
 launcher imports only the standard library. The installed selected provider
 image admits the exact mounted policy, direct signer, ordered interpreter
-TOMLs/sibling keys, trust and legacy journal before an incumbent is stopped.
+TOMLs/sibling keys and trust before an incumbent is stopped.
 No deployment command copies credentials, config trees or scientific manifests.
 The fixed API proxy/outbox volumes retain their existing SDK-owned service.
 Selected image revision/role labels are admitted against checkout HEAD. Each
@@ -17,8 +17,12 @@ SDK 0.7.4 already supplies JobService. It now owns feed selection, START,
 controllers, Hello, recovery and durable delivery. Python/scientific dependency
 pins, checkpoint bytes, decoder policy, typed preparation/state consumption,
 permission checks, uncertainty and result release remain at their original
-owners. Existing legacy identity lock and journal volumes remain mandatory.
-Nonempty records refuse startup; the retained old image owns their disposition.
+owners. SDK ProviderLifetime now owns the new service's lifetime volume; the
+legacy journal reader/identity bridge and disconnected generation/maintenance
+modules are removed. Existing legacy volumes remain physically preserved and
+declared for old-image maintenance, but are not mounted by the new provider.
+Their disposition is an activation prerequisite under their original owner,
+not a new local migration controller.
 
 The canonical result schema still includes the original runner/contract,
 checkpoint, source closure, image input and decode facts. Original release JSON
@@ -254,3 +258,57 @@ Repository checks stay enabled, deferred and outside this task's acceptance;
 earlier selected findings are not claimed resolved. SDK campaign privacy skips
 do not replace the focused provider disclosure proof. Later test ideas remain
 record-only in note 034. No push or live deployment was performed.
+
+SDK lifetime ownership repair (2026-12-02; source only)
+-------------------------------------------------------
+ProviderLifetime is given /run/provider-lifetime, seeded UID65532:65532/0700
+in the provider image and copied into its writable named volume on creation.
+The SDK alone creates/adopts its private .checkpoint-owner.lock. Credentials,
+native slots, checkpoints, state consumption and scientific functions are
+unchanged. This replaces the generic local identity/journal compatibility gate,
+not the genuine stateful scientific Submission adapter.
+
+The old external identity and journal volumes are neither opened nor deleted by
+this source. Old provider.lock and the SDK lock are different inodes and DO NOT
+exclude one another. Before activating a new image, stop/retire the old producer
+and settle its pending journal work with its retained image/identity. Do not run
+old and new producers concurrently. Maintained up/down still refuse replacing
+workers without a clean incumbent exit; they do not migrate journal records or
+prove cross-project/old-image disposition. No gate was moved to a host helper.
+The legacy authenticated archive/inspection/whole-generation duties remain
+explicitly deferred to their original image rather than rebuilt locally.
+
+Removed generation/inspection modules had no production scientific importer.
+The actual checkpoint authority remains nmrpeak_science plus the family's
+open_verified_checkpoint/initializer on the same descriptor; the disconnected
+frozen_generation module was deployment metadata, not native artifact checking.
+Tests and builds remain deferred; source syntax/render and independent audits
+must not be read as model/API or old/new lock-interoperation qualification.
+
+Audit repairs for the SDK lifetime slice
+---------------------------------------
+The host image-retirement command still needs historical manifest integrity to
+protect retained image IDs. Its original bounded named-file reader/hash/inventory
+helpers now live with that existing host owner in scripts/retire-images.py;
+no generation runtime, journal parser, model loader or startup gate was restored.
+The original on-disk hash and file-admission rules remain unchanged.
+
+Positive native settlement and historical cleanup failure are separate facts.
+ScientificOffering retains the SDK observation and propagates the original
+cleanup exception. A session with confirmed native retirement sends those
+original causes through JobService.report_failure before reporting cleanup
+complete; diagnostic failure preserves both causes. Provider shutdown collects
+its own cleanup failures independently. No count-only warning or unread
+retirement_failure field substitutes for a diagnostic owner. The configured
+interpreter secret tuple is forwarded to both SDK service diagnostics and the
+outer failure projection, following the existing provider pattern.
+
+The old --check-config lifetime constructor was a no-op and is removed. Actual
+lifetime metadata admission remains in SDK open(), before model/API work.
+Old generic controller/journal unit fixtures and installed-service fixtures still
+need retirement/adaptation before a later test run; tests/builds are deferred,
+not claimed compatible or qualified by this source-only change.
+
+The unused docker/provider_volume.py legacy identity/journal initializer is also
+removed. Current model checkpoint import keeps its separate existing owner; no
+checkpoint volume, source data or credential provisioner was changed.

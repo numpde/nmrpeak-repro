@@ -49,9 +49,12 @@ the mapped runtime group. Public TOMLs and CA certificates must be readable,
 root/runtime-owned inside the container and not group/other writable (0644).
 No up-time copies, chmods, key rotation or credential provisioning occur.
 
-The existing identity-lock and legacy journal volumes are external and retained.
-Nonempty legacy records block startup; use the retained old image to resolve
-them under its original ownership. `down` preserves all named volumes. The
+SDK `ProviderLifetime` owns the new provider's private lifetime volume. Existing
+external identity-lock and journal volumes remain untouched and are not mounted
+by the new service. Before activation, retire the legacy provider and resolve
+its retained work with the old image under its original ownership. The new SDK
+lock does not interoperate with the old `provider.lock`, and new startup does
+not inspect, replay or block on legacy records. `down` preserves named volumes. The
 SDK serializes jobs across both models and requires both models at startup;
 Each `[generations]` ID names an operator-selected logical run; change it deliberately
 for a new run. It does not attest model artifacts or authorize replay of an
@@ -173,6 +176,8 @@ This checks the archived evidence and report without repeating model inference.
 ## Retained-work diagnostics
 
 Legacy Attempt records, frozen generations and identity locks remain in place.
-The new runtime refuses a nonempty journal. Maintenance and authenticated
-archival require the retained old image and its original tools; this source port
-does not migrate, replay or delete those obligations. See note 035.
+Their disposition belongs to the retained old image and its original tools,
+before activating this port. The new service has no journal reader, migration
+bridge or legacy identity lock; its SDK lifetime excludes only owners using the
+same new lifetime volume. It does not migrate, replay or delete old obligations.
+See note 035 for that deferred handoff.

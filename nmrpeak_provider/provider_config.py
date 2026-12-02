@@ -14,8 +14,7 @@ from .native_policy import RETIREMENT_SECONDS
 CONFIG_PATH = Path("/run/config/nmrpeak-provider/provider.toml")
 API_CREDENTIAL_PATH = Path("/run/secrets/nmrpeak-provider/credential.json")
 INTERPRETER_CONFIG_DIRECTORY = Path("/run/interpreter/nmrpeak-provider")
-IDENTITY_LOCK_PATH = Path("/run/nmrpeak-provider-lock/provider.lock")
-JOURNAL_PATH = Path("/var/lib/nmrpeak-provider/journal")
+LIFETIME_ROOT = Path("/run/provider-lifetime")
 HF_SOCKET_PATH = "/run/nmrpeak-provider/hf/session.sock"
 CHF_SOCKET_PATH = "/run/nmrpeak-provider/chf/session.sock"
 
