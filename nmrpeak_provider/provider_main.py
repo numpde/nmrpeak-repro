@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+from functools import partial
 import json
 import logging
 from pathlib import Path
@@ -30,6 +31,13 @@ _DESCRIPTION = ("Generates candidate molecular structures from molecular formula
 _LANES = ((HF_LIFECYCLE_LANE, HF_SOCKET_PATH), (CHF_LIFECYCLE_LANE, CHF_SOCKET_PATH))
 
 
+def _report_failure(cause, *, secrets):
+    """Project original failures through the SDK before private operator logging."""
+    _LOG.error("Provider failure: %s", json.dumps(failure_evidence(
+        cause, describe_owner=describe_nmrpeak_failure, secrets=secrets,
+    )))
+
+
 async def _serve(startup):
     policy, clients = startup.policy, startup.clients
     stopping = asyncio.Event()
@@ -37,6 +45,7 @@ async def _serve(startup):
     service = None
     science = []
     failures = FailureCollector(message="NMRPeak service and independent retirement failures")
+    report_failure = partial(_report_failure, secrets=startup.interpreter.diagnostic_secrets)
     loop = asyncio.get_running_loop()
     for number in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(number, stopping.set)
@@ -60,7 +69,7 @@ async def _serve(startup):
                     announcement=AnalysisOffering(lane.offering.analysis_kind_ref, _DESCRIPTION),
                     host=offering.host, consumer_id=consumer, generation=generation,
                     new_session=lambda offering=offering, scope=scope: NmrpeakAnalysisSession(
-                        offering, startup.interpreter, scope, report_failure=service.report_failure,
+                        offering, startup.interpreter, scope, report_failure=report_failure,
                     ),
                 ))
             if not stopping.is_set():
@@ -70,7 +79,6 @@ async def _serve(startup):
                     limits=LiveAttemptLimits(2, 262144, 262144),
                     display_name=_DISPLAY_NAME, description=_DESCRIPTION, policy=policy.process,
                     new_api=clients.new_api, new_delivery=clients.new_delivery, stopping=stopping,
-                    diagnostic_secrets=startup.interpreter.diagnostic_secrets,
                 )
                 await service.serve()
     finally:
@@ -106,7 +114,7 @@ def main(arguments=None):
             return 0
         asyncio.run(_serve(startup))
     except BaseException as cause:
-        _LOG.error("Provider stopped: %s", json.dumps(failure_evidence(cause, describe_owner=describe_nmrpeak_failure, secrets=secrets)))
+        _report_failure(cause, secrets=secrets)
         return 1
     return 0
 

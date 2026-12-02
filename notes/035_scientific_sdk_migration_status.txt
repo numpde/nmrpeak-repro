@@ -335,3 +335,27 @@ not tests, builds, installed-image, model/API or old/new-lock qualification.
 Both maintained Compose plans render with the SDK lifetime writable and legacy
 journal/identity volumes unmounted. Source syntax/import paths/input manifest
 checks pass. Tests/builds and old generic fixture adaptation remain deferred.
+
+Local CPU deployment follow-up -- 2 December 2026
+-----------------------------------------------
+The source-review phase deferred builds/tests. The subsequent user instruction
+prioritized a working local fw deployment. Maintained provider and both CPU
+runner builds now ran against the existing cache. The missing exact SDK0.7.4
+wheel was acquired through provider/wheelhouse/acquire with system routing;
+no SDK pin, scientific dependency or CUDA target changed.
+
+Actual installed-image startup exposed two unsupported newer-SDK references:
+JobService0.7.4 has neither a diagnostic_secrets constructor parameter nor a
+report_failure method. The composition now uses its exact supported constructor.
+The same small private logging callback reports top-level and late cleanup errors
+through the existing SDK failure_evidence owner with captured interpreter secrets.
+This adds no classifier, exception walker or lifecycle manager. The SDK service's
+own retry/delivery diagnostics remain owned by that pinned SDK; no newer service
+reporter API is emulated.
+
+Before activation the local legacy journal volume was inspected read-only: its
+journal directory was empty, and no legacy provider remained in science. Data,
+old images and old identity/journal volumes were preserved. The initial failed
+startup was cooperatively retired through make down; the original provider
+confirmed exit0 before either worker was removed. No clean-exit gate was bypassed.
+Final rebuilt-image startup and API observations will follow this repair.

@@ -67,8 +67,9 @@ Each `[generations]` ID names an operator-selected logical run; change it delibe
 for a new run. It does not attest model artifacts or authorize replay of an
 existing Attempt. Old parallel/partial-start behavior and other unsupported responsibilities are
 explicitly listed in [note 035](notes/035_scientific_sdk_migration_status.txt).
-Tests and image builds remain deferred. Container startup alone proves neither
-API publication nor scientific correctness.
+Tests remain deferred. Local CPU image builds and startup observations are
+recorded in [note 035](notes/035_scientific_sdk_migration_status.txt). Container
+startup alone proves neither API publication nor scientific correctness.
 
 ## Prepare deployment inputs
 
