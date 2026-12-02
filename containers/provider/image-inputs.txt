@@ -27,7 +27,6 @@ nmrpeak_provider/interpreter.py
 nmrpeak_provider/interpreter_policy.py
 nmrpeak_provider/interpreter_settings.py
 nmrpeak_provider/lifecycle_lane.py
-nmrpeak_provider/local_input.py
 nmrpeak_provider/native_launcher.py
 nmrpeak_provider/native_policy.py
 nmrpeak_provider/network_failure.py
