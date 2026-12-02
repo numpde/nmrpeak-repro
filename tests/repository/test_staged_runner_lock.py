@@ -50,10 +50,21 @@ class StagedRunnerLockTests(unittest.TestCase):
             target = self.root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / relative, target)
+        acquisition = self.root / 'make/bootstrap/acquisition/acquisition_tool'
+        acquisition.mkdir(parents=True)
+        (acquisition / 'source_update.py').write_text('# Verified SDK boundary double.\n')
+        (acquisition / 'owner.sh').write_text(
+            'acquisition_project_ids() {\n'
+            '  [[ "$2" == 2 && "$3" == "unix:///fixture.sock" ]] || return 92\n'
+            '  local -n result=$1; result=(0 0)\n'
+            '  [[ ${FAKE_MAPPING_UNSETTLED:-0} == 1 ]] || printf "retired\\n" > "$5"\n'
+            '  return "${FAKE_MAPPING_STATUS:-0}"\n'
+            '}\n'
+        )
         binary = self.root / 'bin/docker'
         binary.parent.mkdir()
         binary.write_text('#!/bin/sh\nshift 2\ncase "$1" in\n'
-                          'build) exit 0;;\nrun) cat "$FAKE_LOCK_SOURCE"; exit "${FAKE_RUN_STATUS:-0}";;\n'
+                          'build) exit 0;;\nrun) case " $* " in *" --user 0:0 "*) ;; *) exit 91;; esac; cat "$FAKE_LOCK_SOURCE"; exit "${FAKE_RUN_STATUS:-0}";;\n'
                           '*) exit 90;;\nesac\n')
         binary.chmod(0o755)
         environment = os.environ | {
@@ -75,6 +86,16 @@ class StagedRunnerLockTests(unittest.TestCase):
         unfinished, = (self.root / 'tmp').glob('*.in-progress')
         self.assertTrue((unfinished / 'inputs/pyproject.toml').is_file())
         self.assertEqual(self.lock.read_bytes(), self.original)
+        for unsettled in (False, True):
+            with self.subTest(mapping_unsettled=unsettled):
+                before = set((self.root / 'tmp').iterdir())
+                result = subprocess.run(command, cwd=self.root, env=environment | {
+                    'FAKE_MAPPING_STATUS': '41', 'FAKE_MAPPING_UNSETTLED': str(int(unsettled)),
+                }, capture_output=True, text=True, timeout=10)
+                self.assertEqual(2 if unsettled else 41, result.returncode, result.stderr)
+                created, = set((self.root / 'tmp').iterdir()) - before
+                self.assertTrue(created.name.endswith('.in-progress' if unsettled else '.failed'))
+                self.assertEqual(self.original, self.lock.read_bytes())
 
     def test_apply_uses_latest_actual_output_and_retains_its_dependency(self):
         self.candidate('older')

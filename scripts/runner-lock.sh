@@ -156,6 +156,22 @@ docker build --network "$build_network" "${proxy_build_arguments[@]}" \
     "$context" >&2
 engine_active=0
 
+"$python" -I -S -B "$repo_root/make/bootstrap/acquisition/acquisition_tool/source_update.py" verify \
+    --source-dir "$repo_root/make/bootstrap/acquisition"
+source "$repo_root/make/bootstrap/acquisition/acquisition_tool/owner.sh"
+engine_active=1
+owner_ids=()
+identity_status=0
+if acquisition_project_ids owner_ids 2 "$NMRPEAK_DOCKER_HOST" "$image" "$tmp/identity-retired" \
+    --host-uid "$(id -u)" --host-gid "$(id -g)"; then :; else identity_status=$?; fi
+if cmp -s -- "$tmp/identity-retired" <(printf 'retired\n'); then
+    engine_active=0
+else
+    fail "Cannot stage the runner lock: identity probe retirement is unconfirmed; inspect $tmp."
+fi
+(( identity_status == 0 )) || exit "$identity_status"
+printf '%s:%s\n' "${owner_ids[@]}" > "$tmp/container-owner"
+
 readonly rendered="$tmp/requirements.rendered"
 engine_active=1
 set +e
@@ -163,7 +179,7 @@ docker run --rm --network "$run_network" --read-only --cap-drop ALL \
     --security-opt no-new-privileges --pids-limit 64 --cpus 1 --memory 2g \
     --tmpfs /tmp:rw,noexec,nosuid,nodev,size=1g,mode=1777 \
     --tmpfs /out:rw,noexec,nosuid,nodev,size=40m,mode=1777 \
-    --user "$(id -u):$(id -g)" \
+    --user "${owner_ids[0]}:${owner_ids[1]}" \
     "${proxy_run_arguments[@]}" \
     --mount "type=bind,src=$tmp/pyproject.toml,dst=/work/pyproject.toml,readonly" \
     --mount "type=bind,src=$tmp/requirements.seed,dst=/seed/requirements.lock,readonly" \
