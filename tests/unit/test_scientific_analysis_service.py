@@ -222,7 +222,8 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
         finally:
             released.set()
             await retiring
-        self.assertIs(owner.retirement_failure.exceptions[0], failure)
+        owner._report_failure.assert_called_once()
+        self.assertIs(owner._report_failure.call_args.args[0].exceptions[0], failure)
         self.assertTrue(offering.retirement_requested)
         self.assertTrue(offering.retirement_confirmed)
         self.assertFalse(offering.available)
@@ -322,7 +323,8 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
                         await asyncio.gather(retiring, return_exceptions=True)
                     await owner.retire()
                     if receiver_fails:
-                        self.assertIs(owner.retirement_failure.exceptions[0], failure)
+                        owner._report_failure.assert_called_once()
+                        self.assertIs(owner._report_failure.call_args.args[0].exceptions[0], failure)
                         self.assertTrue(offering.retirement_confirmed)
             with self.assertRaises(ValueError):
                 await consumer.operation.read_result(consumer.result)

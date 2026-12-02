@@ -4,7 +4,6 @@ import json
 import unittest
 from provider_core.deployment_binding import BindingDefinitionRejected
 from provider_core.diagnostics import failure_evidence
-from nmrpeak_provider.attempt_journal_store import AttemptJournalStateRejected
 from nmrpeak_provider.provider_config import ProviderConfigurationRejected
 from nmrpeak_provider.provider_diagnostics import describe_nmrpeak_failure
 
@@ -24,10 +23,6 @@ class ProviderDiagnosticsTests(unittest.TestCase):
         self.assertNotIn('fixture-key', rendered)
         self.assertIn('FileNotFoundError', rendered)
         self.assertIn('errno', rendered)
-
-    def test_legacy_journal_operator_instructions_are_visible(self):
-        evidence = self.evidence(AttemptJournalStateRejected('Preserve the legacy journal; inspect it before restart.'))
-        self.assertIn('inspect it before restart', evidence['message'])
 
     def test_sdk_owned_reason_is_delegated_without_replacing_the_renderer(self):
         evidence = self.evidence(BindingDefinitionRejected('Selected binding does not exist.'))

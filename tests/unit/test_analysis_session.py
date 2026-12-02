@@ -21,7 +21,6 @@ from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.canonical_json import canonical_json_bytes
 from nmrpeak_provider.interpreter import InterpreterUnavailable, InterpreterUnavailableReason
 from nmrpeak_provider.product_result import canonical_result_bytes
-from nmrpeak_provider.run_generation import run_generation_fingerprint
 from tests.fakes.scientific_service import scientific_lane
 from tests.fakes.interpreter_values import HF_VALUE, VALUE
 ATTEMPT_REF = "execution_attempt:sha256:" + "2" * 64
@@ -42,9 +41,8 @@ async def wait_for_call(witness, phase):
 def admission(configured, raw):
     identity = FeedInputFacts("job:selected", "nmr.job.specification.text.v1",
                               "sha256:" + sha256(raw).hexdigest(), len(raw))
-    scope = RecoveryScope("https://api.example.test", configured.generation.provider_ref,
-                          configured.result_facts.identity.runner_ref,
-                          run_generation_fingerprint(configured.generation))
+    scope = RecoveryScope("https://api.example.test", "provider:fixture",
+                          configured.result_facts.identity.runner_ref, "fixture-generation")
     pending = StartPending(scope, configured.lane.offering.analysis_kind_ref, identity,
                            start_body(identity.job_ref, ATTEMPT_KEY))
     receipt = AttemptAdmission(ATTEMPT_REF, identity.job_ref, pending.analysis_kind_ref,
@@ -61,10 +59,9 @@ def interpreter():
 
 
 def session(configured, offering, translator):
-    scope = RecoveryScope("https://api.example.test", configured.generation.provider_ref,
-                          configured.result_facts.identity.runner_ref,
-                          run_generation_fingerprint(configured.generation))
-    return NmrpeakAnalysisSession(offering, translator, scope)
+    scope = RecoveryScope("https://api.example.test", "provider:fixture",
+                          configured.result_facts.identity.runner_ref, "fixture-generation")
+    return NmrpeakAnalysisSession(offering, translator, scope, report_failure=Mock())
 
 
 def phase_reporter(*args, **kwargs):
