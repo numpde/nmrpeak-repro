@@ -29,7 +29,6 @@ nmrpeak_provider/interpreter_settings.py
 nmrpeak_provider/lifecycle_lane.py
 nmrpeak_provider/native_launcher.py
 nmrpeak_provider/native_policy.py
-nmrpeak_provider/network_failure.py
 nmrpeak_provider/nmrpeak_binding.py
 nmrpeak_provider/nmrpeak_science.py
 nmrpeak_provider/openai_chat_interpreter.py
