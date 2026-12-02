@@ -25,3 +25,6 @@
 **/__pycache__/
 *.py[cod]
 **/.ipynb_checkpoints/
+
+# Dated local operation records and retained inputs.
+/tmp/

@@ -188,8 +188,21 @@ changes.
 
 Retirement coordinates with maintained image work in this checkout. Other
 checkouts and direct Docker operations do not take that lock and must be kept
-out of the maintenance window. Interrupted builds may leave diagnostic captures
-in `.work/image-builds`; preserve them until their outcome is understood.
+out of the maintenance window. Provider and runner builds retain dated records
+under `tmp/YYYYMMDD-HHMMSS-microseconds_build/`: captured inputs, a private build
+log and `images.json` containing the inspected image ID and original tags.
+Confirmed failures end in `.failed`; unconfirmed engine or worker retirement
+leaves `.in-progress` with the original evidence. Completed records are not
+permanent image pins.
+
+`make tmp/clean` removes unprotected input payloads after seven days and whole
+unprotected records after thirty days. It keeps the latest successful output per
+operation, engine and profile, unfinished operations and their dependencies.
+`make tmp/timer/install` installs this checkout's daily user cleanup timer.
+Legacy `.work/image-builds` captures and other legacy output producers remain
+outside that cleanup authority until their owners are migrated; preserve any
+unsettled captures. The shared run owner handles files, not scientific or SDK
+worker retirement.
 
 ## CPU/GPU experiment
 

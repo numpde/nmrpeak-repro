@@ -8,6 +8,7 @@ import runpy
 import tempfile
 import unittest
 from unittest.mock import patch
+from make.work import allocate_run, complete_run
 
 ROOT = Path(__file__).resolve().parents[2]
 retirement = runpy.run_path(str(ROOT / "scripts/retire-images.py"))
@@ -52,6 +53,22 @@ class RetirementSelectionTests(unittest.TestCase):
             (stage / "image.id").write_text("incomplete")
             with self.assertRaises(Refused):
                 staged(root)
+
+    def test_only_unfinished_dated_builds_protect_their_actual_iid_receipts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            run = allocate_run(root, "build", {"profile": "provider", "engine": "unix:///fixture.sock", "dependencies": []}, "images.json")
+            stage = run / "inputs/build"
+            stage.mkdir()
+            self.assertEqual(staged(root), set())
+            (stage / "image.id").write_text(IMAGE + "\n")
+            self.assertEqual(staged(root), {IMAGE})
+            (stage / "image.id").write_text("incomplete")
+            with self.assertRaises(Refused):
+                staged(root)
+            (stage / "image.id").write_text(IMAGE + "\n")
+            complete_run(root, run, {"images": [{"id": IMAGE, "tag": "provider:local"}]}, "success")
+            self.assertEqual(staged(root), set())
 
     def test_only_owned_obsolete_images_are_candidates(self):
         image = provider()

@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 from nmrpeak_provider.canonical_json import JsonValue, parse_canonical_json_bytes
 from tempfile import TemporaryDirectory
 from repository_checks.nmrpeak_image_inputs import materialize_image_context
+from make.work import read_image_id, run_lock, run_snapshot
 
 ID = re.compile(r"sha256:[0-9a-f]{64}")
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -245,17 +246,31 @@ def retained_images(root):
 
 def staged_images(root):
     """Protect immutable IDs recorded in preserved build captures."""
+    protected = set()
+    if (root / "tmp").exists() or (root / "tmp").is_symlink():
+        with run_lock(root) as parent:
+            entries, _protected = run_snapshot(parent)
+            for stage, request, _facts, _completed in entries.values():
+                if request["operation"] != "build" or not stage.name.endswith(".in-progress"):
+                    continue
+                for name in ("base.id", "image.id", "installer.id"):
+                    path = stage / "inputs/build" / name
+                    if not path.exists() and not path.is_symlink():
+                        continue
+                    try:
+                        protected.add(read_image_id(path))
+                    except (OSError, ValueError):
+                        raise RetirementRefused("An active build image receipt is incomplete; retain existing images.") from None
     work = root / ".work"
     captures = work / "image-builds"
     if not work.exists() and not work.is_symlink():
-        return set()
+        return protected
     directory(work)
     if not captures.exists() and not captures.is_symlink():
-        return set()
+        return protected
     directory(captures)
     if captures.stat().st_uid != os.geteuid() or captures.stat().st_mode & 0o077:
         raise RetirementRefused("The image capture directory is not private and owned.")
-    protected = set()
     for stage in sorted(captures.iterdir()):
         directory(stage)
         if not re.fullmatch(r"build\.[A-Za-z0-9]{8}", stage.name) or stage.stat().st_uid != os.geteuid():

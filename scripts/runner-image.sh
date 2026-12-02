@@ -69,7 +69,16 @@ build_runner() (
             ;;
     esac
 
-    tmp="$(image_capture_directory "$repo_root")"
+    run="$("$python" -B "$repo_root/make/work.py" begin --revision "$revision" --operation build --profile "$runner-$target" --engine "$NMRPEAK_DOCKER_HOST" --output images.json)"
+    printf 'Build record: %s\n' "$run" >&2
+    build_label=${run##*/}
+    tmp="$run/inputs/build"
+    install -d -m 0700 -- "$tmp"
+    : > "$run/logs/build.log"
+    chmod 0600 -- "$run/logs/build.log"
+    exec {build_stdout}>&1 {build_stderr}>&2
+    exec > >(tee -a "$run/logs/build.log") 2>&1
+    log_pid=$!
     proxy_pid=''
     engine_active=0
     build_inputs_streamed=0
@@ -89,11 +98,19 @@ build_runner() (
             if (( build_inputs_streamed )) && ! trim_streamed_image_capture "$tmp"; then
                 printf 'Cannot confirm removal of streamed image build inputs at %s.\n' "$tmp" >&2
             fi
-            printf 'Build or report retirement is unconfirmed; preserve %s, inspect report CID files, proxy.log and containers nmrpeak-{native,scientific,benchmark}-report-%s and proxy PID %s before cleanup or retrying.\n' "$tmp" "${tmp##*.}" "${proxy_pid:-none}" >&2
-        else
-            if ! rm -rf -- "$tmp"; then
-                printf 'Cannot confirm removal of image build inputs at %s.\n' "$tmp" >&2
+            printf 'Build or report retirement is unconfirmed; preserve %s, inspect report CID files, proxy.log and containers nmrpeak-{native,scientific,benchmark}-report-%s and proxy PID %s before cleanup or retrying.\n' "$tmp" "${build_label}" "${proxy_pid:-none}" >&2
+        fi
+        exec >&"$build_stdout" 2>&"$build_stderr"
+        if (( ! engine_active )); then
+            if ! wait "$log_pid"; then
+                printf 'Cannot finish the retained build log at %s.\n' "$run" >&2
                 (( status != 0 )) || status=1
+            fi
+            if (( status == 0 )); then
+                "$python" -B "$repo_root/make/work.py" publish "$run" --image-id-file "$image_id_file" "${tags[@]}" || status=$?
+            else
+                "$python" -B "$repo_root/make/work.py" fail "$run" --exit-status "$status" ||
+                    printf 'Cannot publish the settled failed build record at %s.\n' "$run" >&2
             fi
         fi
         exit "$status"
@@ -171,10 +188,10 @@ build_runner() (
         done
         engine_active=1
         worker_cid="$tmp/$profile.cid"
-        worker_label="${tmp##*.}-$profile"
+        worker_label="${build_label}-$profile"
         set +e
-        docker run --name "nmrpeak-$profile-report-${tmp##*.}" --cidfile "$tmp/$profile.cid" \
-            --label "io.numpde.nmrpeak.wheel-report=${tmp##*.}-$profile" \
+        docker run --name "nmrpeak-$profile-report-${build_label}" --cidfile "$tmp/$profile.cid" \
+            --label "io.numpde.nmrpeak.wheel-report=${build_label}-$profile" \
             --platform linux/amd64 --pull never --network none --read-only --user "$operator_uid:65532" --cap-drop ALL \
             --security-opt no-new-privileges --pids-limit 64 --memory 512m \
             --tmpfs /tmp:rw,nosuid,nodev,noexec,size=128m \
@@ -291,6 +308,9 @@ build_runner() (
     if [[ "$runner" != benchmark ]]; then
         docker image tag "$image_id" "$image_repository:local"
     fi
+    printf '%s\n' "$image_id" > "$image_id_file"
+    tags=(--tag "$selected_image" --tag "$image")
+    if [[ "$runner" != benchmark ]]; then tags+=(--tag "$image_repository:local"); fi
     printf '%s %s from %s as %s\n' "$build_action" "$image" "$image_input_id" "$image_id"
 )
 

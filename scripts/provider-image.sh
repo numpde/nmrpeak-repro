@@ -33,8 +33,17 @@ tool_metadata="$(PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$repo_root" "$python" -c 
 read -r tool_name tool_sha256 <<<"$tool_metadata"
 readonly tool="$wheelhouse/$tool_name"
 
-scratch="$(image_capture_directory "$repo_root")"
-readonly report_container="nmrpeak-wheel-report-${scratch##*.}"
+run="$("$python" -B "$repo_root/make/work.py" begin --revision "$revision" --operation build --profile provider --engine "$NMRPEAK_DOCKER_HOST" --output images.json)"
+printf 'Build record: %s\n' "$run" >&2
+build_label=${run##*/}
+scratch="$run/inputs/build"
+install -d -m 0700 -- "$scratch"
+: > "$run/logs/build.log"
+chmod 0600 -- "$run/logs/build.log"
+exec {build_stdout}>&1 {build_stderr}>&2
+exec > >(tee -a "$run/logs/build.log") 2>&1
+log_pid=$!
+readonly report_container="nmrpeak-wheel-report-${build_label}"
 engine_active=0
 build_inputs_streamed=0
 worker_cid=''
@@ -50,10 +59,18 @@ cleanup() {
             printf 'Cannot confirm removal of streamed image build inputs at %s.\n' "$scratch" >&2
         fi
         printf 'Build or report retirement is unconfirmed; preserve the capture at %s and inspect Docker (report container %s) before cleanup or retrying.\n' "$scratch" "$report_container" >&2
-    else
-        if ! rm -rf -- "$scratch"; then
-            printf 'Cannot confirm removal of image build inputs at %s.\n' "$scratch" >&2
+    fi
+    exec >&"$build_stdout" 2>&"$build_stderr"
+    if (( ! engine_active )); then
+        if ! wait "$log_pid"; then
+            printf 'Cannot finish the retained build log at %s.\n' "$run" >&2
             (( status != 0 )) || status=1
+        fi
+        if (( status == 0 )); then
+            "$python" -B "$repo_root/make/work.py" publish "$run" --image-id-file "$image_id_file" "${tags[@]}" || status=$?
+        else
+            "$python" -B "$repo_root/make/work.py" fail "$run" --exit-status "$status" ||
+                printf 'Cannot publish the settled failed build record at %s.\n' "$run" >&2
         fi
     fi
     exit "$status"
@@ -107,10 +124,10 @@ engine_active=0
 
 engine_active=1
 worker_cid="$scratch/report.cid"
-worker_label="${scratch##*.}"
+worker_label="${build_label}"
 set +e
 docker run --name "$report_container" --cidfile "$scratch/report.cid" \
-    --label "io.numpde.nmrpeak.wheel-report=${scratch##*.}" \
+    --label "io.numpde.nmrpeak.wheel-report=${build_label}" \
     --platform linux/amd64 --pull never --network none --read-only --user "$operator_uid:65532" --cap-drop ALL \
     --security-opt no-new-privileges --pids-limit 64 --memory 512m \
     --tmpfs /tmp:rw,nosuid,nodev,noexec,size=128m \
@@ -175,9 +192,9 @@ readonly image_id
 
 engine_active=1
 worker_cid="$scratch/smoke.cid"
-worker_label="${scratch##*.}-smoke"
+worker_label="${build_label}-smoke"
 set +e
-docker run --name "nmrpeak-image-smoke-${scratch##*.}" --cidfile "$worker_cid" \
+docker run --name "nmrpeak-image-smoke-${build_label}" --cidfile "$worker_cid" \
     --label "io.numpde.nmrpeak.wheel-report=$worker_label" --network none --entrypoint python "$image_id" \
     -P -B -c 'import cryptography; import provider_core.controller; import nmrpeak_provider.provider_main'
 smoke_status=$?
@@ -190,3 +207,6 @@ docker image tag "$image_id" "$selected_image"
 docker image tag "$image_id" "$image"
 docker image tag "$image_id" numpde/nmrpeak-provider:local
 printf '%s %s from %s as %s\n' "$build_action" "$image" "$image_input_id" "$image_id"
+
+printf '%s\n' "$image_id" > "$image_id_file"
+tags=(--tag "$selected_image" --tag "$image" --tag numpde/nmrpeak-provider:local)

@@ -455,3 +455,10 @@ test/scientific-service: check/test-image
 		--active-fault "$${SCIENTIFIC_ACTIVE_FAULT_INPUT:-none}" --idle-kill "$${SCIENTIFIC_IDLE_KILL_INPUT:-none}"
 
 include make/runtime.mk
+
+.PHONY: tmp/clean tmp/timer/install
+tmp/clean:
+	@$(PYTHON) -B make/work.py clean
+
+tmp/timer/install:
+	@$(PYTHON) -B make/work.py timer-install
