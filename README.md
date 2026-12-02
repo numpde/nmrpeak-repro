@@ -37,14 +37,15 @@ loading the model, requires the incumbent’s clean SDK retirement, and starts t
 A later startup failure retains its actual state; no rollback or orphan removal
 is inferred. Shared proxy/outbox services must already be running.
 
-Builds remain explicit through `provider/image/build` and `runner/image/build`
-with the existing CPU target, wheelhouse and acquisition controls. Their fixed
+Build with `make build`: choose `PROFILE=provider`,
+`PROFILE=nmrpeak_hf_v1-cpu-x86_64` or `PROFILE=nmrpeak_chf_v1-cpu-x86_64`.
+Omitting PROFILE opens the shared menu, ordered by recent successful outputs.
+WHEELHOUSE remains explicit. The existing builders retain their CPU target,
+wheelhouse and acquisition controls. Their fixed
 `:local` aliases point to the same validated immutable input/build images.
 Before retirement, `up` compares each image’s recorded source revision with
 the checkout HEAD and checks each native role. It runs installed images, not
 uncommitted application edits. Rebuild all selected roles after a source commit.
-The port has not built or qualified these images yet; old images cannot stand
-in for the new source or typed provenance report.
 
 Each deployment binds only its own canonical signer and ordered interpreter
 endpoint directory beneath `~/.local/share/nmr/credentials/<API hostname>/<API
@@ -85,9 +86,10 @@ startup alone proves neither API publication nor scientific correctness.
    to populate their named read-only checkpoint volumes; ordinary deployment
    neither downloads nor imports weights. New candidate release declarations
    are unnecessary for these two reviewed releases.
-3. Build the provider with `provider/image/build` using that wheelhouse. Build
-   both runners with `runner/image/build/all`, the same wheelhouse and
-   `TARGET=cpu-x86_64`.
+3. Build `PROFILE=provider`, then each of the two CPU runner profiles with
+   `make build` and the same wheelhouse. The runner profiles select the fixed
+   CPU target and ask for a network route; set `NETWORK_INTERFACE=system`
+   or an interface name for unattended runner builds.
    Build owners validate committed source, release and dependency identities
    before publishing the local aliases consumed by Compose.
 4. Have the SDK-owned shared API proxy/outbox running, install the host inputs

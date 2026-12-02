@@ -13,8 +13,13 @@ override NMRPEAK_DOCKER_TARGETS := \
 	test/scientific-service test test/unit test/unit/benchmark test/contract test/integration test/repository test/repository/benchmark-image test/repository/bound-proxy test/repository/provider-image test/repository/image-wheel-report test/repository/operator-uid test/repository/wheelhouse-tool test/model-behavior-fixtures \
 	test/live/failure-propagation test/live/failure-propagation/observe \
 	test/live/success-propagation test/live/success-propagation/observe \
-	test-image/base/build runner/image/build runner/image/build/all runner/lock/stage runner/lock/compiler/check runner/wheelhouse/acquire provider/wheelhouse/acquire provider/image/build \
+	test-image/base/build runner/lock/stage runner/lock/compiler/check runner/wheelhouse/acquire provider/wheelhouse/acquire \
 	checkpoint/import checkpoint/recover packages/images/retire
+ifneq ($(filter build,$(MAKECMDGOALS)),)
+ifneq ($(filter $(NMRPEAK_DOCKER_TARGETS),$(MAKECMDGOALS)),)
+$(error Run build separately from other Docker goals so one selector owns its endpoint)
+endif
+endif
 # Resolve one endpoint if any requested goal uses Docker; DOCKER itself rejects unclassified Docker recipes.
 override shquote = '$(subst ','"'"',$(1))'
 unexport NMRPEAK_DOCKER_HOST
@@ -96,7 +101,7 @@ benchmark/verify: private export BENCHMARK_RUN := $(value RUN)
 benchmark/verify:
 	@$(PYTHON) -m benchmark_tools.archive "$$BENCHMARK_RUN"
 
-.PHONY: help check/source check/test-image checkpoint/import checkpoint/recover provider/image/build release/check release/install release/write runner/image/build runner/image/build/all runner/lock/apply runner/lock/check runner/lock/stage test test-image/base/build test/contract test/integration test/live/failure-propagation test/live/failure-propagation/observe test/live/success-propagation test/live/success-propagation/observe test/model-behavior-fixtures test/repository test/unit upstream-contracts/check upstream-contracts/write weights/check weights/download
+.PHONY: help check/source check/test-image checkpoint/import checkpoint/recover release/check release/install release/write runner/lock/apply runner/lock/check runner/lock/stage test test-image/base/build test/contract test/integration test/live/failure-propagation test/live/failure-propagation/observe test/live/success-propagation test/live/success-propagation/observe test/model-behavior-fixtures test/repository test/unit upstream-contracts/check upstream-contracts/write weights/check weights/download
 .PHONY: test/unit/benchmark test/repository/benchmark-image test/repository/bound-proxy test/repository/provider-image test/repository/image-wheel-report test/repository/operator-uid test/repository/wheelhouse-tool wheelhouse/tool runner/wheelhouse/acquire provider/wheelhouse/acquire runner/lock/compiler/check
 
 help:
@@ -169,8 +174,8 @@ help:
 		'      Reuse or acquire the pinned shared wheelhouse tool.' \
 		'  make provider/wheelhouse/acquire WHEELHOUSE=<directory> [NETWORK_INTERFACE=<name|system>] DOCKER_CONTEXT=<name>' \
 		'      Acquire the locked provider dependencies into the shared wheelhouse.' \
-		'  make provider/image/build WHEELHOUSE=<directory> DOCKER_CONTEXT=<name>' \
-		'      Build the provider from a clean checkout using the selected wheelhouse; dependency installation has no network.' \
+		'  make build PROFILE=<provider|nmrpeak_hf_v1-cpu-x86_64|nmrpeak_chf_v1-cpu-x86_64> WHEELHOUSE=<directory> DOCKER_CONTEXT=<name>' \
+		'      Build the selected profile from committed inputs; runner profiles ask for NETWORK_INTERFACE.' \
 		'  make provider-tools/verify-checked-in-source-hashes' \
 		'      Verify acquisition source offline against its embedded manifest.' \
 		'  make provider-tools/update-checked-in-source-from-pinned-release' \
@@ -186,10 +191,6 @@ help:
 		'      Smoke-check the pinned compiler offline with one locked wheel.' \
 		'  make runner/lock/apply TARGET=<target>' \
 		'      Replace the committed lock with the verified staged candidate.' \
-		'  make runner/image/build RUNNER=<runner> TARGET=<target> WHEELHOUSE=<directory> [NETWORK_INTERFACE=<name|system>] DOCKER_CONTEXT=<name>' \
-		'      Build one runner image from committed inputs; select an interface for system dependencies.' \
-		'  make runner/image/build/all TARGET=<target> WHEELHOUSE=<directory> [NETWORK_INTERFACE=<name|system>] DOCKER_CONTEXT=<name>' \
-		'      Discover and build every model runner from one admitted committed revision; benchmark remains separate.' \
 		'  make runner/wheelhouse/acquire TARGET=<cpu-x86_64|benchmark-cu128> WHEELHOUSE=<directory> [NETWORK_INTERFACE=<name|system>] DOCKER_CONTEXT=<name>' \
 		'      Acquire the selected locked runner or benchmark wheels into the shared pool.' \
 		'' \
@@ -357,20 +358,6 @@ runner/lock/compiler/check:
 	@test "$(origin TARGET)" = command\ line || { echo 'TARGET must be set on the make command line' >&2; exit 2; }
 	@PYTHON="$(PYTHON)" bash "$(REPOSITORY_ROOT)/scripts/runner-lock-compiler-check.sh" "$$TARGET_INPUT"
 
-runner/image/build runner/image/build/all: private export RUNNER_INPUT := $(value RUNNER)
-runner/image/build runner/image/build/all: private export TARGET_INPUT := $(value TARGET)
-runner/image/build runner/image/build/all:
-	@case "$@" in \
-		runner/image/build/all) \
-			test "$(origin RUNNER)" = undefined || { echo 'Omit RUNNER: this target builds all declared model runners' >&2; exit 2; }; \
-			selection=all ;; \
-		*) \
-			test "$(origin RUNNER)" = command\ line || { echo 'RUNNER must be set on the make command line' >&2; exit 2; }; \
-			selection="$$RUNNER_INPUT" ;; \
-		esac; \
-		test "$(origin TARGET)" = command\ line || { echo 'TARGET must be set on the make command line' >&2; exit 2; }; \
-		PYTHON="$(PYTHON)" "$(REPOSITORY_ROOT)/scripts/runner-image.sh" "$$selection" "$$TARGET_INPUT"
-
 runner/wheelhouse/acquire: private export TARGET_INPUT := $(value TARGET)
 runner/wheelhouse/acquire:
 	@test "$(origin TARGET)" = command\ line || { echo 'TARGET must be set on the make command line' >&2; exit 2; }
@@ -378,9 +365,6 @@ runner/wheelhouse/acquire:
 
 provider/wheelhouse/acquire:
 	@PYTHON="$(PYTHON)" bash "$(REPOSITORY_ROOT)/scripts/runner-wheelhouse.sh" provider
-
-provider/image/build:
-	@PYTHON="$(PYTHON)" "$(REPOSITORY_ROOT)/scripts/provider-image.sh"
 
 release/write release/check release/install: private export RUNNER_INPUT := $(value RUNNER)
 release/write release/check release/install: private export RELEASE_INPUT := $(value RELEASE)

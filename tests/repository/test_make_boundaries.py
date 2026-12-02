@@ -7,11 +7,14 @@ from pathlib import Path
 import pty
 import re
 import select
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+
+from make.work import allocate_run, complete_run
 
 
 REPOSITORY_ROOT = Path(__file__).parents[2]
@@ -48,6 +51,13 @@ elif len(args) >= 4 and args[0] == "--context" and args[2:4] == ["context", "ins
     if endpoint is None:
         raise SystemExit(90)
     print(endpoint)
+elif len(args) >= 3 and args[:2] == ["context", "inspect"]:
+    with open(os.environ["NMRPEAK_TEST_DOCKER_CALL_LOG"], "a", encoding="utf-8") as log:
+        log.write("context inspect " + args[2] + "\\n")
+    endpoint = CONTEXTS.get(args[2])
+    if endpoint is None:
+        raise SystemExit(90)
+    print(endpoint)
 elif len(args) >= 3 and args[0] == "--host":
     with open(os.environ["NMRPEAK_TEST_DOCKER_CALL_LOG"], "a", encoding="utf-8") as log:
         log.write(repr(args) + "\\n")
@@ -69,6 +79,130 @@ else:
             "PATH": f"{directory}:{os.environ['PATH']}",
             "NMRPEAK_TEST_DOCKER_CALL_LOG": str(log),
         }
+
+    def _build_fixture(self, directory: str) -> Path:
+        root = Path(directory) / "checkout"
+        for relative in ("Makefile", "make/runtime.mk", "make/operator.sh", "make/work.py"):
+            target = root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPOSITORY_ROOT / relative, target)
+        scripts = root / "scripts"
+        scripts.mkdir()
+        key = scripts / "test-image-key.sh"
+        key.write_text("#!/bin/sh\nprintf '%064d\\n' 0\n", encoding="utf-8")
+        key.chmod(0o755)
+        for name in ("provider-image.sh", "runner-image.sh"):
+            (scripts / name).write_text(
+                'printf "%s\\n" "${0##*/}" "$NMRPEAK_DOCKER_HOST" '
+                '"$NMRPEAK_WHEELHOUSE_INPUT" "$NMRPEAK_WHEELHOUSE_INPUT_ORIGIN" "$@" > build-call\n',
+                encoding="utf-8",
+            )
+        return root
+
+    def test_build_dispatches_the_selected_profile_and_local_endpoint(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = self._build_fixture(temporary)
+            environment = self._docker_context_environment(temporary, {"local-a": "unix:///tmp/local-a.sock"})
+            for profile, builder, arguments in (
+                ("provider", "provider-image.sh", []),
+                ("nmrpeak_hf_v1-cpu-x86_64", "runner-image.sh", ["nmrpeak_hf_v1", "cpu-x86_64"]),
+                ("nmrpeak_chf_v1-cpu-x86_64", "runner-image.sh", ["nmrpeak_chf_v1", "cpu-x86_64"]),
+            ):
+                with self.subTest(profile=profile):
+                    result = subprocess.run(
+                        ("make", "build", f"PROFILE={profile}", "WHEELHOUSE=/selected/pool", "DOCKER_CONTEXT=local-a"),
+                        cwd=root, env=environment, capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(
+                        (root / "build-call").read_text().splitlines(),
+                        [builder, "unix:///tmp/local-a.sock", "/selected/pool", "command line", *arguments],
+                    )
+            self.assertEqual(
+                Path(temporary, "docker-calls").read_text().splitlines(),
+                ["context inspect local-a"] * 3,
+            )
+
+    def test_build_refuses_invalid_or_ambient_profile_before_running_a_builder(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = self._build_fixture(temporary)
+            environment = self._docker_context_environment(temporary)
+            marker = root / "injected"
+            for arguments in (("PROFILE=unknown",), (f"PROFILE=$(touch {marker})",), ()):
+                with self.subTest(arguments=arguments):
+                    result = subprocess.run(
+                        ("make", "build", *arguments, "WHEELHOUSE=/selected/pool", "DOCKER_CONTEXT=default"),
+                        cwd=root, env={**environment, "PROFILE": "provider"}, start_new_session=True,
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertFalse((root / "build-call").exists())
+                    self.assertFalse(marker.exists())
+            self.assertFalse(Path(temporary, "docker-calls").exists())
+
+    def test_build_refuses_a_remote_or_unknown_engine_before_running_a_builder(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = self._build_fixture(temporary)
+            environment = self._docker_context_environment(temporary, {"remote": "tcp://docker.invalid:2376"})
+            for context in ("remote", "missing"):
+                with self.subTest(context=context):
+                    result = subprocess.run(
+                        ("make", "build", "PROFILE=provider", "WHEELHOUSE=/selected/pool", f"DOCKER_CONTEXT={context}"),
+                        cwd=root, env=environment, capture_output=True, text=True, check=False,
+                    )
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertFalse((root / "build-call").exists())
+
+    def test_build_menu_offers_the_latest_completed_profile_first(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = self._build_fixture(temporary)
+            environment = self._docker_context_environment(temporary)
+            run = allocate_run(root, "build", {
+                "profile": "nmrpeak_chf_v1-cpu-x86_64", "engine": "unix:///tmp/nmrpeak-test.sock", "dependencies": [],
+            }, "images.json")
+            complete_run(root, run, {"images": [{"id": "sha256:" + "a" * 64, "tag": "fixture"}]}, "success")
+            child, terminal = pty.fork()
+            if child == 0:
+                os.chdir(root)
+                os.execvpe("make", ("make", "build", "DOCKER_CONTEXT=default", "WHEELHOUSE=/selected/pool"), environment)
+            output = bytearray()
+            deadline = time.monotonic() + 10
+            sent_choice = False
+            try:
+                while time.monotonic() < deadline:
+                    if select.select((terminal,), (), (), 0.1)[0]:
+                        try:
+                            output.extend(os.read(terminal, 4096))
+                        except OSError:
+                            break
+                        if b"Select PROFILE" in output and not sent_choice:
+                            os.write(terminal, b"1\n")
+                            sent_choice = True
+                else:
+                    os.kill(child, 9)
+                    self.fail("interactive build profile selection timed out")
+            finally:
+                os.close(terminal)
+                _, status = os.waitpid(child, 0)
+            decoded = output.decode("utf-8", errors="replace")
+            self.assertTrue(sent_choice, decoded)
+            self.assertIn("1) nmrpeak_chf_v1-cpu-x86_64", decoded)
+            self.assertTrue(os.WIFEXITED(status), decoded)
+            self.assertEqual(os.WEXITSTATUS(status), 0, decoded)
+            self.assertEqual((root / "build-call").read_text().splitlines()[-2:], ["nmrpeak_chf_v1", "cpu-x86_64"])
+
+    def test_build_refuses_mixed_docker_goals_before_selecting_an_endpoint(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = self._build_fixture(temporary)
+            environment = self._docker_context_environment(temporary)
+            result = subprocess.run(
+                ("make", "build", "test/unit", "PROFILE=provider", "DOCKER_CONTEXT=default"),
+                cwd=root, env=environment, capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Run build separately", result.stderr)
+            self.assertFalse((root / "build-call").exists())
+            self.assertFalse(Path(temporary, "docker-calls").exists())
 
     def _assert_dry_run_keeps_values_out_of_shell(self, target: str, values: tuple[str, ...]) -> None:
         marker = "/tmp/nmrpeak-make-injection-marker"
@@ -133,11 +267,10 @@ else:
             ("runner/lock/check", ("TARGET",)),
             ("runner/lock/apply", ("TARGET",)),
             ("runner/lock/compiler/check", ("TARGET", "WHEELHOUSE")),
-            ("runner/image/build", ("RUNNER", "TARGET", "WHEELHOUSE")),
+            ("build", ("PROFILE", "WHEELHOUSE")),
             ("runner/wheelhouse/acquire", ("TARGET", "WHEELHOUSE")),
             ("provider/wheelhouse/acquire", ("WHEELHOUSE", "NETWORK_INTERFACE")),
             ("benchmark/image/build", ("WHEELHOUSE", "NETWORK_INTERFACE")),
-            ("provider/image/build", ("WHEELHOUSE",)),
             ("test-image/base/build", ("WHEELHOUSE", "NETWORK_INTERFACE")),
             ("benchmark/image/build", ("NETWORK_INTERFACE",)),
             ("checkpoint/import", ("RUNNER", "RELEASE", "ARCHIVE")),
@@ -159,7 +292,7 @@ else:
 
     def test_docker_make_target_requires_explicit_or_interactive_context(self) -> None:
         result = subprocess.run(
-            ("make", "--dry-run", "provider/image/build"),
+            ("make", "--dry-run", "test-image/base/build"),
             cwd=REPOSITORY_ROOT,
             env={**os.environ, "DOCKER_CONTEXT": "default"},
             check=False,
@@ -176,7 +309,7 @@ else:
             )
             environment.pop("DOCKER_CONTEXT", None)
             result = subprocess.run(
-                ("make", "--dry-run", "provider/image/build"),
+                ("make", "--dry-run", "test-image/base/build"),
                 cwd=REPOSITORY_ROOT,
                 env=environment,
                 check=False,
@@ -244,7 +377,7 @@ else:
                 (
                     "make",
                     "--dry-run",
-                    "provider/image/build",
+                    "test-image/base/build",
                     f'DOCKER_CONTEXT=x"; touch {marker}; #',
                 ),
                 cwd=REPOSITORY_ROOT,
