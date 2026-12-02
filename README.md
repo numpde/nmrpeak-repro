@@ -176,8 +176,9 @@ with the mapped runtime group and mode `0750`. Secret files belong to the
 mapped provider UID and use `0400` or `0600`. Replacing an installed credential
 requires API-authorized rotation and provider recreation; review retained
 Attempt and delivery obligations before retiring the previous credential.
-The changed source must be rebuilt before activation. Further tests and builds
-are deferred at the user's request.
+Rebuild affected runtime images before activating runtime source changes.
+Current validation includes isolated CPU suites and cached builds; GPU and
+broader scientific qualification have their own acceptance requirements.
 
 `make packages/images/retire DOCKER_CONTEXT=<name>` removes obsolete owned
 images from the selected local engine. It retains current inputs, image IDs
@@ -190,7 +191,7 @@ changes.
 
 Retirement coordinates with maintained image work in this checkout. Other
 checkouts and direct Docker operations do not take that lock and must be kept
-out of the maintenance window. Provider and runner builds retain dated records
+out of the maintenance window. Provider, runner and test-base builds retain dated records
 under `tmp/YYYYMMDD-HHMMSS-microseconds_build/`: captured inputs, a private build
 log and `images.json` containing the inspected image ID and original tags.
 Confirmed failures end in `.failed`; unconfirmed engine or worker retirement
@@ -201,10 +202,14 @@ permanent image pins.
 unprotected records after thirty days. It keeps the latest successful output per
 operation, engine and profile, unfinished operations and their dependencies.
 `make tmp/timer/install` installs this checkout's daily user cleanup timer.
-Legacy `.work/image-builds` captures and other legacy output producers remain
-outside that cleanup authority until their owners are migrated; preserve any
-unsettled captures. The shared run owner handles files, not scientific or SDK
-worker retirement.
+Runner and benchmark lock staging also retain dated records with the actual
+candidate and its digest. Review a staged runner candidate, then use
+`make runner/lock/apply TARGET=cpu-x86_64 DOCKER_CONTEXT=<name>` with the same
+engine to apply its exact bytes after validation against current dependency
+intent. Applying a candidate retains its source record as a dependency.
+Legacy `.work/image-builds` captures remain under their existing image-retirement
+protection while their migration is unresolved. The shared run owner handles
+files; scientific and SDK worker retirement remain with their existing owners.
 
 ## CPU/GPU experiment
 

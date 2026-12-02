@@ -168,8 +168,9 @@ a lane.
 Builds use allowlisted committed source and pinned upstream closures; secrets,
 weights, local deployment state, and benchmark results are excluded. Networked
 builds fetch pinned dependency artifacts. `make benchmark/lock DOCKER_CONTEXT=<name>` uses the same
-explicit network-route selection and stages a new hash-locked candidate in
-`/tmp` for review; it does not replace the committed lock.
+explicit network-route selection and retains a new hash-locked candidate at
+`tmp/<UTC-date-and-time>_lock/candidate.lock` for review. The committed lock is
+replaced only through the existing manual review workflow.
 
 CPU runner and CUDA benchmark builds select and verify their locked wheels from
 the shared wheelhouse, then install them without network access. Their system
