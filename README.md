@@ -43,9 +43,11 @@ Omitting PROFILE opens the shared menu, ordered by recent successful outputs.
 WHEELHOUSE remains explicit. The existing builders retain their CPU target,
 wheelhouse and acquisition controls. Their fixed
 `:local` aliases point to the same validated immutable input/build images.
-Before retirement, `up` compares each image’s recorded source revision with
-the checkout HEAD and checks each native role. It runs installed images, not
-uncommitted application edits. Rebuild all selected roles after a source commit.
+Before retirement, `up` compares each image’s recorded input identity with
+the canonical inputs for its role at the checkout HEAD. Unrelated commits do
+not require rebuilding unchanged images. Role contracts and the Linux amd64
+CPU platform must also match. It runs installed images, not
+uncommitted application edits. Rebuild a role when its consumed inputs change.
 
 Each deployment binds only its own canonical signer and ordered interpreter
 endpoint directory beneath `~/.local/share/nmr/credentials/<API hostname>/<API
