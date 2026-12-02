@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, PropertyMock, patch
 from provider_core.contribution_errors import ScientificRejection
 from provider_core.interpreter import ProseService
 
-from nmrpeak_provider.input_interpreter import InputInterpreter
+from tests.fakes.interpreter_settings import configured_interpreter
 from nmrpeak_provider.canonical_json import canonical_json_bytes
 from nmrpeak_provider.product_input import parse_job_input
 from nmrpeak_provider.interpretation_capability import _value_schema_for
@@ -26,82 +26,127 @@ class ScriptedFactory(Factory):
 
     async def complete(self, messages, tools, **kwargs):
         self.answer = next(self.answers)
+
         return await super().complete(messages, tools, **kwargs)
 
 
 class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
     def test_cooldown_does_not_defer_structured_or_invalid_input(self):
         factory = Factory("model", None)
-        with patch("nmrpeak_provider.input_interpreter.endpoint_factories", return_value=(factory,)):
-            configured = InputInterpreter(
-                (SimpleNamespace(configuration_id="model", api_key="credential"),),
-                InterpreterPolicy(interpretation_timeout_seconds=30),
-            )
+
+        configured = configured_interpreter((factory,),
+            (SimpleNamespace(configuration_id="model", api_key="credential"),),
+            InterpreterPolicy(interpretation_timeout_seconds=30),
+        )
+
         # The SDK owns the delay; this test exercises Peak's routing decision.
         with patch.object(ProseService, "retry_seconds", new_callable=PropertyMock, return_value=30):
-            for source in (b"{}", b"[]", b' \t\r\n{"broken"', b"", b"\xff",
-                           b"\x00source", b"\xef\xbb\xbfsource", b"x" * 16385,
-                           "source\u200btext".encode()):
+            for source in (
+                b"{}",
+                b"[]",
+                b' \t\r\n'
+                b'{"broken"',
+                b"",
+                b"\xff",
+                b"\x00source",
+                b"\xef\xbb\xbfsource",
+                b"x" * 16385,
+                "source\u200btext".encode(),
+            ):
                 with self.subTest(source=source[:24]):
                     self.assertEqual(0, configured.prose_retry_seconds(source))
+
         self.assertEqual([], factory.requests)
 
     def test_cooldown_preserves_peak_unicode_prose_routing(self):
         factory = Factory("model", None)
-        with patch("nmrpeak_provider.input_interpreter.endpoint_factories", return_value=(factory,)):
-            configured = InputInterpreter(
-                (SimpleNamespace(configuration_id="model", api_key="credential"),),
-                InterpreterPolicy(interpretation_timeout_seconds=30),
-            )
+
+        configured = configured_interpreter((factory,),
+            (SimpleNamespace(configuration_id="model", api_key="credential"),),
+            InterpreterPolicy(interpretation_timeout_seconds=30),
+        )
+
         with patch.object(ProseService, "retry_seconds", new_callable=PropertyMock, return_value=30):
             for source in (SOURCE, "\u00a0{}".encode()):
                 with self.subTest(source=source[:24]):
                     self.assertEqual(30, configured.prose_retry_seconds(source))
+
         with patch.object(ProseService, "retry_seconds", new_callable=PropertyMock, return_value=0):
             self.assertEqual(0, configured.prose_retry_seconds(SOURCE))
+
         self.assertEqual([], factory.requests)
 
-    async def run_interpreter(self, lane, factories, *, source=b"Molecular formula C2H6O and reported NMR peaks.",
-                              reject_once=False, validate=None, record_diagnostic=None):
-        specs = tuple(SimpleNamespace(configuration_id=f"model-{i}", api_key=f"credential-{i}")
-                      for i in range(len(factories)))
+    async def run_interpreter(
+        self,
+        lane,
+        factories,
+        *,
+        source=b"Molecular formula C2H6O and reported NMR peaks.",
+        reject_once=False,
+        validate=None,
+        record_diagnostic=None,
+    ):
+        specs = tuple(
+            SimpleNamespace(configuration_id=f"model-{i}", api_key=f"credential-{i}")
+            for i in range(len(factories))
+        )
+
         admitted = object()
         rejection = ScientificRejection("token_limit_exceeded", render_candidate_token_rejection())
+
         if validate is None:
-            validate = AsyncMock(side_effect=[rejection, admitted] if reject_once else None,
-                                 return_value=admitted)
-        with patch("nmrpeak_provider.input_interpreter.endpoint_factories", return_value=factories):
-            session = InputInterpreter(specs, InterpreterPolicy(interpretation_timeout_seconds=30)).new_session()
-            try:
-                result = await session.validate_freeform_input_async(
-                    source=source, lane=lane, validate_input=validate, execution_attempt_ref="attempt",
-                    record_diagnostic=record_diagnostic)
-            finally:
-                await session.retire()
-                await session.join()
-        return result, admitted, validate
+            validate = AsyncMock(side_effect=[rejection, admitted] if reject_once else None, return_value=admitted)
+
+        session = configured_interpreter(factories, specs, InterpreterPolicy(interpretation_timeout_seconds=30)).new_session()
+
+        try:
+            result = await session.validate_freeform_input_async(
+                source=source,
+                lane=lane,
+                validate_input=validate,
+                execution_attempt_ref="attempt",
+                record_diagnostic=record_diagnostic,
+            )
+        finally:
+            await session.retire()
+            await session.join()
+
+        return (result, admitted, validate)
 
     async def test_hf_and_chf_candidates_pass_product_and_runner_admission(self):
-        for lane, value in ((HF_LIFECYCLE_LANE, HF_VALUE), (CHF_LIFECYCLE_LANE, VALUE)):
+        for (lane, value) in ((HF_LIFECYCLE_LANE, HF_VALUE), (CHF_LIFECYCLE_LANE, VALUE)):
             with self.subTest(lane=lane.offering):
                 factory = ScriptedFactory("model", reply("submit_interpretation", {"value": value}))
-                result, admitted, validate = await self.run_interpreter(lane, (factory,), source=SOURCE)
+                (result, admitted, validate) = await self.run_interpreter(lane, (factory,), source=SOURCE)
+
                 self.assertIs(result, admitted)
                 validate.assert_awaited_once()
                 direct = lane.bind_runner_input(parse_job_input(canonical_json_bytes(value), lane.offering))
+
                 self.assertEqual(validate.await_args.args[0], direct)
 
     async def test_invalid_candidate_can_be_repaired_without_skipping_product_parser(self):
         invalid = {**HF_VALUE, "model_input": {**HF_VALUE["model_input"], "formula": ""}}
-        factory = ScriptedFactory("model", reply("submit_interpretation", {"value": invalid}),
-                                  reply("submit_interpretation", {"value": HF_VALUE}))
+
+        factory = ScriptedFactory(
+            "model",
+            reply("submit_interpretation", {"value": invalid}),
+            reply("submit_interpretation", {"value": HF_VALUE}),
+        )
+
         events = []
-        result, admitted, validate = await self.run_interpreter(
-            HF_LIFECYCLE_LANE, (factory,), record_diagnostic=events.append)
+
+        (result, admitted, validate) = await self.run_interpreter(
+            HF_LIFECYCLE_LANE,
+            (factory,),
+            record_diagnostic=events.append
+        )
+
         self.assertIs(result, admitted)
         self.assertEqual(len(factory.requests), 2)
         validate.assert_awaited_once()
-        correction, = events
+        (correction,) = events
+
         self.assertIn("failure_kind='correction'", correction)
         self.assertIn("failure_reason='correction_rejected'", correction)
         self.assertIn("failure_state='turn_1'", correction)
@@ -109,9 +154,14 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("formula", correction)
 
     async def test_runner_rejection_is_corrected_before_admission(self):
-        factory = ScriptedFactory("model", reply("submit_interpretation", {"value": HF_VALUE}),
-                                  reply("submit_interpretation", {"value": HF_VALUE}))
-        result, admitted, validate = await self.run_interpreter(HF_LIFECYCLE_LANE, (factory,), reject_once=True)
+        factory = ScriptedFactory(
+            "model",
+            reply("submit_interpretation", {"value": HF_VALUE}),
+            reply("submit_interpretation", {"value": HF_VALUE}),
+        )
+
+        (result, admitted, validate) = await self.run_interpreter(HF_LIFECYCLE_LANE, (factory,), reject_once=True)
+
         self.assertIs(result, admitted)
         self.assertEqual(validate.await_count, 2)
 
@@ -120,8 +170,10 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
         invalid["model_input"]["spectra"]["1H"]["peaks"][0]["multiplicity"] = "br s"
         factory = ScriptedFactory("model", *(reply("submit_interpretation", {"value": invalid}) for _ in range(3)))
         validate = AsyncMock()
+
         with self.assertRaises(InterpreterUnavailable) as caught:
             await self.run_interpreter(HF_LIFECYCLE_LANE, (factory,), validate=validate)
+
         self.assertIs(caught.exception.reason, InterpreterUnavailableReason.ENDPOINTS_EXHAUSTED)
         validate.assert_not_awaited()
         self.assertEqual(len(factory.requests), 3)
@@ -129,21 +181,26 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
     async def test_report_hands_off_to_next_model(self):
         first = ScriptedFactory("first", reply("report_interpretation_problem", {"message": "Private claim."}))
         second = ScriptedFactory("second", reply("submit_interpretation", {"value": HF_VALUE}))
-        result, admitted, validate = await self.run_interpreter(HF_LIFECYCLE_LANE, (first, second))
+        (result, admitted, validate) = await self.run_interpreter(HF_LIFECYCLE_LANE, (first, second))
+
         self.assertIs(result, admitted)
         self.assertNotIn("Private claim.", str(second.requests))
         validate.assert_awaited_once()
 
     async def test_all_reports_are_unavailable_not_verified_input_failure(self):
         first = ScriptedFactory("first", reply("report_interpretation_problem", {"message": "Cannot interpret."}))
+
         with self.assertRaises(InterpreterUnavailable) as caught:
             await self.run_interpreter(HF_LIFECYCLE_LANE, (first,))
+
         self.assertIs(caught.exception.reason, InterpreterUnavailableReason.ENDPOINTS_EXHAUSTED)
 
     async def test_credential_in_source_never_reaches_model(self):
         factory = ScriptedFactory("first", reply("submit_interpretation", {"value": HF_VALUE}))
+
         with self.assertRaises(InterpreterUnavailable) as caught:
             await self.run_interpreter(HF_LIFECYCLE_LANE, (factory,), source=b"credential-0")
+
         self.assertIs(caught.exception.reason, InterpreterUnavailableReason.INPUT_REJECTED)
         self.assertEqual(factory.requests, [])
 
@@ -151,4 +208,5 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
         schema = _value_schema_for(HF_LIFECYCLE_LANE)
         peak = schema["properties"]["model_input"]["properties"]["spectra"]["properties"]["1H"]
         multiplicity = peak["properties"]["peaks"]["items"]["properties"]["multiplicity"]
+
         self.assertEqual(multiplicity, {"type": "string"})

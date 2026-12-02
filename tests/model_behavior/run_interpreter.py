@@ -23,6 +23,7 @@ from provider_core.chat_errors import ChatFailed
 from provider_core.interpreter import ModelReportedInterpretationProblem
 
 from nmrpeak_provider.canonical_json import canonical_json_bytes
+from tests.fakes.interpreter_settings import configured_interpreter
 from nmrpeak_provider.input_interpreter import InputInterpreter
 
 from nmrpeak_provider.interpretation_capability import (
@@ -47,7 +48,6 @@ from nmrpeak_provider.lifecycle_lane import (
     LifecycleLane,
 )
 
-from nmrpeak_provider.openai_chat_interpreter import endpoint_factories, load_openai_chat_endpoint_specs
 
 
 _FIXTURE_ROOT = Path(__file__).with_name("fixtures")
@@ -501,11 +501,10 @@ async def _observe(
         inject_rejection=(evaluation.mode == "forced_repair"),
     )
 
-    with patch("nmrpeak_provider.input_interpreter.endpoint_factories", return_value=(observed_call,)):
-        configured = InputInterpreter(
-            (endpoint,),
-            InterpreterPolicy(interpretation_timeout_seconds=interpretation_timeout_seconds)
-        )
+    configured = configured_interpreter((observed_call,),
+        (endpoint,),
+        InterpreterPolicy(interpretation_timeout_seconds=interpretation_timeout_seconds)
+    )
 
     session = configured.new_session()
 
@@ -738,14 +737,17 @@ async def _run(
         next_request_start = monotonic() + _MIN_REQUEST_START_INTERVAL_SECONDS
 
     executed = behavior_failures = reviews = unexecuted = 0
-    specs = load_openai_chat_endpoint_specs(config_dir)
-    factories = endpoint_factories(specs)
+    configured = InputInterpreter.from_directory(
+        config_dir, InterpreterPolicy(interpretation_timeout_seconds=interpretation_timeout_seconds)
+    )
     runs = tuple(_evaluation_runs(evaluations, repeats))
 
-    for (spec, factory) in zip(specs, factories, strict=True):
+    for configuration_id, key, factory in zip(
+        configured.configuration_ids, configured.diagnostic_secrets, configured.settings.services, strict=True
+    ):
         endpoint = SimpleNamespace(
-            configuration_id=spec.configuration_id,
-            api_key=spec.api_key,
+            configuration_id=configuration_id,
+            api_key=key,
             factory=factory,
             pace=pace_request
         )

@@ -22,7 +22,7 @@ from nmrpeak_provider.interpreter import (
 )
 from nmrpeak_provider.interpreter_policy import InterpreterPolicy
 from nmrpeak_provider.lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE
-from nmrpeak_provider.openai_chat_interpreter import OpenAIChatEndpointSpec
+from tests.fakes.interpreter_settings import tls_interpreter
 
 
 _FIXTURES = Path(__file__).parents[1] / "model_behavior/fixtures"
@@ -73,9 +73,7 @@ class InterpreterEndpointFallbackTests(unittest.IsolatedAsyncioTestCase):
             _completion(invalid, call_id="invalid"))
         server = await LoopbackHTTP([first, reply(_completion(value, call_id="valid"))]).start()
         try:
-            spec = OpenAIChatEndpointSpec(configuration_id="primary", url=server.base_url + "/chat/completions",
-                                          api_key="fixture-only", model="primary", trust=server.trust)
-            session = InputInterpreter((spec,), InterpreterPolicy(interpretation_timeout_seconds=5)).new_session()
+            session = tls_interpreter((("primary", server, "fixture-only"),), timeout_seconds=5).new_session()
             validate = AsyncMock(side_effect=lambda candidate, *, start_not_after: candidate)
             events = []
             try:
@@ -107,11 +105,10 @@ class InterpreterEndpointFallbackTests(unittest.IsolatedAsyncioTestCase):
             primary = await LoopbackHTTP([reply(_completion(value, tool="report_interpretation_problem"))]).start()
             fallback = await LoopbackHTTP([reply(_completion(value))]).start()
             try:
-                specs = tuple(OpenAIChatEndpointSpec(
-                    configuration_id=name, url=server.base_url + "/chat/completions",
-                    api_key="fixture-only", model=name, trust=server.trust,
-                ) for name, server in (("primary", primary), ("fallback", fallback)))
-                session = InputInterpreter(specs, InterpreterPolicy(interpretation_timeout_seconds=10)).new_session()
+                session = tls_interpreter(
+                    (("00-primary", primary, "fixture-only"), ("10-fallback", fallback, "fixture-only")),
+                    timeout_seconds=10,
+                ).new_session()
                 validate = AsyncMock(side_effect=lambda value, *, start_not_after: value)
                 try:
                     result = await session.validate_freeform_input_async(
@@ -135,9 +132,7 @@ class InterpreterEndpointFallbackTests(unittest.IsolatedAsyncioTestCase):
         source, _ = _ethanol_source_and_value("hf")
         primary = await LoopbackHTTP([Reply(disconnect=True)] * 2).start()
         try:
-            spec = OpenAIChatEndpointSpec(configuration_id="primary", url=primary.base_url + "/chat/completions",
-                                          api_key="fixture-only", model="primary", trust=primary.trust)
-            session = InputInterpreter((spec,), InterpreterPolicy(interpretation_timeout_seconds=5)).new_session()
+            session = tls_interpreter((("primary", primary, "fixture-only"),), timeout_seconds=5).new_session()
             validate = AsyncMock()
             try:
                 with self.assertRaises(InterpreterUnavailable) as caught:

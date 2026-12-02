@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 from provider_core.execution import ConditionRecovery, ObservationRecovery
 from provider_core.job_service import JobServicePolicy
 from nmrpeak_provider import provider_main
+from tests.fakes.interpreter_settings import configured_interpreter
 from nmrpeak_provider.input_interpreter import InputInterpreter
 from nmrpeak_provider.interpreter_policy import InterpreterPolicy
 from tests.unit.test_shared_interpreter_adapter import Factory
@@ -101,6 +102,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
         self.assertIsNone(arguments["on_hello_accepted"])
         api = SimpleNamespace(can_refresh_hello=Mock(return_value=True))
         failure = RuntimeError("fixture retired Hello timeout")
+
         self.assertEqual(30, arguments["new_hello_retry_policy"](api)(failure))
         api.can_refresh_hello.assert_called_once_with(failure)
         self.assertEqual(("fixture-key",), arguments["diagnostic_secrets"])
@@ -121,11 +123,10 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
     def test_each_lane_binds_the_captured_interpreter_classifier(self):
         factory = Factory("model", None)
 
-        with patch("nmrpeak_provider.input_interpreter.endpoint_factories", return_value=(factory,)):
-            interpreter = InputInterpreter(
-                (SimpleNamespace(configuration_id="model", api_key="fixture-key"),),
-                InterpreterPolicy(interpretation_timeout_seconds=30),
-            )
+        interpreter = configured_interpreter((factory,),
+            (SimpleNamespace(configuration_id="model", api_key="fixture-key"),),
+            InterpreterPolicy(interpretation_timeout_seconds=30),
+        )
 
         startup = SimpleNamespace(
             policy=SimpleNamespace(generations={"hf": "hf-generation", "chf": "chf-generation"}),

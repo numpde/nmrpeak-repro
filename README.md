@@ -249,3 +249,11 @@ See note 035 for that deferred handoff.
 Host operation records, output suggestions and cleanup use the verified archive
 selected by [make/bootstrap/release.json](make/bootstrap/release.json). The existing
 daily cleanup timer invokes that archived owner; runtime SDK locks are separate.
+
+Interpreter startup uses the released SDK's endpoint reader and
+`InterpreterSettings.from_config`. It admits one to four filename-ordered TOML
+files, including hidden files, within a directory of at most 32 entries. Each
+definition is limited to 64 KiB. Keys and optional CA files name siblings; the
+SDK captures them once, with private keys limited to 16 KiB and CA files to
+1 MiB. Key text follows the SDK's trailing CR/LF normalization. Peak's scientific
+interpretation, route diagnostics and conversation policy remain local.

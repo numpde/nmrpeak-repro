@@ -25,7 +25,6 @@ nmrpeak_provider/input_rejection.py
 nmrpeak_provider/interpretation_capability.py
 nmrpeak_provider/interpreter.py
 nmrpeak_provider/interpreter_policy.py
-nmrpeak_provider/interpreter_settings.py
 nmrpeak_provider/lifecycle_lane.py
 nmrpeak_provider/native_launcher.py
 nmrpeak_provider/native_policy.py
