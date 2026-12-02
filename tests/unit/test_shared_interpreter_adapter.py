@@ -215,6 +215,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
                 'model = "fixture"\nkey_file = "first.key"\n'
             )
             (root / "first.key").write_text("fixture-key\n")
+            (root / "first.key").chmod(0o600)
             with patch.dict(os.environ, {"SSLKEYLOGFILE": str(root / "keylog")}, clear=False):
                 with self.assertRaises(ApiConfigurationRejected):
                     load_openai_chat_endpoint_specs(root)

@@ -23,6 +23,8 @@ class EndpointCaptureTests(unittest.TestCase):
         self.endpoint("10-first.toml", key="first.key")
         (self.root / "first.key").write_text("first-key\n")
         (self.root / "second.key").write_text("second-key\n")
+        (self.root / "first.key").chmod(0o600)
+        (self.root / "second.key").chmod(0o600)
         specs = load_openai_chat_endpoint_specs(self.root)
         self.assertEqual([s.configuration_id for s in specs], ["10-first", "20-second"])
         self.assertEqual([s.api_key for s in specs], ["first-key", "second-key"])
@@ -43,6 +45,7 @@ class EndpointCaptureTests(unittest.TestCase):
     def test_ambient_tls_keylog_is_rejected_without_creating_it(self):
         self.endpoint("first.toml", key="first.key")
         (self.root / "first.key").write_text("secret")
+        (self.root / "first.key").chmod(0o600)
         keylog = self.root / "keylog"
         with patch.dict(os.environ, {"SSLKEYLOGFILE": str(keylog)}):
             with self.assertRaises(ApiConfigurationRejected):

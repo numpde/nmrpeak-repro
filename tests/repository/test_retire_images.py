@@ -81,7 +81,8 @@ class RetirementSelectionTests(unittest.TestCase):
         image = provider()
         image["Created"] = "2020-01-01T00:00:00+00:00"
         calls = []
-        current = {str(n): "sha256:" + str(n) * 64 for n in (4, 5, 6)}
+        current = {role: "sha256:" + str(n) * 64
+                   for role, n in zip(("provider", "nmrpeak_hf_v1", "nmrpeak_chf_v1"), (4, 5, 6), strict=True)}
 
         def command(arguments, *, stdout, stderr, **kwargs):
             calls.append(arguments)
@@ -109,7 +110,9 @@ class RetirementSelectionTests(unittest.TestCase):
             return type("Result", (), {"returncode": 0})()
 
         with tempfile.TemporaryDirectory() as directory, \
-             patch.dict(retirement["retire"].__globals__, {"_image_input_ids": lambda root, revision: current}), \
+             patch.dict(retirement["retire"].__globals__, {
+                 "materialize_image_context": lambda root, revision, context, role: current[role],
+             }), \
              patch("subprocess.run", side_effect=command):
             if fail_removal:
                 with self.assertRaises(Refused):
