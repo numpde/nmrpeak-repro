@@ -11,18 +11,11 @@ hold_image_operation_lock() {
 }
 
 image_capture_directory() {
-    local root=$1 parent="$1/.work" captures="$1/.work/image-builds"
-    [[ -e "$parent" ]] || mkdir -m 700 -- "$parent" 2>/dev/null || [[ -d "$parent" ]]
-    [[ -d "$parent" && ! -L "$parent" && -O "$parent" ]] || {
-        printf '%s\n' 'Cannot prepare image capture: the workspace directory is not owned and local.' >&2
-        return 2
-    }
-    [[ -e "$captures" ]] || mkdir -m 700 -- "$captures" 2>/dev/null || [[ -d "$captures" ]]
-    [[ -d "$captures" && ! -L "$captures" && -O "$captures" && "$(stat -c %a -- "$captures")" == 700 ]] || {
-        printf '%s\n' 'Cannot prepare image capture: the capture directory is not private and owned.' >&2
-        return 2
-    }
-    mktemp -d "$captures/build.XXXXXXXX"
+    local root=$1 revision=$2 endpoint=$3 run
+    run=$(python3 -B "$root/make/work.py" begin --operation build --profile test-base \
+        --engine "$endpoint" --revision "$revision" --output images.json) || return $?
+    mkdir -m 0700 -- "$run/inputs/build" || return $?
+    printf '%s\n' "$run/inputs/build"
 }
 
 retire_image_worker() {

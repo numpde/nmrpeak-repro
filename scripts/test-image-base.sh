@@ -44,8 +44,15 @@ tool_metadata="$(PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$repo_root" "$python" -c 
 read -r tool_name tool_sha256 <<<"$tool_metadata"
 readonly tool="$wheelhouse/$tool_name"
 
-readonly scratch="$(image_capture_directory "$repo_root")"
-readonly python_alias="localhost/nmrpeak-test/python-base:${python_digest#sha256:}-${scratch##*/}"
+revision=$(git -C "$repo_root" rev-parse HEAD)
+scratch=$(image_capture_directory "$repo_root" "$revision" "$NMRPEAK_DOCKER_HOST") || exit $?
+readonly scratch
+readonly run="${scratch%/inputs/build}"
+capture_id=${run##*/}
+readonly capture_id=${capture_id%.in-progress}
+build_verified=0
+umask 077
+readonly python_alias="localhost/nmrpeak-test/python-base:${python_digest#sha256:}-$capture_id"
 proxy_pid=""
 engine_active=0
 build_inputs_streamed=0
@@ -86,13 +93,20 @@ cleanup() {
         if (( engine_active && build_inputs_streamed )) && ! trim_streamed_image_capture "$scratch"; then
             printf 'Cannot confirm removal of streamed image build inputs at %s.\n' "$scratch" >&2
         fi
-        printf 'Build or report retirement is unconfirmed; preserve %s, inspect report CID and nmrpeak-test-wheel-report-%s, and proxy PID %s before cleanup or retrying.\n' "$scratch" "${scratch##*.}" "${proxy_pid:-none}" >&2
+        printf 'Build or report retirement is unconfirmed; preserve %s, inspect report CID and nmrpeak-test-wheel-report-%s, and proxy PID %s before cleanup or retrying.\n' "$scratch" "$capture_id" "${proxy_pid:-none}" >&2
         [[ -z "$retirement_error" ]] || printf 'Base alias cleanup is unconfirmed: %s.\n' "$retirement_error" >&2
         (( status != 0 )) || status=1
     else
-        if ! rm -rf -- "$scratch"; then
-            printf 'Cannot confirm removal of base-image build inputs at %s.\n' "$scratch" >&2
-            (( status != 0 )) || status=1
+        if (( status == 0 && build_verified )); then
+            if python3 -B "$repo_root/make/work.py" publish "$run" --image-id-file "$scratch/image.id" --tag "$test_image"; then
+                printf '%s\n' "$test_image"
+            else
+                status=$?
+            fi
+        elif (( status != 0 )); then
+            if ! python3 -B "$repo_root/make/work.py" fail "$run" --exit-status "$status"; then
+                printf 'Cannot publish the settled test-base failure; inspect %s.\n' "$run" >&2
+            fi
         fi
     fi
     exit "$status"
@@ -210,7 +224,8 @@ engine_active=1
 set +e
 docker --host "$NMRPEAK_DOCKER_HOST" build --platform linux/amd64 --pull=false --network none --target installer \
     --build-arg "PYTHON_BASE_IMAGE=$build_base_reference" \
-    --iidfile "$scratch/installer.id" --file "$scratch/context/containers/test/Dockerfile.base" "$scratch/context"
+    --iidfile "$scratch/installer.id" --file "$scratch/context/containers/test/Dockerfile.base" "$scratch/context" \
+    > "$run/logs/installer.log" 2>&1
 installer_status=$?
 set -e
 [[ "$installer_status" == 0 ]] || fail 'The installer image build failed; inspect the preserved build capture.'
@@ -222,17 +237,17 @@ engine_active=0
 
 engine_active=1
 worker_cid="$scratch/report.cid"
-worker_label="${scratch##*.}"
+worker_label="$capture_id"
 set +e
-docker --host "$NMRPEAK_DOCKER_HOST" run --name "nmrpeak-test-wheel-report-${scratch##*.}" --cidfile "$scratch/report.cid" \
-    --label "io.numpde.nmrpeak.wheel-report=${scratch##*.}" \
+docker --host "$NMRPEAK_DOCKER_HOST" run --name "nmrpeak-test-wheel-report-$capture_id" --cidfile "$scratch/report.cid" \
+    --label "io.numpde.nmrpeak.wheel-report=$capture_id" \
     --platform linux/amd64 --pull never --network none --read-only --user "$operator_uid:65532" --cap-drop ALL \
     --security-opt no-new-privileges --pids-limit 64 --memory 512m \
     --tmpfs /tmp:rw,nosuid,nodev,noexec,size=128m \
     --mount "type=bind,src=$scratch/context,dst=/input,readonly" \
     --mount "type=bind,src=$wheelhouse,dst=/wheelhouse,readonly" \
     --entrypoint python "$installer_image" -I -c "$(<"$scratch/report.py")" \
-    --source /input --pool /wheelhouse "${lock_arguments[@]}" >"$scratch/report.json"
+    --source /input --pool /wheelhouse "${lock_arguments[@]}" >"$scratch/report.json" 2>"$run/logs/report.stderr"
 report_status=$?
 set -e
 retire_image_worker "$worker_cid" "$worker_label" || fail 'The test wheel report worker could not be confirmed retired.'
@@ -252,7 +267,8 @@ docker --host "$NMRPEAK_DOCKER_HOST" build --platform linux/amd64 --pull=false -
     --build-arg "TEST_BASE_IDENTITY=$base_key" \
     --label "io.numpde.nmrpeak.wheelhouse.selection=sha256:$selection_id" \
     --label "io.numpde.nmrpeak.wheelhouse.tool=sha256:$tool_sha256" \
-    --iidfile "$scratch/image.id" --file containers/test/Dockerfile.base -
+    --iidfile "$scratch/image.id" --file containers/test/Dockerfile.base - \
+    > "$run/logs/build.log" 2>&1
 pipeline_status=("${PIPESTATUS[@]}")
 set -e
 build_inputs_streamed=1
@@ -275,4 +291,4 @@ observed_key="$(docker --host "$NMRPEAK_DOCKER_HOST" image inspect "$image_id" \
     fail 'the selected Python base reference changed during the test image build'
 [[ "$("$repo_root/scripts/test-image-key.sh" "$repo_root")" == "$base_key" ]] || fail 'test image inputs changed during the build'
 docker --host "$NMRPEAK_DOCKER_HOST" image tag "$image_id" "$test_image"
-printf '%s\n' "$test_image"
+build_verified=1

@@ -15,8 +15,11 @@ ROOT = Path(__file__).resolve().parents[2]
 class ImageOperationLockTests(unittest.TestCase):
     def test_concurrent_first_builds_create_private_captures(self):
         with tempfile.TemporaryDirectory() as directory:
-            command = ["bash", "-c", 'source "$1"; image_capture_directory "$2"',
-                       "bash", str(ROOT / "scripts/image-operation-lock.sh"), directory]
+            root = Path(directory)
+            (root / "make").mkdir()
+            shutil.copyfile(ROOT / "make/work.py", root / "make/work.py")
+            command = ["bash", "-c", 'source "$1"; image_capture_directory "$2" "$3" "$4"',
+                       "bash", str(ROOT / "scripts/image-operation-lock.sh"), directory, "a" * 40, "unix:///fixture.sock"]
             builds = [subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                       for _ in range(2)]
             outputs = [build.communicate(timeout=5) for build in builds]
@@ -24,6 +27,8 @@ class ImageOperationLockTests(unittest.TestCase):
             paths = [Path(output.strip()) for output, _ in outputs]
             self.assertEqual(len(set(paths)), 2)
             self.assertTrue(all(path.is_dir() for path in paths))
+            self.assertTrue(all(path.stat().st_mode & 0o777 == 0o700 for path in paths))
+            self.assertTrue(all(path.parent.name == "inputs" and path.parent.parent.parent == root / "tmp" for path in paths))
 
     def test_update_stops_after_lock_or_build_failure(self):
         for failure in ("lock", "build"):
