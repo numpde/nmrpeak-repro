@@ -130,6 +130,15 @@ Image preparation reuses an existing matching image.
 software behavior using fixtures; live provider and model qualification are
 separate opt-in operations. `make help` lists preparation and deployment commands.
 
+For a focused subset, use for example
+`make test/unit TEST_PATTERN=test_input_interpreter.py DOCKER_CONTEXT=<name>`.
+`TEST_PATTERN` is available for the unit, contract, integration and repository
+lanes; an empty selection fails. A subset result does not qualify the full suite.
+Offline tests retain their captured source, exact commands and logs in dated
+`tmp/*_test` runs. The shared SDK owner retires each test container before the
+run is completed or marked failed. Unconfirmed retirement leaves the run
+unfinished and keeps its inputs available. Normal artifact retention owns cleanup.
+
 `make test/integration DOCKER_CONTEXT=<name>` checks NMRPeak's operator
 stop while an admitted Job awaits a prose-interpretation HTTPS reply. It
 requires the provider to stop admitting Jobs, retain the admitted Job until

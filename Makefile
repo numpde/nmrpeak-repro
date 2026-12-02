@@ -204,9 +204,11 @@ help:
 		'  up admits the selected image inputs before draining the existing provider.' \
 		'  Retained old images own unresolved legacy journal maintenance; see notes/035.'
 
+test test/unit test/contract test/integration test/repository test/model-behavior-fixtures test/unit/benchmark test/repository/benchmark-image test/repository/bound-proxy test/repository/provider-image test/repository/image-wheel-report test/repository/operator-uid test/repository/wheelhouse-tool: private export NMRPEAK_TEST_PATTERN := $(value TEST_PATTERN)
+
 test: check/test-image
 	@"$(REPOSITORY_ROOT)/scripts/container-test.sh" \
-		"$(REPOSITORY_ROOT)" "$(NMRPEAK_TEST_IMAGE)" "$(NMRPEAK_TEST_PROJECT)" all
+		"$(REPOSITORY_ROOT)" "$(NMRPEAK_TEST_IMAGE)" all
 
 test-image/base/build:
 	@source "$(REPOSITORY_ROOT)/scripts/network-interface.sh"; select_network_interface; \
@@ -227,11 +229,11 @@ check/test-image:
 
 test/unit test/contract test/integration test/repository test/model-behavior-fixtures: check/test-image
 	@"$(REPOSITORY_ROOT)/scripts/container-test.sh" \
-		"$(REPOSITORY_ROOT)" "$(NMRPEAK_TEST_IMAGE)" "$(NMRPEAK_TEST_PROJECT)" "$(@F)"
+		"$(REPOSITORY_ROOT)" "$(NMRPEAK_TEST_IMAGE)" "$(@F)"
 
 test/unit/benchmark test/repository/benchmark-image test/repository/bound-proxy test/repository/provider-image test/repository/image-wheel-report test/repository/operator-uid test/repository/wheelhouse-tool: check/test-image
 	@"$(REPOSITORY_ROOT)/scripts/container-test.sh" \
-		"$(REPOSITORY_ROOT)" "$(NMRPEAK_TEST_IMAGE)" "$(NMRPEAK_TEST_PROJECT)" "$(@F)"
+		"$(REPOSITORY_ROOT)" "$(NMRPEAK_TEST_IMAGE)" "$(@F)"
 
 wheelhouse/tool:
 	@PYTHON="$(PYTHON)" bash "$(REPOSITORY_ROOT)/scripts/wheelhouse-tool.sh"
