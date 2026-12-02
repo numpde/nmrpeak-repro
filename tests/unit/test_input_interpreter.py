@@ -69,7 +69,12 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(result, admitted)
         self.assertEqual(len(factory.requests), 2)
         validate.assert_awaited_once()
-        self.assertTrue(any("failure_kind='correction'" in event for event in events))
+        correction, = events
+        self.assertIn("failure_kind='correction'", correction)
+        self.assertIn("failure_reason='correction_rejected'", correction)
+        self.assertIn("failure_state='turn_1'", correction)
+        self.assertNotIn("credential-0", correction)
+        self.assertNotIn("formula", correction)
 
     async def test_runner_rejection_is_corrected_before_admission(self):
         factory = ScriptedFactory("model", reply("submit_interpretation", {"value": HF_VALUE}),

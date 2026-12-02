@@ -64,6 +64,17 @@ acquisition_worker() {
         self.assertEqual((self.fixture.engine / "owner-events").read_text().splitlines(), ["offline"])
         self.assertIn("no acquisition is needed", result.stdout)
 
+    def test_cpu_science_uses_python314_installer(self):
+        result = self.fixture.run_acquisition(0, 0, route=False, target="cpu-x86_64")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(["offline", "offline"],
+                         (self.fixture.engine / "owner-events").read_text().splitlines())
+
+    def test_benchmark_keeps_python312_installer(self):
+        result = self.fixture.run_acquisition(0, 0, route=False, target="benchmark-cu128")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(["offline"], (self.fixture.engine / "owner-events").read_text().splitlines())
+
     def test_missing_retirement_receipt_preserves_captured_inputs(self):
         result = self.fixture.run_acquisition(0, 0, route=False, extra={"FAKE_NO_RECEIPT": "1"})
         self.assertNotEqual(result.returncode, 0)
@@ -89,7 +100,8 @@ acquisition_worker() {
         (fixture.repo / "repository_checks/wheelhouse_tool_asset.py").write_text(
             "import sys\nif __name__ == '__main__': sys.exit(10)\n"
         )
-        env = fixture.env | {"NMRPEAK_NETWORK_INTERFACE_INPUT": "system",
+        env = fixture.env | {"EXPECTED_BASE": "docker.io/library/python:3.12.16-slim-bookworm@sha256:623674a14ef93d052bb9b0de4dbf5f28eb578a35263838941cc8aa43213c1487",
+                             "NMRPEAK_NETWORK_INTERFACE_INPUT": "system",
                              "NMRPEAK_NETWORK_INTERFACE_INPUT_ORIGIN": "command line"}
         result = subprocess.run(["bash", str(fixture.repo / "scripts/wheelhouse-tool.sh")],
                                 cwd=fixture.repo, env=env, capture_output=True, text=True)

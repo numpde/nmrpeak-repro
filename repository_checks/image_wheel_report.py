@@ -42,7 +42,8 @@ def report(source: Path, pool: Path, expected: list[str], profile: str) -> bytes
                     raise ValueError("Cannot select SDK wheels: the source lock must identify one released URL or local /wheelhouse candidate.")
             elif profile in ("scientific", "benchmark"):
                 channel = b"cpu" if profile == "scientific" else b"cu128"
-                content, count = re.subn(rb"https://download\.pytorch\.org/whl/" + channel + rb"/",
+                host = rb"download-r2\.pytorch\.org" if profile == "scientific" else rb"download\.pytorch\.org"
+                content, count = re.subn(rb"https://" + host + rb"/whl/" + channel + rb"/",
                                          pool.as_uri().encode() + b"/", content)
                 if count != 1:
                     raise ValueError(f"{profile.capitalize()} lock must contain exactly one {channel.decode()} PyTorch URL.")

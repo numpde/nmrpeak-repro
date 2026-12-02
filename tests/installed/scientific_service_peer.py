@@ -3,8 +3,7 @@
 import argparse
 from base64 import b64encode
 import asyncio
-from dataclasses import asdict, replace
-from datetime import UTC, datetime
+from dataclasses import asdict
 from hashlib import sha256
 import json
 import os
@@ -16,7 +15,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path('/fixture-state')
 CONFIG = Path('/fixture-config')
-FROZEN = Path('/fixture-frozen')
+INTERPRETER = Path('/fixture-interpreter')
 IPC = Path('/fixture-ipc')
 REFERENCE = Path('/workspace/benchmark/20261015T065506.188575Z-4331147244aa')
 
@@ -27,14 +26,9 @@ def write_json(path, value):
     temporary.replace(path)
 
 
-def initialize(provider_ref):
-    """Only this one-shot mode needs root, to create the real admission inputs."""
-    identity = Path('/fixture-identity/provider.lock')
-    identity.write_text(provider_ref + '\n')
-    identity.chmod(0o444)
-    journal = Path('/fixture-journal/journal'); journal.mkdir(mode=0o700)
-    os.chown(journal, 65532, 65532)
-    for directory in (ROOT, CONFIG, FROZEN, IPC, Path('/fixture-journal')):
+def initialize():
+    """Give the fixture owner private writable roots before read-only service start."""
+    for directory in (ROOT, CONFIG, INTERPRETER, IPC):
         directory.chmod(0o700)
         os.chown(directory, 65532, 65532)
 
@@ -62,50 +56,28 @@ def scientific_prose(document):
     return '\n'.join(lines)
 
 
-def frozen_generation(selection, provider_ref):
-    from nmrpeak_provider.frozen_generation import FrozenFile, frozen_generation_id, render_frozen_generation_manifest
-    from nmrpeak_provider.generation_runtime import GenerationLane, GenerationRuntime
-    from nmrpeak_provider.lifecycle_lane import HF_LIFECYCLE_LANE, CHF_LIFECYCLE_LANE
-    from nmrpeak_provider.product_result import HF_RESULT_IDENTITY, CHF_RESULT_IDENTITY, ProviderResultFacts
-    from nmrpeak_provider.run_generation import CreatedAtWindow, RunGenerationIdentity
-    from nmrpeak_provider.scientific_contract import HF_SCIENTIFIC_CONTRACT_ID, CHF_SCIENTIFIC_CONTRACT_ID
-    lanes = []
-    for name, lane, identity, contract in (
-        ('hf', HF_LIFECYCLE_LANE, HF_RESULT_IDENTITY, HF_SCIENTIFIC_CONTRACT_ID),
-        ('chf', CHF_LIFECYCLE_LANE, CHF_RESULT_IDENTITY, CHF_SCIENTIFIC_CONTRACT_ID),
-    ):
-        generation = RunGenerationIdentity(provider_ref, lane.offering.analysis_kind_ref,
-            'qualification-' + name, CreatedAtWindow(datetime(2026, 1, 1, tzinfo=UTC)))
-        facts = ProviderResultFacts(identity, contract, selection[name]['checkpoint'], selection[name]['input_id'])
-        lanes.append(GenerationLane(lane, generation, facts))
-    runtime = GenerationRuntime('sha256:' + '0' * 64, *lanes)
-    files = (FrozenFile('hello/hf.txt', b'Local HF scientific qualification.'),
-             FrozenFile('hello/chf.txt', b'Local CHF scientific qualification.'),
-             FrozenFile('deployment/topology.json', json.dumps({'schema_id': 'nmrpeak.deployment_topology.v1', 'qualification_selection': selection}, sort_keys=True).encode()))
-    manifest = render_frozen_generation_manifest(runtime, files)
-    (FROZEN / 'manifest.json').write_bytes(manifest)
-    for selected in files:
-        destination = FROZEN / selected.path
-        destination.parent.mkdir(exist_ok=True)
-        destination.write_bytes(selected.content)
-    return runtime, frozen_generation_id(manifest)
-
 
 async def serve(selection, provider_ref):
     import httpx
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat, PublicFormat
     from provider_core.attempt_record import TerminalOperation
     from provider_core.delivery_store import DeliveryQueue, QueueLimits
     from provider_core.shared_delivery_ipc import SharedDeliveryInbox, SharedDeliverySocket
     from provider_core.validation.upstream.nmr.v1.attempt_request import read_complete_body, read_fail_body
     from nmrpeak_provider.canonical_json import canonical_json_bytes
-    from nmrpeak_provider.provider_config import api_input_target, decode_provider_template, render_provider_runtime_config
+    from nmrpeak_provider.provider_config import decode_provider_config
     from tests.fakes.model_http import LoopbackHTTP, reply
     from tests.fakes.shared_api import SharedApi
-    from tests.unit.test_provider_startup_inputs import credential_document
-    from tests.unit.test_runtime_config_v2 import TEMPLATE
 
-    runtime, frozen_id = frozen_generation(selection, provider_ref)
+    from nmrpeak_provider.lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE
+    from nmrpeak_provider.product_result import CHF_RESULT_IDENTITY, HF_RESULT_IDENTITY
+    from nmrpeak_provider.scientific_contract import CHF_SCIENTIFIC_CONTRACT_ID, HF_SCIENTIFIC_CONTRACT_ID
+
+    lanes = {
+        'hf': (HF_LIFECYCLE_LANE, HF_RESULT_IDENTITY, HF_SCIENTIFIC_CONTRACT_ID),
+        'chf': (CHF_LIFECYCLE_LANE, CHF_RESULT_IDENTITY, CHF_SCIENTIFIC_CONTRACT_ID),
+    }
     cases = {case['id']: case['inputs'] for case in json.loads((REFERENCE / 'cases.json').read_text())['cases']}
     references = {}
     for line in (REFERENCE / 'outputs.jsonl').read_text().splitlines():
@@ -116,18 +88,19 @@ async def serve(selection, provider_ref):
             if previous != row['candidates']:
                 raise AssertionError('Pinned ordered reference calculations disagree')
     inputs, expected, prose, sequences = {}, {}, {}, {}
-    for name, lane in zip(('hf', 'chf'), (runtime.hf, runtime.chf), strict=True):
+    for name in ('hf', 'chf'):
+        lane, result_identity, contract_id = lanes[name]
         sequences[name] = []
         for index, (case, route) in enumerate((('small', 'structured'), ('medium', 'structured'), ('small', 'prose'))):
             value = scientific_document(cases[case][name])
             source = scientific_prose(value)
             raw = source.encode() if route == 'prose' else canonical_json_bytes(value)
             job = f'job:{name}-{index}-{case}-{route}'
-            inputs[job] = (lane.lane.offering.analysis_kind_ref, raw)
+            inputs[job] = (lane.offering.analysis_kind_ref, raw)
             sequences[name].append(job)
             expected[job] = {'raw_candidates': references[(name, case)], 'provenance': {
-                'runner_ref': lane.result_facts.identity.runner_ref,
-                'runner_contract_id': lane.result_facts.runner_contract_id,
+                'runner_ref': result_identity.runner_ref,
+                'runner_contract_id': contract_id,
                 'checkpoint_sha256': selection[name]['checkpoint'],
                 'source_closure_sha256': selection[name]['source_closure'],
                 'image_input_id': selection[name]['input_id'],
@@ -200,26 +173,69 @@ async def serve(selection, provider_ref):
     model_server = await LoopbackHTTP([model_reply]).start()
     api.origin = 'https://' + urlsplit(api_server.base_url).netloc
     grants = CONFIG / 'grants'; grants.mkdir()
-    key_source, ca_source = '/fixture/provider-key.json', '/fixture/api-ca.pem'
-    key = credential_document(Ed25519PrivateKey.generate()); key['principal_ref'] = provider_ref
-    for name, raw in ((key_source, canonical_json_bytes(key) + b'\n'),
-                      (ca_source, Path(api_server._certificates.name, 'ca.pem').read_bytes())):
-        (grants / api_input_target(name).name).write_bytes(raw)
-    endpoints = CONFIG / 'interpreter'; endpoints.mkdir()
+    key_source = '/run/config/nmrpeak-provider/grants/credential.json'
+    ca_source = '/run/config/nmrpeak-provider/grants/api-ca.pem'
+    signing_key = Ed25519PrivateKey.generate()
+    key = {
+        'schema_id': 'nmr.provider.private_signing_credential.v1',
+        'profile': 'dev-local',
+        'principal_ref': provider_ref,
+        'credential_ref': 'credential:fixture',
+        'algorithm': 'ed25519',
+        'public_key_spki_der_b64': b64encode(signing_key.public_key().public_bytes(
+            Encoding.DER, PublicFormat.SubjectPublicKeyInfo)).decode('ascii'),
+        'private_key_pkcs8_pem': signing_key.private_bytes(
+            Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()).decode('ascii'),
+    }
+    credential_path = grants / 'credential.json'
+    credential_path.write_bytes(canonical_json_bytes(key))
+    credential_path.chmod(0o600)
+    (grants / 'api-ca.pem').write_bytes(Path(api_server._certificates.name, 'ca.pem').read_bytes())
+    endpoints = INTERPRETER
     (endpoints / 'model.key').write_text('local-fixture-key\n')
+    (endpoints / 'model.key').chmod(0o600)
     (endpoints / 'ca.pem').write_bytes(Path(model_server._certificates.name, 'ca.pem').read_bytes())
     (endpoints / 'fixture.toml').write_text(f'url = "{model_server.base_url}/chat/completions"\nmodel = "local-fixture"\nkey_file = "model.key"\nca_file = "ca.pem"\n')
-    policy = decode_provider_template(TEMPLATE)
-    policy = replace(policy, api=policy.api | {'origin': api.origin, 'provider_ref': provider_ref,
-        'credential_file': key_source, 'ca_file': ca_source},
-        process=replace(policy.process, feed_interval_seconds=0.05, hello_interval_seconds=1,
-            forced_join_seconds=2,
-            observation=replace(policy.process.observation, poll_interval_seconds=0.1, gap_seconds=30)),
-        runner=replace(policy.runner, connect_seconds=30, ready_seconds=240),
-        interpreter=replace(policy.interpreter, interpretation_timeout_seconds=30))
-    (CONFIG / 'provider.toml').write_bytes(render_provider_runtime_config(policy,
-        frozen_generation_id=frozen_id, api_proxy_socket='/fixture-ipc/proxy.sock',
-        outbox_socket='/fixture-ipc/outbox.sock'))
+    provider_toml = f'''[api]
+origin = "{api.origin}"
+profile = "dev-local"
+topology = "web"
+provider_ref = "{provider_ref}"
+credential_file = "{key_source}"
+ca_file = "{ca_source}"
+exchange_seconds = 10
+retirement_seconds = 5
+
+[shared]
+project = "nmr-api-delivery"
+gid = 1000
+
+[process]
+feed_seconds = 0.05
+hello_seconds = 1
+observation_seconds = 0.1
+recovery_seconds = 30
+retry_max_seconds = 30
+settle_seconds = 2
+
+[runner]
+connect_seconds = 30
+ready_seconds = 240
+validate_seconds = 30
+generate_seconds = 600
+retire_seconds = 20
+close_seconds = 5
+
+[interpreter]
+interpretation_timeout_seconds = 30
+
+[generations]
+hf = "qualification-hf"
+chf = "qualification-chf"
+'''
+    config_path = CONFIG / 'provider.toml'
+    config_path.write_text(provider_toml)
+    policy = decode_provider_config(provider_toml.encode())
     write_json(ROOT / 'scientific-profile.json', {'runner': asdict(policy.runner),
         'process': asdict(policy.process), 'interpreter': asdict(policy.interpreter)})
 
@@ -322,7 +338,7 @@ async def serve(selection, provider_ref):
                             await asyncio.sleep(0.01)
                 await super()._respond(connection, writer, status, response_payload)
         inbox_type = LostAcknowledgementInbox
-    inbox = inbox_type(queue, SharedDeliverySocket(IPC / 'outbox.sock', None), request_seconds=5,
+    inbox = inbox_type(queue, SharedDeliverySocket(IPC / 'http.sock', None), request_seconds=5,
                                on_accepted=accepted, on_failure=lambda cause, _context: write_json(ROOT / 'failed.json', {'error': str(cause)}))
     await inbox.start()
     proxy_log = (ROOT / 'proxy.log').open('wb')
@@ -341,12 +357,11 @@ async def serve(selection, provider_ref):
                     raise RuntimeError('Fixture SDK proxy exited before readiness')
                 await asyncio.sleep(0.05)
         write_json(ROOT / 'ready.json', {'provider_ref': provider_ref, 'api_origin': api.origin,
-            'frozen_id': frozen_id, 'jobs': list(inputs),
+            'jobs': list(inputs),
             'clock_basis': {'time_namespace': os.readlink('/proc/self/ns/time'),
                 'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
                 'offsets': Path('/proc/self/timens_offsets').read_text()},
-            'analysis_kinds': {name: lane.generation.analysis_kind_ref
-                               for name, lane in zip(('hf', 'chf'), (runtime.hf, runtime.chf))}})
+            'analysis_kinds': {name: lane[0].offering.analysis_kind_ref for name, lane in lanes.items()}})
         await stopped.wait()
     finally:
         proxy.terminate()
@@ -363,11 +378,13 @@ async def serve(selection, provider_ref):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=('initialize', 'serve'))
-    parser.add_argument('--provider-ref', required=True)
+    parser.add_argument('--provider-ref')
     args = parser.parse_args()
     if args.mode == 'initialize':
-        initialize(args.provider_ref)
+        initialize()
     else:
+        if args.provider_ref is None:
+            parser.error('--provider-ref is required for serve mode')
         asyncio.run(serve(json.loads(Path('/selection.json').read_text()), args.provider_ref))
 
 

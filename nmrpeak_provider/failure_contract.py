@@ -8,6 +8,9 @@ assessment into an independently verified fact.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import auto
+
+from provider_core.contribution_errors import ErrorCode
 import re
 
 from .failure_message import is_failure_message
@@ -15,6 +18,17 @@ from .text_provenance import ProviderDiagnosticText
 
 
 _SAFE_CODE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*", re.ASCII)
+
+
+class ProviderFailureCode(ErrorCode):
+    """Declare Peak's public failure vocabulary at its SDK publication boundary."""
+
+    INPUT_REJECTED = auto()
+    INTERPRETATION_FAILED = auto()
+    SCIENTIFIC_NOT_STARTED = auto()
+    SCIENTIFIC_FAILED = auto()
+    SCIENTIFIC_REJECTED = auto()
+    RESULT_REPORTING_FAILED = auto()
 
 
 class FailureContractError(ValueError):

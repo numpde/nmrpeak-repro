@@ -16,12 +16,12 @@ from provider_core.diagnostics import failure_evidence
 from provider_core.transport import HttpResponse
 from provider_core.task_boundary import contain_task_exit
 from provider_core.interpreter import (
-    Interpreter, InterpretationFailed, InterpretationInputRejected, ModelReportedInterpretationProblem,
-    ModelWindowExpired, ProseService,
+    InterpretationFailed, InterpretationInputRejected, ModelReportedInterpretationProblem,
+    ModelWindowExpired,
 )
+from provider_core.interpreter_settings import InterpreterSettings
 
 from .interpreter import (
-    InterpreterCandidateConstructionRejected,
     InterpreterProtocolError,
     InterpreterUnavailable,
     InterpreterUnavailableReason,
@@ -64,17 +64,31 @@ class InputInterpreter:
 
     endpoint_specs: tuple[OpenAIChatEndpointSpec, ...]
     policy: InterpreterPolicy
-    services: tuple[ProseService, ...] = field(init=False, repr=False, compare=False)
+    settings: InterpreterSettings = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
-        object.__setattr__(self, "services", tuple(
-            ProseService(factory) for factory in endpoint_factories(self.endpoint_specs)
+        factories = endpoint_factories(self.endpoint_specs)
+        object.__setattr__(self, "settings", InterpreterSettings(
+            factories,
+            policy={
+                "interpretation_budget_seconds": self.policy.interpretation_timeout_seconds,
+                "reject_combined_messages_and_tools_over_bytes": min(
+                    factory.context_bytes for factory in factories
+                ),
+                "end_model_visit_after_turns": 12,
+                "end_model_visit_after_rejections": 3,
+                "total_http_attempts_per_turn": 2,
+                "connection_timeout_seconds": 10,
+                "retain_history_up_to_bytes": 1024 * 1024,
+                "retain_history_up_to_records": 48,
+            },
+            secrets=tuple(spec.api_key for spec in self.endpoint_specs),
         ))
 
     @property
     def diagnostic_secrets(self) -> tuple[str, ...]:
         """Supply configured keys to diagnostic projections before truncation."""
-        return tuple(spec.api_key for spec in self.endpoint_specs)
+        return self.settings.diagnostic_secrets
 
     def new_session(self):
         """Adopt a per-Attempt interpretation owner before HTTP admission."""
@@ -82,7 +96,7 @@ class InputInterpreter:
 
     def prose_retry_seconds(self, source: bytes) -> float:
         """Defer prose only when every configured service has asked to wait."""
-        delay = min((service.retry_seconds for service in self.services), default=0.0)
+        delay = min((service.retry_seconds for service in self.settings.services), default=0.0)
         if delay <= 0:
             return 0.0
         try:
@@ -163,19 +177,7 @@ class InterpretationSession:
         tools = interpreter_tools(submit_description=interpretation_capability._SUBMIT_DESCRIPTION,
                                   value_schema=interpretation_capability._value_schema_for(lane),
                                   report_description=interpretation_capability._REPORT_DESCRIPTION)
-        services = self._configured.services
-        self._shared = Interpreter(
-            services,
-            interpretation_budget_seconds=self._configured.policy.interpretation_timeout_seconds,
-            reject_combined_messages_and_tools_over_bytes=min(service.context_bytes for service in services),
-            end_model_visit_after_turns=12,
-            end_model_visit_after_rejections=3,
-            total_http_attempts_per_turn=2,
-            connection_timeout_seconds=10,
-            retain_history_up_to_bytes=1024 * 1024,
-            retain_history_up_to_records=48,
-            secrets=self.diagnostic_secrets,
-        )
+        self._shared = self._configured.settings.new_interpreter()
 
         async def dispatch(name, arguments, *, not_after):
             try:
@@ -224,15 +226,8 @@ class InterpretationSession:
                 configuration_id=None, attempted_configuration_ids=route,
             ), warning=True)
             # Correction records remain protected; never send them to the model or caller.
-            facts = []
-            for visit, turn, rejection in failure.correction_failures:
-                original = getattr(rejection, "original", rejection)
-                entry = {"visit": visit, "turn": turn, "kind": type(original).__name__}
-                if isinstance(original, InterpreterCandidateConstructionRejected):
-                    entry.update(reason=original.issue.reason.value, pointer=original.issue.pointer)
-                elif isinstance(original, ScientificRejection):
-                    entry.update(reason=original.code)
-                facts.append(entry)
+            facts = [{"visit": visit, "turn": turn, "kind": "correction_rejected"}
+                     for visit, turn, _ in failure.correction_failures]
             if facts:
                 unavailable.add_note(json.dumps({"corrections": facts}, ensure_ascii=True))
             raise unavailable from failure
@@ -264,7 +259,7 @@ class InterpretationSession:
         for visit, failure, state in events:
             try:
                 original = getattr(failure, "original", failure)
-                reason = bounded_exception_type(original)
+                reason = "correction_rejected" if state else bounded_exception_type(original)
                 status = None
                 if type(original) is ChatFailed:
                     if type(original.reason) is str and original.reason in {"retirement_unconfirmed", "request_limit", "request_cancelled",

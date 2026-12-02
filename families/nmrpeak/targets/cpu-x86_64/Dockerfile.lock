@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 FROM ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 AS uv
-FROM docker.io/library/python:3.12.16-slim-bookworm@sha256:623674a14ef93d052bb9b0de4dbf5f28eb578a35263838941cc8aa43213c1487
+FROM docker.io/library/python:3.14.10-slim-bookworm@sha256:59f6892d5620527923071f2ae8c374f90a9208728b70ff6e72e80d75ae2dc8ff
 COPY --from=uv /uv /usr/local/bin/uv
 COPY --chmod=0555 containers/runner-lock/seed-and-compile.sh /usr/local/bin/nmrpeak-lock-compile
 
-ENTRYPOINT ["nmrpeak-lock-compile", "--default-index", "https://pypi.org/simple", "--python-version", "3.12.16", "--python-platform", "x86_64-manylinux_2_28", "--only-binary", ":all:", "--no-cache", "--no-python-downloads", "--emit-index-url", "--generate-hashes"]
+ENTRYPOINT ["nmrpeak-lock-compile", "--default-index", "https://pypi.org/simple", "--python-version", "3.14.10", "--python-platform", "x86_64-manylinux_2_28", "--only-binary", ":all:", "--no-cache", "--no-python-downloads", "--emit-index-url", "--generate-hashes"]

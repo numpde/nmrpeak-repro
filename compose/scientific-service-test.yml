@@ -34,7 +34,7 @@ x-fixture: &fixture
       bind: {create_host_path: false}
     - fixture-state:/fixture-state
     - fixture-config:/fixture-config
-    - fixture-frozen:/fixture-frozen
+    - fixture-interpreter:/fixture-interpreter
     - fixture-ipc:/fixture-ipc
   labels:
     io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
@@ -48,11 +48,9 @@ services:
     extends: {service: fixture}
     user: "0:0"
     cap_add: [CHOWN]
-    command: [initialize, --provider-ref, "${SCIENTIFIC_TEST_PROVIDER_REF:?set isolated provider}"]
-    volumes:
-      - provider-identity-lock:/fixture-identity
-      - provider-journal:/fixture-journal
+    command: [initialize]
   provider:
+    image: ${PROVIDER_IMAGE_REF:?set exact qualified image}
     restart: "no"
     network_mode: service:fixture
     volumes:
@@ -61,16 +59,21 @@ services:
         target: /run/config/nmrpeak-provider
         read_only: true
       - type: volume
-        source: fixture-frozen
-        target: /run/nmrpeak-provider/frozen
+        source: fixture-interpreter
+        target: /run/interpreter/nmrpeak-provider
         read_only: true
       - type: volume
         source: fixture-ipc
-        target: /fixture-ipc
+        target: /run/nmr-api-proxy
+        read_only: true
+      - type: volume
+        source: fixture-ipc
+        target: /run/nmr-api-outbox
         read_only: true
     labels:
       io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
   hf-runner:
+    image: ${HF_RUNNER_IMAGE_REF:?set exact qualified image}
     restart: "no"
     cpus: 4
     mem_limit: 12g
@@ -79,6 +82,7 @@ services:
     labels:
       io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
   chf-runner:
+    image: ${CHF_RUNNER_IMAGE_REF:?set exact qualified image}
     restart: "no"
     cpus: 4
     mem_limit: 12g
@@ -88,12 +92,11 @@ services:
       io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
 
 volumes:
-  provider-identity-lock:
-    external: false
-    labels:
-      io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
-  provider-journal:
-    external: false
+  hf-checkpoint:
+    name: ${HF_CHECKPOINT_VOLUME:?set admitted HF checkpoint}
+  chf-checkpoint:
+    name: ${CHF_CHECKPOINT_VOLUME:?set admitted CHF checkpoint}
+  provider-lifetime:
     labels:
       io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
   hf-session:
@@ -108,7 +111,7 @@ volumes:
   fixture-config:
     labels:
       io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
-  fixture-frozen:
+  fixture-interpreter:
     labels:
       io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
   fixture-ipc:

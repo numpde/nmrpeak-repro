@@ -77,7 +77,7 @@ class ImageWheelReportTests(unittest.TestCase):
         scientific = self.source / PROFILES["scientific"][0]
         scientific.parent.mkdir(parents=True)
         scientific.write_text(
-            f"example-pkg @ https://download.pytorch.org/whl/cpu/{self.wheel.name} "
+            f"example-pkg @ https://download-r2.pytorch.org/whl/cpu/{self.wheel.name} "
             f"--hash=sha256:{sha256(self.wheel.read_bytes()).hexdigest()}\n"
         )
         for profile in ("native", "scientific"):
@@ -91,7 +91,7 @@ class ImageWheelReportTests(unittest.TestCase):
         scientific = self.source / PROFILES["scientific"][0]
         scientific.parent.mkdir(parents=True)
         scientific.write_text(
-            f"example-pkg @ https://download.pytorch.org/whl/cpu/{self.wheel.name} "
+            f"example-pkg @ https://download-r2.pytorch.org/whl/cpu/{self.wheel.name} "
             f"--hash=sha256:{sha256(self.wheel.read_bytes()).hexdigest()}\n"
         )
         digest = sha256(scientific.read_bytes()).hexdigest()
@@ -112,7 +112,7 @@ class ImageWheelReportTests(unittest.TestCase):
         scientific.parent.mkdir(parents=True)
         digest = sha256(wheel.read_bytes()).hexdigest()
         scientific.write_text(
-            "torch @ https://download.pytorch.org/whl/cpu/torch-2.3.0%2Bcpu-py3-none-any.whl"
+            "torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.3.0%2Bcpu-py3-none-any.whl"
             f"#sha256={digest} --hash=sha256:{digest}\n"
         )
         result = self.run_report("scientific", [sha256(scientific.read_bytes()).hexdigest()])

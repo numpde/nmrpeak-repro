@@ -38,7 +38,7 @@ def main():
             "--terminate-seconds", str(native_policy.TERMINATE_SECONDS),
             "--kill-seconds", str(native_policy.KILL_SECONDS),
             "--cleanup-seconds", str(native_policy.CLEANUP_SECONDS), "--",
-            "/usr/local/bin/python3.12", "-m", options.science_module, *options.science_arguments,
+            "/usr/local/bin/python", "-m", options.science_module, *options.science_arguments,
         ])
     finally:
         os.close(parent)

@@ -96,7 +96,7 @@ read -r report_helper_hash _ < <(sha256sum -- "$scratch/report.py")
 readonly report_input="$scratch/report-input"
 install -d -m 0755 -- "$report_input" "$report_input/dependencies"
 chmod 0711 -- "$scratch"
-readonly base='docker.io/library/python:3.12.16-slim-bookworm@sha256:623674a14ef93d052bb9b0de4dbf5f28eb578a35263838941cc8aa43213c1487'
+readonly base='docker.io/library/python:3.14.10-slim-bookworm@sha256:59f6892d5620527923071f2ae8c374f90a9208728b70ff6e72e80d75ae2dc8ff'
 base_id="$(docker image inspect "$base" --format '{{.Id}}')" ||
     fail 'the pinned Python base image must already exist on the selected Docker engine'
 [[ "$base_id" =~ ^sha256:[0-9a-f]{64}$ ]] || fail 'the pinned Python base image has an invalid Docker identity'

@@ -170,9 +170,9 @@ class ProductInputTests(unittest.TestCase):
             with self.subTest(reason=reason, raw=raw[:30]):
                 self.assert_rejected(raw, reason)
 
-    def test_deeply_nested_json_is_a_safe_rejection(self) -> None:
+    def test_deeply_nested_valid_array_is_rejected_as_product_structure(self) -> None:
         raw = ("[" * 10_000 + "]" * 10_000).encode("ascii")
-        self.assert_rejected(raw, InputRejectionReason.INVALID_JSON)
+        self.assert_rejected(raw, InputRejectionReason.INVALID_STRUCTURE)
 
     def test_invalid_utf8_retains_the_decoder_failure(self) -> None:
         with self.assertRaises(InputRejected) as raised:

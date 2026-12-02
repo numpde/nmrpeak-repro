@@ -13,6 +13,7 @@ import tomllib
 
 from .failure_contract import (
     PreparationFailurePolicy,
+    ProviderFailureCode,
     PreparationFailureRule,
     PublishedPreparationFailure,
     ReportedFailurePublication,
@@ -62,6 +63,7 @@ def _parse_rule(kind: FailureKind, value: object) -> PreparationFailureRule:
         # Every classified kind in this table is terminal by construction.
         raise ValueError(f"determinate failure [{kind.value}] must publish")
 
+    ProviderFailureCode(value.get("failure_code"))
     fixed = {"submit_failure_to_api", "failure_code", "failure_message"}
     reported = {
         "submit_failure_to_api",

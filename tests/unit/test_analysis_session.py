@@ -20,7 +20,7 @@ from provider_core.validation.upstream.nmr.v1.job_input import FeedInputFacts, V
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.canonical_json import canonical_json_bytes
 from nmrpeak_provider.interpreter import InterpreterUnavailable, InterpreterUnavailableReason
-from nmrpeak_provider.product_result import canonical_result_bytes
+from nmrpeak_provider.product_result import RESULT_SCHEMA_ID, canonical_result_bytes
 from tests.fakes.scientific_service import scientific_lane
 from tests.fakes.interpreter_values import HF_VALUE, VALUE
 ATTEMPT_REF = "execution_attempt:sha256:" + "2" * 64
@@ -100,7 +100,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                         else:
                             outcome = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
                             self.assertIsInstance(outcome, AnalysisFailure)
-                            self.assertEqual(outcome.code, "scientific_not_started")
+                            self.assertEqual(outcome.code.value, "scientific_not_started")
                     self.assertEqual(calls(witness, "prepared"), [])
                     self.assertEqual(calls(witness, "generated"), [])
                 finally:
@@ -279,7 +279,8 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(handle, PreparedAnalysis)
             outcome = await owner.execute(handle, report_condition=phase_reporter())
             self.assertIsInstance(outcome, AnalysisSuccess)
-            self.assertEqual(outcome.content, canonical_result_bytes(["CCO"], configured.result_facts))
+            self.assertEqual(outcome.result.format, RESULT_SCHEMA_ID)
+            self.assertEqual(outcome.result.content, canonical_result_bytes(["CCO"], configured.result_facts))
             translator.validate_freeform_input_async.assert_awaited_once()
         finally:
             await owner.retire()

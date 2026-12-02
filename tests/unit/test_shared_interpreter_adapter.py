@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from provider_core.conversation import ConversationRetirementFailed
-from nmrpeak_provider.input_interpreter import InputInterpreter
+from nmrpeak_provider.input_interpreter import InputInterpreter, InterpretationSession
 from nmrpeak_provider.interpreter import InterpreterUnavailable
 from nmrpeak_provider.interpreter_policy import InterpreterPolicy
 from nmrpeak_provider.lifecycle_lane import HF_LIFECYCLE_LANE
@@ -53,6 +53,32 @@ class Factory:
 
 
 class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_one_settings_owner_creates_independent_attempt_conversations(self):
+        model = Factory("first", reply("submit_interpretation", {"value": HF_VALUE}))
+        with patch("nmrpeak_provider.input_interpreter.endpoint_factories", return_value=(model,)):
+            configured = InputInterpreter((SimpleNamespace(configuration_id="first", api_key="key-one"),),
+                                          InterpreterPolicy(interpretation_timeout_seconds=30))
+        self.assertEqual([], model.requests)
+        conversations = []
+        for source in (b"First source", b"Second source"):
+            session = configured.new_session()
+            accepted = object()
+            try:
+                result = await session.validate_freeform_input_async(
+                    source=source, lane=HF_LIFECYCLE_LANE, validate_input=AsyncMock(return_value=accepted),
+                    execution_attempt_ref="attempt")
+                self.assertIs(result, accepted)
+                self.assertTrue(session._shared.retirement_confirmed)
+                conversations.append(session._shared)
+            finally:
+                await session.retire()
+                await session.join()
+        self.assertIsNot(conversations[0], conversations[1])
+        self.assertEqual(2, len(model.requests))
+        self.assertNotIn("First source", json.dumps(model.requests[1]))
+        self.assertIn("Second source", json.dumps(model.requests[1]))
+        self.assertEqual(("key-one",), configured.diagnostic_secrets)
+
     async def test_diagnostic_failure_does_not_mask_scientific_failure(self):
         first = Factory("first", reply("report_interpretation_problem", {"message": "Private claim."}))
         second = Factory("second", reply("submit_interpretation", {"value": HF_VALUE}))
@@ -75,7 +101,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
         await session.join()
 
     async def test_cancelled_original_retains_independent_failure_across_reobservation(self):
-        session = InputInterpreter((), InterpreterPolicy(interpretation_timeout_seconds=30)).new_session()
+        session = InterpretationSession(SimpleNamespace(diagnostic_secrets=()))
         failure = RuntimeError("independent transport failure")
 
         async def operation():
@@ -163,10 +189,13 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
         session = configured.new_session()
         accepted = object()
         validate = AsyncMock(return_value=accepted)
-        with self.assertRaises(ConversationRetirementFailed):
+        with self.assertRaises(ExceptionGroup) as caught:
             await session.validate_freeform_input_async(
                 source=b"A source", lane=HF_LIFECYCLE_LANE, validate_input=validate,
                 execution_attempt_ref="attempt")
+        self.assertEqual(2, len(caught.exception.exceptions))
+        self.assertTrue(all(isinstance(error, ConversationRetirementFailed)
+                            for error in caught.exception.exceptions))
         self.assertIs(session._shared.accepted_result.value, accepted)
         validate.assert_awaited_once()
         model.fail_retirement = False

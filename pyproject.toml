@@ -6,11 +6,11 @@ build-backend = "setuptools.build_meta"
 name = "nmrpeak-provider-core"
 version = "0.1.0"
 description = "NMRPeak NMR API provider runtime"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
     "cryptography==50.0.0",
     "httpx==0.28.1",
-    "provider-core[api]==0.7.4",
+    "provider-core[api]==0.12.3",
 ]
 
 [tool.setuptools.packages.find]
@@ -19,3 +19,7 @@ include = ["nmrpeak_provider"]
 
 [tool.setuptools.package-data]
 nmrpeak_provider = ["prompts/*.md", "policies/*.toml"]
+
+[tool.wheelhouse.sources.nmr-diagnostics]
+wheel = "https://github.com/numpde/nmr-provider-tools/releases/download/nmr-diagnostics-v0.1.1/nmr_diagnostics-0.1.1-py3-none-any.whl"
+sha256 = "ed3bb50ee332efb54a0feb9ef139f9351ffe51ddaf774fe1261f852f9c7d8d68"

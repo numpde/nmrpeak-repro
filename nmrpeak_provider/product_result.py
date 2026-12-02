@@ -12,6 +12,24 @@ from .product_decode import CHF_DECODE_POLICY, HF_DECODE_POLICY, DecodePolicy
 
 
 RESULT_SCHEMA_ID = "nmrpeak.structure_candidates.result.v1"
+
+class ResultBytesCodec:
+    """Freeze the bytes admitted by canonical_result_bytes without re-encoding."""
+
+    format = RESULT_SCHEMA_ID
+    value_type = bytes
+
+    def encode(self, value: bytes) -> bytes:
+        if type(value) is not bytes:
+            raise TypeError("NMRPeak result must be encoded bytes")
+        return value
+
+    def decode(self, payload: bytes) -> bytes:
+        return self.encode(payload)
+
+
+RESULT_CODEC = ResultBytesCodec()
+
 _DECODE_POLICIES = (HF_DECODE_POLICY, CHF_DECODE_POLICY)
 MAX_CANDIDATES = max(policy.beam_size for policy in _DECODE_POLICIES)
 MAX_GENERATED_TOKENS = max(

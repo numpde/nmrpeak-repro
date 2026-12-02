@@ -11,7 +11,7 @@ import unittest
 
 class ProviderCoreInstallationTests(unittest.TestCase):
     def test_supported_python_imports_the_released_sdk_from_installed_dependencies(self):
-        self.assertGreaterEqual(sys.version_info[:2], (3, 12))
+        self.assertGreaterEqual(sys.version_info[:2], (3, 14))
         installed = distribution("provider-core")
         lock = (Path(__file__).resolve().parents[2] / "dependencies/provider-core-api.lock").read_text()
         pins = re.findall(r"^provider-core==([^\s\\]+)", lock, re.MULTILINE)

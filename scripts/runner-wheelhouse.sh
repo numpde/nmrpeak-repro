@@ -20,7 +20,14 @@ readonly wheelhouse
 source "$repo_root/scripts/network-interface.sh"
 require_local_docker
 docker() { command docker --host "$NMRPEAK_DOCKER_HOST" "$@"; }
-readonly base='docker.io/library/python:3.12.16-slim-bookworm@sha256:623674a14ef93d052bb9b0de4dbf5f28eb578a35263838941cc8aa43213c1487'
+if [[ "$target" == benchmark-cu128 ]]; then
+    base='docker.io/library/python:3.12.16-slim-bookworm@sha256:623674a14ef93d052bb9b0de4dbf5f28eb578a35263838941cc8aa43213c1487'
+    installer_recipe=containers/benchmark/Dockerfile
+else
+    base='docker.io/library/python:3.14.10-slim-bookworm@sha256:59f6892d5620527923071f2ae8c374f90a9208728b70ff6e72e80d75ae2dc8ff'
+    installer_recipe=containers/provider/Dockerfile
+fi
+readonly base installer_recipe
 base_id="$(docker image inspect "$base" --format '{{.Id}}')" || fail 'the pinned Python base image must already exist on the selected engine'
 [[ "$base_id" =~ ^sha256:[0-9a-f]{64}$ ]] || fail 'the pinned Python base image has an invalid Docker identity'
 
@@ -64,6 +71,16 @@ else
     profiles=(native scientific)
 fi
 git -C "$repo_root" show "$revision:dependencies/provider-core-source.txt" >"$scratch/native-source.txt"
+git -C "$repo_root" show "$revision:pyproject.toml" >"$scratch/project.toml"
+"$python" - "$scratch/project.toml" >"$scratch/sdk-sources" <<'PYTHON'
+import pathlib, sys, tomllib
+sources = tomllib.loads(pathlib.Path(sys.argv[1]).read_text())["tool"]["wheelhouse"]["sources"]
+for source in sources.values():
+    print(source["wheel"] + "#sha256=" + source["sha256"])
+PYTHON
+mapfile -t sdk_sources < "$scratch/sdk-sources"
+sdk_source_arguments=()
+for source in "${sdk_sources[@]}"; do sdk_source_arguments+=(--source "$source"); done
 chmod 0644 -- "$scratch"/*.lock "$scratch/native-source.txt"
 native_source="$("$python" -c '
 import re, sys
@@ -83,7 +100,7 @@ print(urls[0] + "#sha256=" + hashes[0])
 # Build only the committed SDK installer closure before pip-based reports.
 mkdir -p "$scratch/installer-context"
 git -C "$repo_root" archive "$revision" \
-    containers/provider/Dockerfile containers/provider/Dockerfile.dockerignore \
+    "$installer_recipe" "$installer_recipe.dockerignore" \
     make/bootstrap/acquisition/acquisition_tool/installer make/bootstrap/acquisition/type_requirements.py | tar -x -C "$scratch/installer-context"
 source "$repo_root/make/bootstrap/acquisition/tools/inference_native.sh"
 inference_retirement_confirmed=true
@@ -94,7 +111,7 @@ installer_status=0
 if inference_native 'installer image build' untimed stdio \
     docker --host "$NMRPEAK_DOCKER_HOST" build \
     --platform linux/amd64 --pull=false --network none --target installer \
-    --iidfile "$scratch/installer.id" --file "$scratch/installer-context/containers/provider/Dockerfile" \
+    --iidfile "$scratch/installer.id" --file "$scratch/installer-context/$installer_recipe" \
     "$scratch/installer-context"; then :; else installer_status=$?; fi
 [[ -z "$inference_diagnostic" ]] || printf '%s' "$inference_diagnostic" >&2
 if [[ "$installer_status" != 0 ]]; then
@@ -210,10 +227,10 @@ run_network_worker() {
 for profile in "${profiles[@]}"; do
     if [[ "$profile" == native ]]; then
         lock="$scratch/native.lock"
-        locate_arguments=(--index-url https://pypi.org/simple --source "$native_source")
+        locate_arguments=(--index-url https://pypi.org/simple --source "$native_source" "${sdk_source_arguments[@]}")
     elif [[ "$profile" == api ]]; then
         lock="$scratch/api.lock"
-        locate_arguments=(--index-url https://pypi.org/simple --source "$native_source")
+        locate_arguments=(--index-url https://pypi.org/simple --source "$native_source" "${sdk_source_arguments[@]}")
     elif [[ "$profile" == consumer ]]; then
         lock="$scratch/consumer.lock"
         locate_arguments=(--index-url https://pypi.org/simple)

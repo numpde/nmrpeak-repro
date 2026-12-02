@@ -1,10 +1,16 @@
 [project]
 name = "nmrpeak-family-runtime"
 version = "0"
-requires-python = "==3.12.*"
+requires-python = ">=3.12,<3.15"
+# Each maintained compiler selects its exact Python version.
 dependencies = [
-    # Exact direct dependencies for the pinned generation path and for modules
-    # NMRPeak imports before the worker reaches that path.
+    "tqdm==4.66.3",
+    "transformers==4.55.4",
+]
+
+[dependency-groups]
+# Preserve the existing benchmark stack independently of the CPU ABI migration.
+benchmark-cu128 = [
     "lmdb==1.5.1",
     "matplotlib==3.8.4",
     "numpy==1.26.4",
@@ -13,14 +19,21 @@ dependencies = [
     "scikit-learn==1.5.0",
     "scipy==1.11.4",
     "smirk==0.1.0",
-    "tqdm==4.66.3",
-    "transformers==4.55.4",
-]
-
-[dependency-groups]
-benchmark-cu128 = [
     "torch @ https://download.pytorch.org/whl/cu128/torch-2.10.0%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=628e89bd5110ced7debee2a57c69959725b7fbc64eab81a39dd70e46c7e28ba5",
 ]
 cpu-x86_64 = [
-    "torch @ https://download.pytorch.org/whl/cpu/torch-2.3.0%2Bcpu-cp312-cp312-linux_x86_64.whl#sha256=a8982e52185771591dad577a124a7770f72f288f8ae5833317b1e329c0d2f07e",
+    # Fixed transitive versions for the CPU candidate; benchmark lock stays frozen.
+    "certifi==2026.10.18",
+    "filelock==4.2.1",
+    "pillow==13.0.0",
+    "urllib3==2.8.0",
+    "lmdb==1.7.5",
+    "matplotlib==3.10.5",
+    "numpy==2.3.2",
+    "pandas==2.3.3",
+    "rdkit==2025.3.4",
+    "scikit-learn==1.7.2",
+    "scipy==1.16.1",
+    "smirk==0.2.0",
+    "torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.13.0%2Bcpu-cp314-cp314-manylinux_2_28_x86_64.whl#sha256=d20fa53ee744502fa4c69818a720b05ca0d37abd055d4f6e66cae155114bc691",
 ]

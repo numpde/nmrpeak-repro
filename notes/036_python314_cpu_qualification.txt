@@ -1,0 +1,41 @@
+Python 3.14 CPU / SDK 0.12.3 qualification
+========================================
+
+The CPU candidate adopts the released SDK 0.12.3 on Python 3.14.10, with
+InterpreterSettings owning model conversations and retirement recovery. The
+provider maps its existing TOML intervals into the current JobService contract
+and keeps one active scientific Attempt. Success uses EncodedPayload over the
+existing canonical result bytes. Failures use the provider's closed ErrorCode
+vocabulary and SDK-owned typed diagnostics, retaining scientific outcome,
+original causes, bounded private facts and the no-recalculation boundary.
+
+The CPU and benchmark groups now declare their independent numerical pins.
+The benchmark's effective requirements, CUDA lock, Dockerfile and host runner
+remain unchanged. CPU-only ABI upgrades are recorded in the family intent and
+its maintained compiled lock. The CPU wheel selector and installer use Python
+3.14; the benchmark selector/installer still use Python 3.12.
+
+Transformers 4.55.4 remains advisory-bearing. Every available CPython 3.14 Smirk
+release requires Transformers<5. Independent review of the maintained workload
+found local pinned BART configuration, direct model construction, a hash-verified
+fixed checkpoint and repository-owned generate_. It does not invoke the affected
+Trainer, conversion, remote pretrained/custom-generation or save APIs. This is
+workload-specific admission, not a claim that the dependency has no advisories.
+The weights_only=False checkpoint load still depends on authenticated checkpoint
+provenance. Advisory-fixed certifi, filelock, Pillow and urllib3 were selected
+for the CPU lock; no unsupported dependency override was used.
+
+Source-stage proof: 271 unit, 121 repository, 6 HTTP contract and 4 interpreter
+integration tests passed. These include the original accepted-request cleanup
+failure/retry test, no repeated scientific validation/calculation, exact result
+bytes, bounded diagnostics, secret absence, and rootless private-input ownership.
+The isolated scientific harness was ported to current static Compose and shared
+socket/configuration owners while retaining all six original oracle cases.
+
+The numerical gate is still pending at this commit: build the exact provider,
+HF and CHF candidate images, verify installed source/SDK identity, then pass all
+six unchanged scientific-service comparisons. No CPU activation is claimed here.
+The pre-build live image identities were inspected and their tags retained.
+ProArt services and CUDA work have not been changed.
+
+Qualification records: tmp/20261202-173036-274233_qualification.in-progress/

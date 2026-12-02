@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 FROM scratch AS wheel_inputs
 COPY wheels/ /
-FROM docker.io/library/python:3.12.16-slim-bookworm@sha256:623674a14ef93d052bb9b0de4dbf5f28eb578a35263838941cc8aa43213c1487 AS installer
+FROM docker.io/library/python:3.14.10-slim-bookworm@sha256:59f6892d5620527923071f2ae8c374f90a9208728b70ff6e72e80d75ae2dc8ff AS installer
 WORKDIR /opt/provider-tools/installer
 COPY make/bootstrap/acquisition/type_requirements.py type_requirements.py
 COPY make/bootstrap/acquisition/acquisition_tool/installer/tools/ tools/

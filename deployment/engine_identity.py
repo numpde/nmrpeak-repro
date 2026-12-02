@@ -80,7 +80,7 @@ def project_uids(endpoint: str, image: str, uids: tuple[int, ...], *, inverse: b
     evidence = Path(mkdtemp(prefix="nmrpeak-identity-"))
     receipt = evidence / "retired"
     arguments = [
-        "--endpoint", endpoint, "--image", image, "--interpreter", "/usr/local/bin/python3.12",
+        "--endpoint", endpoint, "--image", image, "--interpreter", "/usr/local/bin/python",
         "--user-uid", "65532", "--user-gid", "65532", "--memory-bytes", "33554432",
         "--pids-limit", "4", "--nano-cpus", "250000000", "--retired-receipt", str(receipt),
     ]

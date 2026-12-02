@@ -53,12 +53,12 @@ build_runner() (
         nmrpeak_chf_v1)
             readonly image_repository="numpde/nmrpeak-chf-runner"
             readonly contract_id="nmrpeak.contribution.chf.v1"
-            readonly entrypoint='["/usr/local/bin/python3.12","-P","-m","nmrpeak_provider.native_launcher","nmrpeak_chf_v1","provider_core.process_worker"]'
+            readonly entrypoint='["/usr/local/bin/python","-P","-m","nmrpeak_provider.native_launcher","nmrpeak_chf_v1","provider_core.process_worker"]'
             ;;
         nmrpeak_hf_v1)
             readonly image_repository="numpde/nmrpeak-hf-runner"
             readonly contract_id="nmrpeak.contribution.hf.v1"
-            readonly entrypoint='["/usr/local/bin/python3.12","-P","-m","nmrpeak_provider.native_launcher","nmrpeak_hf_v1","provider_core.process_worker"]'
+            readonly entrypoint='["/usr/local/bin/python","-P","-m","nmrpeak_provider.native_launcher","nmrpeak_hf_v1","provider_core.process_worker"]'
             ;;
         benchmark)
             readonly image_repository='nmrpeak-repro/benchmark'
@@ -132,7 +132,11 @@ build_runner() (
         PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$repo_root" "$python" -m repository_checks.nmrpeak_lock \
             "$context" benchmark-cu128 "$context/containers/benchmark/requirements.lock"
     fi
-    readonly base='docker.io/library/python:3.12.16-slim-bookworm@sha256:623674a14ef93d052bb9b0de4dbf5f28eb578a35263838941cc8aa43213c1487'
+    if [[ "$runner" == benchmark ]]; then
+        readonly base='docker.io/library/python:3.12.16-slim-bookworm@sha256:623674a14ef93d052bb9b0de4dbf5f28eb578a35263838941cc8aa43213c1487'
+    else
+        readonly base='docker.io/library/python:3.14.10-slim-bookworm@sha256:59f6892d5620527923071f2ae8c374f90a9208728b70ff6e72e80d75ae2dc8ff'
+    fi
     base_id="$(docker image inspect "$base" --format '{{.Id}}')" || fail 'the pinned Python base image must already exist on the selected Docker engine'
     [[ "$base_id" =~ ^sha256:[0-9a-f]{64}$ ]] || fail 'the pinned Python base image has an invalid Docker identity'
     printf '%s\n' "$base_id" >"$tmp/base.id"

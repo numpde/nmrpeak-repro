@@ -12,6 +12,7 @@ from hashlib import sha256
 from unittest.mock import patch
 
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess
+from nmr_diagnostics import DiagnosticCodec, Sensitivity, render
 from provider_core.attempt_record import MAX_EVIDENCE_BYTES
 from provider_core.hosting import CleanupObservation, Failure, Outcome, ResultConsumption, ResultState, settle_cleanup
 
@@ -19,12 +20,31 @@ from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.canonical_json import canonical_json_bytes
 from nmrpeak_provider.nmrpeak_science import GeneratedCandidates, NmrpeakContribution
 from nmrpeak_provider.product_result import (
-    MAX_CANDIDATES, MAX_GENERATED_BYTES, RunnerResultRejected,
+    MAX_CANDIDATES, MAX_GENERATED_BYTES, RESULT_SCHEMA_ID, RunnerResultRejected,
     RunnerResultRejectionReason, canonical_result_bytes,
 )
 from tests.fakes.interpreter_values import HF_VALUE, VALUE
 from tests.fakes.scientific_service import scientific_lane
 from tests.unit.test_analysis_session import admission, interpreter, phase_reporter, session
+
+
+def diagnostic(outcome):
+    return DiagnosticCodec().decode(outcome.evidence.content)
+
+
+def rendered_diagnostic(outcome):
+    return render(diagnostic(outcome), allowed=frozenset({Sensitivity.PUBLIC, Sensitivity.OPERATOR}))
+
+
+def diagnostic_error_types(node):
+    found = []
+    pending = [node]
+    while pending:
+        current = pending.pop()
+        found.append(current.error_type)
+        pending.extend(child for child in (current.cause, current.context) if child is not None)
+        pending.extend(current.children)
+    return found
 
 
 class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -42,22 +62,22 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
                         prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
                         outcome = await asyncio.wait_for(owner.execute(prepared, report_condition=phase_reporter()), 5)
                         self.assertIsInstance(outcome, AnalysisFailure)
-                        self.assertEqual(outcome.code, "result_reporting_failed")
+                        self.assertEqual(outcome.code.value, "result_reporting_failed")
+                        captured = diagnostic(outcome)
+                        evidence = rendered_diagnostic(outcome)
+                        encoded_evidence = outcome.evidence.content.decode("utf-8")
                         self.assertLessEqual(len(outcome.evidence.content), MAX_EVIDENCE_BYTES)
-                        self.assertNotIn(sensitive_text, outcome.evidence.content.decode())
-                        self.assertIn("[redacted]", outcome.evidence.content.decode())
-                        evidence = json.loads(outcome.evidence.content)
-                        self.assertEqual(evidence["science"]["outcome"], "succeeded")
-                        self.assertEqual(evidence["science"]["result_state"], ResultState.ENCODING_FAILED.value)
-                        projected = evidence["science"]["failures"][0]
-                        self.assertEqual(projected["exception_type"], "ExceptionGroup")
-                        self.assertTrue(any(member["relationship"] == "group member"
-                                            and member["failure"]["exception_type"] == "RuntimeError"
-                                            for member in projected["relationships"]))
+                        self.assertNotIn(sensitive_text, encoded_evidence)
+                        self.assertEqual(captured.error_type, "DiagnosticError")
+                        self.assertIsNotNone(captured.cause)
+                        self.assertIn("ExceptionGroup", diagnostic_error_types(captured.cause))
+                        self.assertIn("RuntimeError", diagnostic_error_types(captured.cause))
+                        self.assertIn("['outcome', 'succeeded']", evidence)
+                        self.assertIn(f"['result_state', '{ResultState.ENCODING_FAILED.value}']", evidence)
                         self.assertNotIn("scientific_report_sha256", evidence)
                         self.assertFalse(offering.available)
                         print(json.dumps({"large_remote_failure": name, "protected_bytes": len(outcome.evidence.content),
-                                          "limit": MAX_EVIDENCE_BYTES, "science": evidence["science"]["outcome"]}), flush=True)
+                                          "limit": MAX_EVIDENCE_BYTES, "science": "succeeded"}), flush=True)
                     finally:
                         await owner.retire()
                     await offering.retire()
@@ -84,28 +104,30 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
                             prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
                             outcome = await asyncio.wait_for(owner.execute(prepared, report_condition=phase_reporter()), 5)
                             self.assertIsInstance(outcome, AnalysisFailure)
-                            self.assertEqual(outcome.code, "result_reporting_failed")
-                            evidence = json.loads(outcome.evidence.content)
-                            self.assertEqual(evidence["science"]["outcome"], "succeeded")
+                            self.assertEqual(outcome.code.value, "result_reporting_failed")
+                            evidence = rendered_diagnostic(outcome)
+                            self.assertIn("['outcome', 'succeeded']", evidence)
                             if boundary == "public_escape_expansion":
                                 self.assertIsInstance(offering.withdrawal_cause, RunnerResultRejected)
                                 self.assertIs(offering.withdrawal_cause.reason, RunnerResultRejectionReason.RESULT_TOO_LARGE)
                             if boundary == "sdk_one_over":
                                 self.assertEqual(len(payload), limit + 1)
-                                self.assertEqual(evidence["science"]["result_state"], ResultState.ENCODING_FAILED.value)
+                                self.assertIn(f"['result_state', '{ResultState.ENCODING_FAILED.value}']", evidence)
                                 self.assertNotIn("scientific_report_sha256", evidence)
-                                self.assertEqual(evidence["science"]["failures"][0]["exception_type"], "ValueError")
+                                self.assertIn("ValueError", diagnostic_error_types(diagnostic(outcome)))
                             else:
                                 self.assertLessEqual(len(payload), limit)
                                 if boundary == "sdk_exact_limit":
                                     self.assertEqual(len(payload), limit)
-                                self.assertEqual(evidence["science"]["result_state"], ResultState.AVAILABLE.value)
-                                self.assertEqual(evidence["scientific_report_sha256"], "sha256:" + sha256(payload).hexdigest())
+                                self.assertIn(f"['result_state', '{ResultState.AVAILABLE.value}']", evidence)
+                                expected_result_digest = "sha256:" + sha256(payload).hexdigest()
+                                self.assertIn(f"['scientific_report_sha256', '{expected_result_digest}']", evidence)
+                                self.assertEqual(outcome.evidence.schema_id, DiagnosticCodec.format)
                             self.assertFalse(offering.available)
                             print(json.dumps({"payload_boundary": boundary, "family": name,
                                               "encoded_bytes": len(payload), "limit": limit,
-                                              "science": evidence["science"]["outcome"],
-                                              "result_state": evidence["science"]["result_state"]}), flush=True)
+                                              "science_completed": "succeeded" in evidence,
+                                              "result_state": boundary}), flush=True)
                         finally:
                             await owner.retire()
                         self.assertEqual((witness / "generated").read_text().splitlines(), ["generated"])
@@ -120,9 +142,9 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
             prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
             outcome = await asyncio.wait_for(owner.execute(prepared, report_condition=phase_reporter()), 2)
             self.assertIsInstance(outcome, AnalysisFailure)
-            self.assertEqual(outcome.code, "result_reporting_failed")
+            self.assertEqual(outcome.code.value, "result_reporting_failed")
             self.assertIn("calculation completed", outcome.message)
-            self.assertEqual(json.loads(outcome.evidence.content)["science"]["outcome"], "succeeded")
+            self.assertIn("['outcome', 'succeeded']", rendered_diagnostic(outcome))
             self.assertTrue((witness / "encoding_entered").exists())
             self.assertTrue(offering.retirement_requested)
             self.assertIs(type(offering.withdrawal_cause), TimeoutError)
@@ -171,8 +193,8 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
             signal.pidfd_send_signal(descriptor, signal.SIGSTOP)
             outcome = await asyncio.wait_for(asyncio.shield(executing), 4)
             self.assertIsInstance(outcome, AnalysisFailure)
-            self.assertEqual(outcome.code, "result_reporting_failed")
-            self.assertEqual(json.loads(outcome.evidence.content)["science"]["outcome"], "succeeded")
+            self.assertEqual(outcome.code.value, "result_reporting_failed")
+            self.assertIn("['outcome', 'succeeded']", rendered_diagnostic(outcome))
             self.assertFalse(offering.available)
             self.assertEqual((witness / "generated").read_text().splitlines(), ["generated"])
         finally:
@@ -263,14 +285,19 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
                     acknowledged, instructions, report_condition=phase_reporter(),
                 ), 2)
                 self.assertIsInstance(outcome, AnalysisFailure)
-                self.assertEqual(outcome.code, "result_reporting_failed")
+                self.assertEqual(outcome.code.value, "result_reporting_failed")
                 self.assertIn("Generation did not start", outcome.message)
                 self.assertTrue(offering.retirement_requested)
                 self.assertFalse(offering.available)
-                evidence = json.loads(outcome.evidence.content)
-                self.assertEqual(evidence["science"]["outcome"], "succeeded")
+                evidence = rendered_diagnostic(outcome)
+                self.assertIn("['outcome', 'succeeded']", evidence)
                 if release_fails:
-                    self.assertEqual(evidence["reporting_failure"]["errno"], errno.EIO)
+                    failure = diagnostic(outcome)
+                    self.assertIsNotNone(failure.cause)
+                    self.assertEqual(failure.cause.error_type, "OSError")
+                    self.assertIn(f"['errno', {errno.EIO}]", render(
+                        failure.cause, allowed=frozenset({Sensitivity.OPERATOR}),
+                    ))
                 self.assertFalse((witness / "generated").exists())
             finally:
                 await owner.retire()
@@ -339,7 +366,8 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
             prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
             outcome = await owner.execute(prepared, report_condition=phase_reporter())
             self.assertIsInstance(outcome, AnalysisSuccess)
-            self.assertEqual(json.loads(outcome.content)["candidates"], [
+            self.assertEqual(outcome.result.format, RESULT_SCHEMA_ID)
+            self.assertEqual(json.loads(outcome.result.content)["candidates"], [
                 {"generated_smiles": ""}, {"generated_smiles": "CCO"}, {"generated_smiles": ""},
             ])
         finally:
@@ -356,7 +384,8 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
                         prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
                         outcome = await owner.execute(prepared, report_condition=phase_reporter())
                         self.assertIsInstance(outcome, AnalysisSuccess)
-                        self.assertEqual(outcome.content, canonical_result_bytes(["CCO"], configured.result_facts))
+                        self.assertEqual(outcome.result.format, RESULT_SCHEMA_ID)
+                        self.assertEqual(outcome.result.content, canonical_result_bytes(["CCO"], configured.result_facts))
                     finally:
                         await owner.retire()
                     self.assertTrue(offering.available)
@@ -372,7 +401,7 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
             prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
             outcome = await owner.execute(prepared, report_condition=phase_reporter())
             self.assertIsInstance(outcome, AnalysisFailure)
-            self.assertEqual(outcome.code, "result_reporting_failed")
+            self.assertEqual(outcome.code.value, "result_reporting_failed")
             self.assertIn("calculation completed", outcome.message)
             self.assertNotIn("\x00", outcome.message)
             self.assertFalse(offering.available)

@@ -26,7 +26,7 @@ class ProviderDiagnosticsTests(unittest.TestCase):
 
     def test_sdk_owned_reason_is_delegated_without_replacing_the_renderer(self):
         evidence = self.evidence(BindingDefinitionRejected('Selected binding does not exist.'))
-        self.assertEqual(evidence['message'], 'Selected binding does not exist.')
+        self.assertEqual('BindingDefinitionRejected: Selected binding does not exist.', evidence['message'])
 
     def test_unknown_local_exceptions_do_not_disclose_their_text(self):
         for error in (ValueError('private model text'), RuntimeError('private key material')):

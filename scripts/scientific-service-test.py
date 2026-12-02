@@ -70,10 +70,7 @@ class LocalServiceQualification:
         self.env.update({'SCIENTIFIC_TEST_OWNER': self.owner,
                          'SCIENTIFIC_TEST_PROVIDER_REF': 'provider:' + self.owner,
                          'IMAGE_PLATFORM': 'linux/amd64',
-                         'PROVIDER_RUNTIME_DIRECTORY': '/not-mounted',
-                         'FROZEN_GENERATION_PATH': '/not-mounted',
-                         'PROVIDER_IDENTITY_LOCK_VOLUME': self.owner + '-identity',
-                         'PROVIDER_JOURNAL_VOLUME': self.owner + '-journal'})
+                         })
         records = json.loads(args.images.read_text())
         if type(records) is not dict or set(records) != {'parent', 'hf', 'chf'}:
             raise ValueError('Installation receipt must select exactly parent, HF and CHF')
@@ -141,7 +138,7 @@ class LocalServiceQualification:
         selected.write_text(json.dumps(selection, sort_keys=True) + '\n'); selected.chmod(0o444)
         self.env['SCIENTIFIC_TEST_SELECTION'] = str(selected)
         self.compose = [*self.docker, 'compose', '--env-file', '/dev/null', '-p', self.owner,
-            '-f', str(self.repo / 'compose/provider.yml'), '-f', str(self.repo / 'compose/scientific-service-test.yml')]
+            '-f', str(self.repo / 'compose/provider.yaml'), '-f', str(self.repo / 'compose/scientific-service-test.yml')]
         if (self.handoff_family is not None or self.delivery_family is not None
                 or self.active_fault is not None or self.idle_fault is not None):
             helper = snapshot / 'tests/installed/handoff_fault.py'

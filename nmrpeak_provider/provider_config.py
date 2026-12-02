@@ -5,7 +5,6 @@ import math
 from pathlib import Path
 import tomllib
 
-from provider_core.job_service import JobServicePolicy
 from provider_core.shared_grants import SharedGrants
 
 from .interpreter_policy import InterpreterPolicy
@@ -21,6 +20,24 @@ CHF_SOCKET_PATH = "/run/nmrpeak-provider/chf/session.sock"
 
 class ProviderConfigurationRejected(ValueError):
     """The selected deployment cannot safely compose this scientific service."""
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessPolicy:
+    """Keep the deployment's process intervals in their original TOML shape."""
+
+    feed_seconds: float
+    hello_seconds: float
+    observation_seconds: float
+    recovery_seconds: float
+    retry_max_seconds: float
+    settle_seconds: float
+
+    def __post_init__(self) -> None:
+        for value in (self.feed_seconds, self.hello_seconds, self.observation_seconds,
+                      self.recovery_seconds, self.retry_max_seconds, self.settle_seconds):
+            if type(value) not in {int, float} or not math.isfinite(value) or value <= 0:
+                raise ProviderConfigurationRejected("process intervals must be positive finite seconds")
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,7 +62,7 @@ class RunnerDeadlines:
 class ProviderPolicy:
     api: dict
     shared: SharedGrants
-    process: JobServicePolicy
+    process: ProcessPolicy
     runner: RunnerDeadlines
     interpreter: InterpreterPolicy
     generations: dict[str, str]
@@ -67,6 +84,6 @@ def decode_provider_config(raw: bytes) -> ProviderPolicy:
         raise ProviderConfigurationRejected("shared must match the checked-in nmr-api-delivery socket grants and group 1000")
     return ProviderPolicy(
         api=document["api"], shared=shared,
-        process=JobServicePolicy(**document["process"]), runner=runner,
+        process=ProcessPolicy(**document["process"]), runner=runner,
         interpreter=InterpreterPolicy(**document["interpreter"]), generations=generations,
     )

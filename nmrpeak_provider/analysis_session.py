@@ -14,6 +14,8 @@ from provider_core.attempt_record import MAX_EVIDENCE_BYTES, ProtectedEvidence
 from provider_core.contribution import NoInput
 from provider_core.contribution_errors import ScientificRejection
 from provider_core.diagnostics import failure_evidence_json
+from provider_core.payload import EncodedPayload
+from nmr_diagnostics import DiagnosticError, Sensitive, Sensitivity, sensitivity
 from provider_core.hosting import DispatchState, NotAdmitted, Outcome, ResultConsumption, ResultState, StartDeadlineExpired, settle_cleanup
 from provider_core.interpreter import ModelWindowExpired
 from provider_core.process_wire import RemoteScienceError
@@ -22,12 +24,12 @@ from provider_core.task_boundary import contain_task_exit
 
 from .canonical_json import canonical_json_bytes
 from .diagnostic_text import diagnostic_text
-from .failure_contract import ClassifiedPreparationFailure, FailureContractError
+from .failure_contract import ClassifiedPreparationFailure, FailureContractError, ProviderFailureCode
 from .input_issue_message import render_candidate_token_rejection, render_direct_scientific_rejection, render_source_issue
 from .nmrpeak_science import NmrpeakContribution
 from .preparation_failure_policy import FailureKind
 from .product_input import InputRejected, is_structured_source, parse_job_input
-from .product_result import RESULT_SCHEMA_ID, HF_RESULT_IDENTITY, CHF_RESULT_IDENTITY, ProviderResultFacts, canonical_result_bytes
+from .product_result import RESULT_CODEC, HF_RESULT_IDENTITY, CHF_RESULT_IDENTITY, ProviderResultFacts, canonical_result_bytes
 from .scientific_contract import HF_SCIENTIFIC_CONTRACT_ID, CHF_SCIENTIFIC_CONTRACT_ID
 from .text_provenance import ProviderDiagnosticText
 
@@ -319,7 +321,7 @@ class NmrpeakAnalysisSession:
                 generated.checkpoint_ref, generated.image_input_ref,
             )
             result = canonical_result_bytes(list(generated.smiles), facts)
-            outcome = AnalysisSuccess(RESULT_SCHEMA_ID, result, self._evidence(
+            outcome = AnalysisSuccess(result=EncodedPayload(codec=RESULT_CODEC, value=result), evidence=self._evidence(
                 "result", candidate_sha256=self._candidate_digest,
                 result_sha256="sha256:" + sha256(result).hexdigest(),
             ))
@@ -370,18 +372,15 @@ class NmrpeakAnalysisSession:
         if (self._observation is not None
                 and (isinstance(self._observation, NotAdmitted) or not _permits_model_reuse(self._observation))):
             self.offering.withdraw(self._observation)
-        evidence = self._evidence("scientific_not_started")
+        error = self._failure_diagnostic("scientific_not_started")
         self._phase = "finished"
-        return AnalysisFailure("scientific_not_started", message, evidence)
+        return AnalysisFailure(code=ProviderFailureCode.SCIENTIFIC_NOT_STARTED, message=message, error=error)
 
     def _scientific_failure(self, code, message, *, cause=None):
         self.offering.withdraw(cause if cause is not None else self._observation)
-        facts = {}
-        if cause is not None:
-            facts["reporting_failure"] = cause
-        evidence = self._evidence("scientific_failure", **facts)
+        error = self._failure_diagnostic("scientific_failure", cause=cause)
         self._phase = "finished"
-        return AnalysisFailure(code, message, evidence)
+        return AnalysisFailure(code=ProviderFailureCode(code), message=message, error=error)
 
     def _failure(self, kind, message, **facts):
         published = self.offering.lane.failure_policy.resolve(
@@ -389,8 +388,39 @@ class NmrpeakAnalysisSession:
         if published is None:
             raise FailureContractError("preparation_failure_requires_local_recovery")
         self._phase = "finished"
-        return AnalysisFailure(published.failure_code, published.failure_message,
-                               self._evidence("preparation_failure", kind=kind.value, **facts))
+        return AnalysisFailure(
+            code=ProviderFailureCode(published.failure_code), message=published.failure_message,
+            error=self._failure_diagnostic("preparation_failure", kind=kind.value, **facts),
+        )
+
+    def _failure_diagnostic(self, stage, *, cause=None, **facts):
+        """Capture current scientific facts; SDK diagnostics own causal projection."""
+        sources = Sensitive((self._acknowledged.admission.execution_attempt_ref,
+                             self._acknowledged.start.input.input_fingerprint), Sensitivity.INPUT)
+        facts.update(generation=self.scope.generation_id, candidate_sha256=self._candidate_digest)
+        causes = [cause] if cause is not None else []
+        if self._submissions:
+            submission = self._submissions[-1]
+            facts["reservation"] = tuple(asdict(submission.invocation.reservation).items())
+            if submission.operation is not None:
+                facts["operation"] = tuple(asdict(submission.operation.reference).items())
+        observed = self._observation
+        if isinstance(observed, NotAdmitted):
+            facts["admission_refusal"] = observed.code.value
+        elif observed is not None:
+            facts["science"] = (("outcome", observed.outcome.value if observed.outcome else None),
+                                ("result_state", observed.result_state.value))
+            causes.extend(failure.cause for failure in observed.failures)
+        if self._native_observation_failure is not None:
+            causes.append(self._native_observation_failure)
+        if self._received_report is not None:
+            facts["scientific_report_sha256"] = "sha256:" + sha256(self._received_report).hexdigest()
+        details = Sensitive(tuple(facts.items()), Sensitivity.OPERATOR)
+        with sensitivity(Sensitivity.OPERATOR):
+            error = DiagnosticError(t"NMRPeak analysis {stage=}; {sources=}; {details=}.")
+        if causes:
+            error.__cause__ = causes[0] if len(causes) == 1 else BaseExceptionGroup("Scientific failure causes", causes)
+        return error
 
     def _evidence(self, stage, **facts):
         if self._submissions:
