@@ -12,9 +12,14 @@ from provider_core.attempt_record import RecoveryScope
 from provider_core.diagnostics import failure_evidence
 from provider_core.execution import ConditionRecovery, ObservationRecovery
 from provider_core.failure_collection import FailureCollector
+
 from provider_core.job_service import (
-    HostFailurePolicy, JobOffering, JobService, JobServicePolicy,
+    HostFailurePolicy,
+    JobOffering,
+    JobService,
+    JobServicePolicy,
 )
+
 from provider_core.ownership import LiveAttemptLimits
 from provider_core.lifetime import ProviderLifetime
 from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
@@ -29,29 +34,65 @@ from .scientific_execution import prepare_scientific_offering
 
 _LOG = logging.getLogger(__name__)
 _DISPLAY_NAME = "NMRPeak"
-_DESCRIPTION = ("Generates candidate molecular structures from molecular formula and NMR peak-list input. "
-                "License, attribution, and source details: https://numpde.github.io/nmrpeak-repro/")
+
+_DESCRIPTION = (
+    "Generates candidate molecular structures from molecular formula and NMR peak-list input. "
+    "License, attribution, and source details: https://numpde.github.io/nmrpeak-repro/"
+)
+
 _LANES = ((HF_LIFECYCLE_LANE, HF_SOCKET_PATH), (CHF_LIFECYCLE_LANE, CHF_SOCKET_PATH))
 
 
 def _report_failure(cause, *, secrets):
     """Project original failures through the SDK before private operator logging."""
-    _LOG.error("Provider failure: %s", json.dumps(failure_evidence(
-        cause, describe_owner=describe_nmrpeak_failure, secrets=secrets,
-    )))
+
+    _LOG.error(
+        "Provider failure: %s",
+        json.dumps(
+            failure_evidence(
+                cause,
+                describe_owner=describe_nmrpeak_failure,
+                secrets=secrets,
+            )
+        ),
+    )
 
 
 def _fail_fast_hello(_api):
     """Keep the previous Hello publisher's fail-fast policy explicit."""
+
     def fail(error):
         raise error
 
     return fail
 
 
+def _new_job_offering(lane, science, startup, report_failure):
+    """Bind one lane to its captured SDK services and source-aware admission."""
+    implementation = lane.offering.implementation_ref
+    generation = startup.policy.generations[implementation]
+    consumer = "lane:nmrpeak-" + implementation
+    scope = RecoveryScope(startup.clients.settings.identity.origin, startup.clients.provider_ref, consumer, generation)
+
+    return JobOffering(
+        announcement=AnalysisOffering(lane.offering.analysis_kind_ref, _DESCRIPTION),
+        host=science.host,
+        consumer_id=consumer,
+        generation=generation,
+        new_session=lambda science=science, scope=scope: NmrpeakAnalysisSession(
+            science,
+            startup.interpreter,
+            scope,
+            report_failure=report_failure,
+        ),
+        input_pre_start_delay_seconds=startup.interpreter.prose_retry_seconds,
+    )
+
+
 def _new_job_service(startup, offerings, stopping):
     policy, clients = startup.policy, startup.clients
     process = policy.process
+
     service_policy = JobServicePolicy(
         feed_seconds=process.feed_seconds,
         hello_seconds=process.hello_seconds,
@@ -59,37 +100,50 @@ def _new_job_service(startup, offerings, stopping):
         drain_retry_seconds=process.retry_max_seconds,
         settle_seconds=process.settle_seconds,
     )
+
     return JobService(
-        provider_ref=clients.provider_ref, offerings=tuple(offerings),
+        provider_ref=clients.provider_ref,
+        offerings=tuple(offerings),
         host_failure_policy=HostFailurePolicy.WITHDRAW,
         # 0.7.4 awaited each run_job; 0.12.3 retains joined jobs concurrently.
         limits=LiveAttemptLimits(
-            maximum_attempts=1, maximum_control_bytes=262144,
-            maximum_pending_terminal_bytes=262144, maximum_input_bytes=65536,
+            maximum_attempts=1,
+            maximum_control_bytes=262144,
+            maximum_pending_terminal_bytes=262144,
+            maximum_input_bytes=65536,
         ),
-        display_name=_DISPLAY_NAME, description=_DESCRIPTION, policy=service_policy,
-        new_api=clients.new_api, new_delivery=clients.new_delivery, stopping=stopping,
-        execution_stopping=stopping, allowed_job_states=frozenset({"open"}),
+        display_name=_DISPLAY_NAME,
+        description=_DESCRIPTION,
+        policy=service_policy,
+        new_api=clients.new_api,
+        new_delivery=clients.new_delivery,
+        stopping=stopping,
+        execution_stopping=stopping,
+        allowed_job_states=frozenset({"open"}),
         delivery_retry_initial_seconds=process.feed_seconds,
         delivery_retry_max_seconds=process.retry_max_seconds,
         observation_recovery=ObservationRecovery(
             gap_seconds=process.recovery_seconds,
             backoff_max_seconds=process.retry_max_seconds,
-            on_retry=JobService.retry_notice, on_recovered=JobService.recovery_notice,
+            on_retry=JobService.retry_notice,
+            on_recovered=JobService.recovery_notice,
         ),
         condition_recovery=ConditionRecovery(
             window_seconds=process.recovery_seconds,
             backoff_max_seconds=process.retry_max_seconds,
-            on_retry=JobService.retry_notice, on_recovered=JobService.recovery_notice,
+            on_retry=JobService.retry_notice,
+            on_recovered=JobService.recovery_notice,
         ),
-        new_hello_retry_policy=_fail_fast_hello, on_hello_accepted=None,
-        pre_start_delay_seconds=None, maximum_preparations=1,
+        new_hello_retry_policy=_fail_fast_hello,
+        on_hello_accepted=None,
+        pre_start_delay_seconds=None,
+        maximum_preparations=1,
         diagnostic_secrets=startup.interpreter.diagnostic_secrets,
     )
 
 
 async def _serve(startup):
-    policy, clients = startup.policy, startup.clients
+    policy = startup.policy
     stopping = asyncio.Event()
     lifetime = ProviderLifetime(LIFETIME_ROOT)
     service = None
@@ -97,69 +151,82 @@ async def _serve(startup):
     failures = FailureCollector(message="NMRPeak service and independent retirement failures")
     report_failure = partial(_report_failure, secrets=startup.interpreter.diagnostic_secrets)
     loop = asyncio.get_running_loop()
+
     for number in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(number, stopping.set)
+
     try:
         with failures.capture():
             lifetime.open()
             offerings = []
-            for lane, socket in _LANES:
+
+            for (lane, socket) in _LANES:
                 if stopping.is_set():
                     break
-                implementation = lane.offering.implementation_ref
+
                 offering = await prepare_scientific_offering(socket, lane, policy.runner)
+
                 science.append(offering)
+
                 if stopping.is_set():
                     break
+
                 await offering.start()
-                generation = policy.generations[implementation]
-                consumer = "lane:nmrpeak-" + implementation
-                scope = RecoveryScope(clients.settings.identity.origin, clients.provider_ref, consumer, generation)
-                offerings.append(JobOffering(
-                    announcement=AnalysisOffering(lane.offering.analysis_kind_ref, _DESCRIPTION),
-                    host=offering.host, consumer_id=consumer, generation=generation,
-                    new_session=lambda offering=offering, scope=scope: NmrpeakAnalysisSession(
-                        offering, startup.interpreter, scope, report_failure=report_failure,
-                    ),
-                ))
+                offerings.append(_new_job_offering(lane, offering, startup, report_failure))
+
             if not stopping.is_set():
                 service = _new_job_service(startup, offerings, stopping)
+
                 await service.serve()
     finally:
         stopping.set()
+
         with failures.capture():
-            if service is not None and not service.shutdown_ready:
+            if (service is not None) and (not service.shutdown_ready):
                 raise RuntimeError("SDK service shutdown is unconfirmed; preserve existing workers and control volumes before replacement")
+
             for offering in science:
                 with failures.capture():
                     offering.request_retirement()
+
             for offering in science:
                 with failures.capture():
                     await offering.retire()
+
             if not all(offering.retirement_confirmed for offering in science):
                 raise RuntimeError("NMRPeak native retirement is unconfirmed; preserve existing workers before replacement")
+
             lifetime.close()
+
         for number in (signal.SIGINT, signal.SIGTERM):
             loop.remove_signal_handler(number)
+
     failures.raise_if_any()
 
 
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__)
+
     parser.add_argument("--config", type=Path, default=CONFIG_PATH)
     parser.add_argument("--check-config", action="store_true")
     options = parser.parse_args(arguments)
+
     configure_process_logging()
     secrets = ()
+
     try:
         startup = load_provider_startup(options.config)
         secrets = startup.interpreter.diagnostic_secrets
+
         if options.check_config:
             return 0
+
         asyncio.run(_serve(startup))
     except BaseException as cause:
         _report_failure(cause, secrets=secrets)
+
         return 1
+
     return 0
 
 

@@ -8,42 +8,71 @@ from unittest.mock import patch
 from provider_core.execution import ConditionRecovery, ObservationRecovery
 from provider_core.job_service import JobServicePolicy
 from nmrpeak_provider import provider_main
+from nmrpeak_provider.input_interpreter import InputInterpreter
+from nmrpeak_provider.interpreter_policy import InterpreterPolicy
+from tests.unit.test_shared_interpreter_adapter import Factory
 from nmrpeak_provider.provider_config import ProcessPolicy
 
 
 class ProviderMainCompositionTests(unittest.TestCase):
     def test_deployment_process_table_remains_the_single_policy_source(self):
         root = Path(__file__).resolve().parents[2]
+
         from nmrpeak_provider.provider_config import decode_provider_config
 
         selected = decode_provider_config((root / "deployments/localhost/provider.toml").read_bytes())
+
         self.assertEqual(
-            ProcessPolicy(feed_seconds=5, hello_seconds=3600, observation_seconds=1,
-                          recovery_seconds=90, retry_max_seconds=30, settle_seconds=10),
+            ProcessPolicy(
+                feed_seconds=5,
+                hello_seconds=3600,
+                observation_seconds=1,
+                recovery_seconds=90,
+                retry_max_seconds=30,
+                settle_seconds=10,
+            ),
             selected.process,
         )
 
     def test_job_service_keeps_serial_attempts_and_exact_recovery_policy(self):
         process = ProcessPolicy(
-            feed_seconds=5, hello_seconds=3600, observation_seconds=1,
-            recovery_seconds=90, retry_max_seconds=30, settle_seconds=10,
+            feed_seconds=5,
+            hello_seconds=3600,
+            observation_seconds=1,
+            recovery_seconds=90,
+            retry_max_seconds=30,
+            settle_seconds=10,
         )
+
         startup = SimpleNamespace(
             policy=SimpleNamespace(process=process),
-            clients=SimpleNamespace(provider_ref="provider:nmrpeak-fixture",
-                                    new_api=lambda: None, new_delivery=lambda: None),
+            clients=SimpleNamespace(
+                provider_ref="provider:nmrpeak-fixture",
+                new_api=lambda: None,
+                new_delivery=lambda: None
+            ),
             interpreter=SimpleNamespace(diagnostic_secrets=("fixture-key",)),
         )
+
         stopping = object()
         offerings = (object(),)
+
         with patch("nmrpeak_provider.provider_main.JobService") as service_factory:
             provider_main._new_job_service(startup, offerings, stopping)
+
         arguments = service_factory.call_args.kwargs
+
         self.assertEqual(
-            JobServicePolicy(feed_seconds=5, hello_seconds=3600, observation_seconds=1,
-                             drain_retry_seconds=30, settle_seconds=10),
+            JobServicePolicy(
+                feed_seconds=5,
+                hello_seconds=3600,
+                observation_seconds=1,
+                drain_retry_seconds=30,
+                settle_seconds=10
+            ),
             arguments["policy"],
         )
+
         self.assertEqual(1, arguments["limits"].maximum_attempts)
         self.assertEqual(65536, arguments["limits"].maximum_input_bytes)
         self.assertEqual(262144, arguments["limits"].maximum_control_bytes)
@@ -54,11 +83,19 @@ class ProviderMainCompositionTests(unittest.TestCase):
         self.assertEqual(5, arguments["delivery_retry_initial_seconds"])
         self.assertEqual(30, arguments["delivery_retry_max_seconds"])
         self.assertIs(type(arguments["observation_recovery"]), ObservationRecovery)
-        self.assertEqual((90, 30), (arguments["observation_recovery"].gap_seconds,
-                                    arguments["observation_recovery"].backoff_max_seconds))
+
+        self.assertEqual(
+            (90, 30),
+            (arguments["observation_recovery"].gap_seconds, arguments["observation_recovery"].backoff_max_seconds),
+        )
+
         self.assertIs(type(arguments["condition_recovery"]), ConditionRecovery)
-        self.assertEqual((90, 30), (arguments["condition_recovery"].window_seconds,
-                                    arguments["condition_recovery"].backoff_max_seconds))
+
+        self.assertEqual(
+            (90, 30),
+            (arguments["condition_recovery"].window_seconds, arguments["condition_recovery"].backoff_max_seconds),
+        )
+
         self.assertEqual(1, arguments["maximum_preparations"])
         self.assertIsNone(arguments["pre_start_delay_seconds"])
         self.assertIsNone(arguments["on_hello_accepted"])
@@ -67,6 +104,56 @@ class ProviderMainCompositionTests(unittest.TestCase):
     def test_hello_retry_policy_raises_the_original_failure(self):
         failure = RuntimeError("fixture Hello failure")
         retry = provider_main._fail_fast_hello(object())
+
         with self.assertRaises(RuntimeError) as caught:
             retry(failure)
+
         self.assertIs(caught.exception, failure)
+
+
+class ProviderMainReadinessCompositionTests(unittest.TestCase):
+    def test_each_lane_binds_the_captured_interpreter_classifier(self):
+        factory = Factory("model", None)
+
+        with patch("nmrpeak_provider.input_interpreter.endpoint_factories", return_value=(factory,)):
+            interpreter = InputInterpreter(
+                (SimpleNamespace(configuration_id="model", api_key="fixture-key"),),
+                InterpreterPolicy(interpretation_timeout_seconds=30),
+            )
+
+        startup = SimpleNamespace(
+            policy=SimpleNamespace(generations={"hf": "hf-generation", "chf": "chf-generation"}),
+            clients=SimpleNamespace(
+                settings=SimpleNamespace(identity=SimpleNamespace(origin="https://api.example")),
+                provider_ref="provider:nmrpeak-fixture",
+            ),
+            interpreter=interpreter,
+        )
+
+        lanes = (provider_main.HF_LIFECYCLE_LANE, provider_main.CHF_LIFECYCLE_LANE)
+
+        offerings = tuple(
+            provider_main._new_job_offering(
+                lane,
+                SimpleNamespace(host=object()),
+                startup,
+                report_failure=lambda *_args: None,
+            )
+            for lane in lanes
+        )
+
+        self.assertEqual(
+            ["mol_from_1h_peaks", "mol_from_1h_13c_formula"],
+            [
+                offering.announcement.analysis_kind_ref
+                for offering in offerings
+            ],
+        )
+
+        for offering in offerings:
+            callback = offering.input_pre_start_delay_seconds
+
+            self.assertIs(callback.__self__, interpreter)
+            self.assertIs(callback.__func__, InputInterpreter.prose_retry_seconds)
+
+        self.assertEqual([], factory.requests)
