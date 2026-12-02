@@ -80,6 +80,11 @@ class Runtime:
         plan = self.config()
         command = self.compose()
         containers = self.containers(plan)
+        providers = [container['Id'] for container in containers if container['Config']['Labels'].get('com.docker.compose.service') == 'provider']
+        if len(providers) > 1:
+            raise ValueError('Cannot replace the workers: more than one provider owns the selected deployment')
+        if not providers and containers:
+            raise RuntimeError('Cannot replace workers: the provider is absent, so SDK retirement is unconfirmed; inspect the retained services')
         roles = ('provider', 'hf-runner', 'chf-runner')
         images = json.loads(self.run(self.docker + ['image', 'inspect', *[plan['services'][role]['image'] for role in roles]], capture_output=True, text=True).stdout)
         revision = self.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
@@ -97,9 +102,6 @@ class Runtime:
             # before stopping the incumbent; this hashes bytes without model load.
             self.run(command + ['run', '--rm', '--no-deps', '-T', '--entrypoint', 'python', role,
                                 '-P', '-B', '-c', 'from nmrpeak_provider.nmrpeak_science import check_configuration; check_configuration()'])
-        providers = [container['Id'] for container in containers if container['Config']['Labels'].get('com.docker.compose.service') == 'provider']
-        if len(providers) > 1:
-            raise ValueError('Cannot replace the workers: more than one provider owns the selected deployment')
         if providers:
             provider = providers[0]
             self.run(self.docker + ['stop', '--signal', 'SIGTERM', '--timeout', '-1', provider])
