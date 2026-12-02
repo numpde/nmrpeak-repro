@@ -11,10 +11,13 @@ import shutil
 import stat
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 from datetime import UTC, datetime, timedelta
 
 RUN_NAME = re.compile(r'[0-9]{8}-[0-9]{6}-[0-9]{6}_[a-z][a-z0-9-]*(\.in-progress|\.failed)?')
+
+
+class NoRetainedOutput(LookupError):
+    """The requested scope has no success; retained records were read intact."""
 
 
 @contextmanager
@@ -201,7 +204,7 @@ def latest_output(root, operation, engine, profile):
                       if entry[2] is not None and entry[2]['outcome'] == 'success'
                       and (entry[1]['operation'], entry[1]['engine'], entry[1]['profile']) == (operation, engine, profile)]
         if not candidates:
-            raise FileNotFoundError(f'Cannot select {operation} output for {profile} on {engine}: no successful retained run exists')
+            raise NoRetainedOutput(f'Cannot select {operation} output for {profile} on {engine}: no successful retained run exists')
         directory, request, facts, _completed = max(candidates, key=lambda entry: (entry[3], entry[0].name))
         return directory / request['output'], facts
 
@@ -270,20 +273,6 @@ def install_timer(root):
                 stream.write(content)
     subprocess.run(['systemctl', '--user', 'daemon-reload'], check=True)
     subprocess.run(['systemctl', '--user', 'enable', '--now', next(name for name in units if name.endswith('.timer'))], check=True)
-
-
-@contextmanager
-def temporary_run_directory(root: Path, kind: str):
-    """Remove this run's scratch on normal exit or exception."""
-    parent = root / 'tmp'
-    parent.mkdir(mode=0o755, exist_ok=True)
-    parent /= kind
-    parent.mkdir(parents=True, exist_ok=True)
-
-    with TemporaryDirectory(prefix='run-', dir=parent) as name:
-        directory = Path(name)
-        directory.chmod(0o755)
-        yield directory
 
 
 @contextmanager
