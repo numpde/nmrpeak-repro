@@ -57,17 +57,27 @@ class BenchmarkTests(unittest.TestCase):
                     kwargs["stdout"].write(b"fixture\n")
                 return SimpleNamespace(stdout=b"")
             selected = ["--network", "host", "--build-arg", "HTTPS_PROXY=http://127.0.0.1:12345", "--build-arg", "NO_PROXY="]
-            named_temporary_file = tempfile.NamedTemporaryFile
             with (patch.object(host, "ROOT", root), patch.object(host, "docker", side_effect=docker),
                   patch.object(host, "build_network", return_value=nullcontext(selected)),
-                  patch.object(host.tempfile, "NamedTemporaryFile", side_effect=lambda **kwargs: named_temporary_file(dir=root, **kwargs)),
+                  patch.object(host, "git", return_value=b"a" * 40),
                   patch("repository_checks.nmrpeak_lock.check_lock"), patch("sys.stdout", io.StringIO())):
                 host.stage_lock()
+            retained, = (root / "tmp").glob("*_lock")
+            self.assertEqual((retained / "candidate.lock").read_bytes(), b"fixture\n")
+            self.assertEqual(json.loads((retained / "benchmark-lock.json").read_text())["outcome"], "success")
             build, run = calls
             self.assertIn("HTTPS_PROXY=http://127.0.0.1:12345", build)
             self.assertEqual(run[run.index("--network") + 1], "host")
             self.assertIn("HTTPS_PROXY=http://127.0.0.1:12345", run)
             self.assertIn("NO_PROXY=", run)
+            with (patch.object(host, "ROOT", root), patch.object(host, "docker", side_effect=docker),
+                  patch.object(host, "git", return_value=b"a" * 40),
+                  patch.object(host, "build_network", return_value=nullcontext(selected)),
+                  patch("repository_checks.nmrpeak_lock.check_lock", side_effect=ValueError("invalid lock")),
+                  patch("sys.stderr", io.StringIO()), self.assertRaisesRegex(ValueError, "invalid lock")):
+                host.stage_lock()
+            self.assertEqual(len(list((root / "tmp").glob("*.failed"))), 1)
+            self.assertFalse(list((root / "tmp").glob("*.in-progress")))
 
     def test_benchmark_lock_stage_preserves_inputs_after_unconfirmed_build(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -79,20 +89,19 @@ class BenchmarkTests(unittest.TestCase):
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("fixture")
-            staged = root / "staged"
-            staged.mkdir()
             def docker(*arguments, **_kwargs):
                 if arguments[0] == "context":
                     return SimpleNamespace(stdout=b"unix:///var/run/docker.sock\n")
                 raise RuntimeError("build client lost")
             error_output = io.StringIO()
             with (patch.object(host, "ROOT", root), patch.object(host, "docker", side_effect=docker),
-                  patch.object(host.tempfile, "mkdtemp", return_value=str(staged)),
+                  patch.object(host, "git", return_value=b"a" * 40),
                   patch.object(host, "build_network", return_value=nullcontext(["--network", "default"])),
                   patch("sys.stderr", error_output), self.assertRaisesRegex(RuntimeError, "build client lost")):
                 host.stage_lock()
-            self.assertTrue((staged / "pyproject.toml").is_file())
-            self.assertTrue((staged / "requirements.seed").is_file())
+            staged, = (root / "tmp").glob("*.in-progress")
+            self.assertTrue((staged / "inputs/pyproject.toml").is_file())
+            self.assertTrue((staged / "inputs/requirements.seed").is_file())
             self.assertIn("retirement is unconfirmed", error_output.getvalue())
 
     def test_staged_harness_is_readable_by_the_image_user_under_restrictive_umask(self):

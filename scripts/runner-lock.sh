@@ -24,11 +24,6 @@ readonly renderer_ignore="$target_root/Dockerfile.lock.dockerignore"
 readonly compiler="$repo_root/containers/runner-lock/seed-and-compile.sh"
 readonly python="${PYTHON:-python3}"
 read -r repo_digest _ < <(printf '%s' "$repo_root" | sha256sum)
-readonly candidate_parent="$(realpath -e -- "${TMPDIR:-/tmp}")"
-[[ "$candidate_parent" != "$repo_root" && "$candidate_parent" != "$repo_root/"* ]] ||
-    fail "runner lock candidates must be staged outside the checkout: $candidate_parent"
-readonly candidate_root="$candidate_parent/nmrpeak-lock-$(id -u)-${repo_digest:0:12}"
-readonly candidate="$candidate_root/$target.requirements.lock"
 readonly canonical_command="make runner/lock/stage TARGET=$target"
 
 require_regular_file() {
@@ -48,32 +43,16 @@ if [[ "$action" == check ]]; then
     exit 0
 fi
 
-if [[ -e "$candidate_root" ]]; then
-    [[ -d "$candidate_root" && ! -L "$candidate_root" && -O "$candidate_root" ]] ||
-        fail "runner lock candidate directory is not an owned non-symlink directory: $candidate_root"
-else
-    install -d -m 0700 -- "$candidate_root"
-fi
-if [[ -e "$candidate" || -L "$candidate" ]]; then
-    require_regular_file "$candidate"
-fi
-exec 9<"$candidate_root"
-flock -x -w 600 9 || fail "runner lock operation is busy after 600 seconds: $candidate_root"
-
+exec 9<"$family_root"
+flock -x -w 600 9 || fail "runner lock operation is busy after 600 seconds: $family_root"
+revision=$(git -C "$repo_root" rev-parse HEAD)
 if [[ "$action" == apply ]]; then
-    require_regular_file "$candidate"
-    readonly intent_digest="$(sha256sum -- "$intent")"
-    staged_lock="$(mktemp "$target_root/.requirements.lock.tmp.XXXXXX")"
-    trap 'rm -f -- "$staged_lock"' EXIT
-    install -m 0644 -- "$candidate" "$staged_lock"
-    check_file "$staged_lock"
-    [[ "$(sha256sum -- "$intent")" == "$intent_digest" ]] ||
-        fail "family dependency intent changed while applying the $target lock: $intent"
-    mv -f -- "$staged_lock" "$lock"
-    staged_lock=''
-    trap - EXIT
+    PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$repo_root" "$python" "$repo_root/make/lock.py" \
+        "$repo_root" "$target" "$NMRPEAK_DOCKER_HOST" "$revision"
     exit 0
 fi
+source "$repo_root/scripts/image-operation-lock.sh"
+hold_image_operation_lock "$repo_root"
 
 require_regular_file "$renderer"
 require_regular_file "$renderer_ignore"
@@ -84,7 +63,10 @@ readonly network_interface="$NETWORK_INTERFACE_SELECTED"
 require_local_docker
 docker() { command docker --host "$NMRPEAK_DOCKER_HOST" "$@"; }
 
-tmp="$(mktemp -d)"
+run=$(python3 -B "$repo_root/make/work.py" begin --operation lock --profile "runner-$target" \
+    --engine "$NMRPEAK_DOCKER_HOST" --revision "$revision" --output runner-lock.json)
+tmp="$run/inputs"
+umask 077
 proxy_pid=''
 engine_active=0
 cleanup() {
@@ -96,8 +78,12 @@ cleanup() {
     fi
     if (( engine_active )); then
         printf 'Build or container retirement is unconfirmed; preserve inputs at %s and proxy PID %s; the proxy may remain accessible to local processes. Inspect Docker and the process before cleanup or retrying.\n' "$tmp" "${proxy_pid:-none}" >&2
+    elif (( status == 0 )); then
+        python3 -B "$repo_root/make/work.py" complete "$run" || status=$?
     else
-        rm -rf -- "$tmp"
+        if ! python3 -B "$repo_root/make/work.py" fail "$run" --exit-status "$status"; then
+            printf 'Cannot publish the settled runner-lock failure; inspect %s.\n' "$run" >&2
+        fi
     fi
     exit "$status"
 }
@@ -192,7 +178,7 @@ engine_active=0
 check_file "$rendered"
 [[ "$(sha256sum -- "$intent" "$lock" "$renderer" "$renderer_ignore" "$compiler")" == "$input_digests" ]] ||
     fail "runner lock inputs changed while staging the $target candidate."
-candidate_stage="$(mktemp "$candidate_root/.requirements.lock.tmp.XXXXXX")"
-install -m 0600 -- "$rendered" "$candidate_stage"
-mv -f -- "$candidate_stage" "$candidate"
-printf 'Staged %s lock candidate at %s\n' "$target" "$candidate"
+install -m 0600 -- "$rendered" "$run/candidate.lock"
+digest=$(sha256sum -- "$run/candidate.lock")
+printf '{"candidate":"candidate.lock","sha256":"%s"}\n' "${digest%% *}" > "$run/runner-lock.json"
+printf 'Staged %s lock candidate at %s/candidate.lock\n' "$target" "${run%.in-progress}"

@@ -13,7 +13,7 @@ override NMRPEAK_DOCKER_TARGETS := \
 	test/scientific-service test test/unit test/unit/benchmark test/contract test/integration test/repository test/repository/benchmark-image test/repository/bound-proxy test/repository/provider-image test/repository/image-wheel-report test/repository/operator-uid test/repository/wheelhouse-tool test/model-behavior-fixtures \
 	test/live/failure-propagation test/live/failure-propagation/observe \
 	test/live/success-propagation test/live/success-propagation/observe \
-	test-image/base/build runner/lock/stage runner/lock/compiler/check runner/wheelhouse/acquire provider/wheelhouse/acquire \
+	test-image/base/build runner/lock/stage runner/lock/apply runner/lock/compiler/check runner/wheelhouse/acquire provider/wheelhouse/acquire \
 	checkpoint/import checkpoint/recover packages/images/retire
 ifneq ($(filter build,$(MAKECMDGOALS)),)
 ifneq ($(filter $(NMRPEAK_DOCKER_TARGETS),$(MAKECMDGOALS)),)
@@ -95,7 +95,8 @@ benchmark/devices:
 	@$(PYTHON) -m benchmark_tools.host devices
 
 benchmark/lock:
-	@source "$(REPOSITORY_ROOT)/scripts/network-interface.sh"; select_network_interface; $(PYTHON) -m benchmark_tools.host lock
+	@source "$(REPOSITORY_ROOT)/scripts/image-operation-lock.sh"; hold_image_operation_lock "$(REPOSITORY_ROOT)"; \
+	source "$(REPOSITORY_ROOT)/scripts/network-interface.sh"; select_network_interface; $(PYTHON) -m benchmark_tools.host lock
 
 benchmark/verify: private export BENCHMARK_RUN := $(value RUN)
 benchmark/verify:

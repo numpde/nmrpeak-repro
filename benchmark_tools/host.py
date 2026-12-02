@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,7 @@ import traceback
 import uuid
 
 from benchmark_tools.report import write_report
+from make.work import allocate_run, complete_run, write_record
 from deployment.local_image import LocalImageSpec, resolve_local_image
 from repository_checks.nmrpeak_image_inputs import materialize_image_context
 
@@ -360,8 +362,14 @@ def stage_lock():
     endpoint = os.environ.get("NMRPEAK_DOCKER_HOST", "")
     if not endpoint.startswith("unix:///") or len(endpoint) == len("unix:///") or any(char.isspace() for char in endpoint):
         raise RuntimeError("Cannot stage benchmark lock: select a local Unix-socket Docker context through make")
-    temporary = tempfile.mkdtemp(prefix="nmrpeak-benchmark-lock-")
+    revision = git("rev-parse", "HEAD").decode().strip()
+    run = allocate_run(ROOT, "lock", {
+        "profile": "benchmark-cu128", "engine": endpoint, "revision": revision, "dependencies": []
+    }, "benchmark-lock.json")
+    temporary = str(run / "inputs")
     engine_active = False
+    settled = True
+    publication_attempted = False
     try:
         root = Path(temporary)
         for path in ("containers/runner-lock/seed-and-compile.sh",
@@ -372,15 +380,21 @@ def stage_lock():
             shutil.copyfile(ROOT / path, target)
         shutil.copyfile(ROOT / "families/nmrpeak/pyproject.toml", root / "pyproject.toml")
         shutil.copyfile(ROOT / "containers/benchmark/requirements.lock", root / "requirements.seed")
+        settled = False
         with build_network(root, lambda: engine_active) as build_arguments:
             engine_active = True
-            docker("build", *build_arguments, "--tag", "nmrpeak-benchmark-lock:renderer", "--file",
-                   root / "families/nmrpeak/targets/cpu-x86_64/Dockerfile.lock", root, timeout=600)
+            with (run / "logs/build.log").open("xb") as log:
+                os.fchmod(log.fileno(), 0o600)
+                docker("build", *build_arguments, "--tag", "nmrpeak-benchmark-lock:renderer", "--file",
+                       root / "families/nmrpeak/targets/cpu-x86_64/Dockerfile.lock", root,
+                       stdout=log, stderr=subprocess.STDOUT, timeout=600)
             engine_active = False
             run_network = "host" if build_arguments[1] == "host" else "bridge"
             proxy_values = [build_arguments[i + 1] for i, value in enumerate(build_arguments[:-1]) if value == "--build-arg"]
             proxy_arguments = [item for value in proxy_values for item in ("--env", value)]
-            with tempfile.NamedTemporaryFile(prefix="nmrpeak-benchmark-", suffix=".lock", delete=False) as output:
+            with (run / "candidate.lock").open("xb") as output, (run / "logs/renderer.stderr").open("xb") as error:
+                os.fchmod(output.fileno(), 0o600)
+                os.fchmod(error.fileno(), 0o600)
                 engine_active = True
                 docker("run", "--rm", "--read-only", "--network", run_network, *proxy_arguments, "--cap-drop", "ALL",
                    "--security-opt", "no-new-privileges:true", "--pids-limit", "64", "--cpus", "2", "--memory", "8g",
@@ -389,20 +403,30 @@ def stage_lock():
                    "--mount", f'type=bind,src={root / "requirements.seed"},dst=/seed/requirements.lock,readonly',
                    "--workdir", "/work", "nmrpeak-benchmark-lock:renderer", "pyproject.toml", "--group", "benchmark-cu128",
                    "--custom-compile-command", "make benchmark/lock", "--output-file", "/out/requirements.lock",
-                   stdout=output, timeout=1800)
+                   stdout=output, stderr=error, timeout=1800)
                 engine_active = False
                 candidate = Path(output.name)
+        settled = True
         from repository_checks.nmrpeak_lock import check_lock
         check_lock(ROOT, "benchmark-cu128", candidate)
+        write_record(run / 'benchmark-lock.json', {
+            'candidate': 'candidate.lock', 'sha256': hashlib.sha256(candidate.read_bytes()).hexdigest()
+        })
+        publication_attempted = True
+        complete_run(ROOT, run, None, 'success')
+        candidate = run.with_name(run.name.removesuffix('.in-progress')) / 'candidate.lock'
         print(f"Candidate benchmark lock: {candidate}; review before replacing containers/benchmark/requirements.lock")
-    except BaseException:
+    except BaseException as error:
+        if settled and not publication_attempted:
+            try:
+                complete_run(ROOT, run, {'exit_status': 1}, 'failure')
+            except Exception as receipt_error:
+                error.add_note(f'Could not record the settled lock staging failure: {receipt_error}')
         if engine_active:
             print(f"Build or renderer retirement is unconfirmed; preserve inputs at {temporary} and inspect Docker before retrying.", file=sys.stderr)
         else:
             print(f"Benchmark lock staging failed; inputs remain at {temporary}.", file=sys.stderr)
         raise
-    else:
-        shutil.rmtree(temporary)
 
 
 def main():
