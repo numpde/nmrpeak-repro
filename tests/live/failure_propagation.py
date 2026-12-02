@@ -31,6 +31,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
 from nmrpeak_provider.input_issue_message import render_direct_runner_rejection
+from nmrpeak_provider.input_rejection import MAXIMUM_TOKENIZED_INPUT_LENGTH
 from nmrpeak_provider.product import HF_OFFERING, NMRPEAK_PRODUCT
 from nmrpeak_provider.product_input import parse_job_input
 
@@ -635,7 +636,7 @@ def _failure_evidence(item: dict[str, object], provider_ref: str) -> dict[str, o
             f"failure does not carry the measured tokenizer count: {_canonical(_failure_summary(item))}"
         )
     count = int(match.group(1))
-    if count <= 511 or failure["message"] != render_direct_runner_rejection(count):
+    if count <= MAXIMUM_TOKENIZED_INPUT_LENGTH or failure["message"] != render_direct_runner_rejection(count):
         raise LiveTestError("failure message is not the canonical direct runner rejection")
     return {"execution_attempt_ref": item.get("execution_attempt_ref"), "failure_code": "input_rejected",
             "failure_message": failure["message"], "token_count": count}

@@ -37,8 +37,8 @@ class HfRuntimeTests(unittest.TestCase):
         self.assertEqual(stack.encoded, [("formula", "proton")])
         self.assertEqual(stack.generated, [stack.source])
 
-    def test_validation_admits_511_tokens_without_executing_the_model(self) -> None:
-        stack = RecordingStack(tokens=("token",) * 511)
+    def test_validation_admits_254_tokens_without_executing_the_model(self) -> None:
+        stack = RecordingStack(tokens=("token",) * 254)
         runtime = NmrpeakHfRuntime(stack)
 
         runtime.prepare(MODEL_INPUT)
@@ -61,8 +61,8 @@ class HfRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(stack.generated, [])
 
-    def test_validation_rejects_empty_and_512_token_inputs(self) -> None:
-        for token_count in (0, 512):
+    def test_validation_rejects_empty_and_over_limit_token_inputs(self) -> None:
+        for token_count in (0, 255, 512):
             with self.subTest(token_count=token_count):
                 runtime = NmrpeakHfRuntime(
                     RecordingStack(tokens=("token",) * token_count)
@@ -76,11 +76,11 @@ class HfRuntimeTests(unittest.TestCase):
                 )
                 self.assertEqual(
                     raised.exception.token_count,
-                    token_count if token_count == 512 else None,
+                    token_count if token_count else None,
                 )
 
     def test_token_limit_diagnostic_matches_runtime_limit(self) -> None:
-        self.assertEqual(MAXIMUM_TOKENIZED_INPUT_LENGTH, 511)
+        self.assertEqual(MAXIMUM_TOKENIZED_INPUT_LENGTH, 254)
         self.assertIn(
             str(MAXIMUM_TOKENIZED_INPUT_LENGTH),
             input_rejection_diagnostic(NmrpeakInputRejectionReason.TOKEN_LIMIT_EXCEEDED, 512),

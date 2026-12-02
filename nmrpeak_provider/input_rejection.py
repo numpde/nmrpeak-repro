@@ -2,7 +2,9 @@
 
 from enum import StrEnum
 
-MAXIMUM_TOKENIZED_INPUT_LENGTH = 511
+# The released SpecTransMolModel fixes its encoder at 256 positions. BOS/EOS
+# consume two positions; the resulting 256-position input also fits pad-to-eight.
+MAXIMUM_TOKENIZED_INPUT_LENGTH = 254
 # Preserve the historical diagnostic count domain independently of transport.
 MAXIMUM_REPORTED_TOKEN_COUNT = (1 << 63) - 1
 

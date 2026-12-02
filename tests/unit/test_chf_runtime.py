@@ -51,8 +51,8 @@ class ChfRuntimeTests(unittest.TestCase):
         self.assertEqual(stack.encoded, [("formula", "proton", "carbon")])
         self.assertEqual(stack.generated, [stack.source])
 
-    def test_validation_admits_511_tokens_without_executing_the_model(self) -> None:
-        stack = RecordingStack(tokens=("token",) * 511)
+    def test_validation_admits_254_tokens_without_executing_the_model(self) -> None:
+        stack = RecordingStack(tokens=("token",) * 254)
         runtime = runtime_module.NmrpeakChfRuntime(stack)
 
         runtime.prepare(MODEL_INPUT)
@@ -60,8 +60,8 @@ class ChfRuntimeTests(unittest.TestCase):
         self.assertEqual(len(stack.documents), 1)
         self.assertEqual(stack.generated, [])
 
-    def test_validation_rejects_empty_and_512_token_inputs(self) -> None:
-        for token_count in (0, 512):
+    def test_validation_rejects_empty_and_over_limit_token_inputs(self) -> None:
+        for token_count in (0, 255, 512):
             with self.subTest(token_count=token_count):
                 runtime = runtime_module.NmrpeakChfRuntime(
                     RecordingStack(tokens=("token",) * token_count)
@@ -75,7 +75,7 @@ class ChfRuntimeTests(unittest.TestCase):
                 )
                 self.assertEqual(
                     raised.exception.token_count,
-                    token_count if token_count == 512 else None,
+                    token_count if token_count else None,
                 )
 
 
