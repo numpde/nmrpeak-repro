@@ -207,9 +207,9 @@ candidate and its digest. Review a staged runner candidate, then use
 `make runner/lock/apply TARGET=cpu-x86_64 DOCKER_CONTEXT=<name>` with the same
 engine to apply its exact bytes after validation against current dependency
 intent. Applying a candidate retains its source record as a dependency.
-Legacy `.work/image-builds` captures remain under their existing image-retirement
-protection while their migration is unresolved. The shared run owner handles
-files; scientific and SDK worker retirement remain with their existing owners.
+Image retirement checks current engine operations, retained deployments and
+container references. Completed build records do not permanently pin obsolete
+images. Scientific and SDK worker retirement remain with their existing owners.
 
 ## CPU/GPU experiment
 

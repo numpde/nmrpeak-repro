@@ -244,37 +244,6 @@ def retained_images(root):
     return protected, inputs
 
 
-def staged_images(root):
-    """Protect immutable IDs recorded in preserved build captures."""
-    protected = set()
-    work = root / ".work"
-    captures = work / "image-builds"
-    if not work.exists() and not work.is_symlink():
-        return protected
-    directory(work)
-    if not captures.exists() and not captures.is_symlink():
-        return protected
-    directory(captures)
-    if captures.stat().st_uid != os.geteuid() or captures.stat().st_mode & 0o077:
-        raise RetirementRefused("The image capture directory is not private and owned.")
-    for stage in sorted(captures.iterdir()):
-        directory(stage)
-        if not re.fullmatch(r"build\.[A-Za-z0-9]{8}", stage.name) or stage.stat().st_uid != os.geteuid():
-            raise RetirementRefused("An image capture has an unrecognized owner or name.")
-        for name in ("base.id", "image.id", "installer.id"):
-            path = stage / name
-            if not path.exists() and not path.is_symlink():
-                continue
-            try:
-                value = _read_regular_file(path, 80).decode("ascii").strip()
-            except (OSError, UnicodeError, ValueError):
-                raise RetirementRefused("An image capture identity is unreadable.") from None
-            if not ID.fullmatch(value):
-                raise RetirementRefused("An image capture identity is incomplete.")
-            protected.add(value)
-    return protected
-
-
 def select_images(images, protected, inputs, test_key, now):
     selected = []
     cutoff = now - timedelta(hours=24)
@@ -373,7 +342,6 @@ def retire(root, host):
     if not HEX.fullmatch(key):
         raise RetirementRefused("The current test image identity is invalid.")
     protected, retained_inputs = retained_images(root)
-    protected.update(staged_images(root))
     current.update(retained_inputs)
     containers = docker("Container inventory", "ps", "--all", "--quiet", "--no-trunc").splitlines()
     if len(containers) != len(set(containers)) or any(not HEX.fullmatch(item) for item in containers):
@@ -402,8 +370,6 @@ def retire(root, host):
     removed = 0
     for identifier in selected:
         while True:
-            if identifier in staged_images(root):
-                break
             if docker("Image borrower recheck", "ps", "--all", "--quiet", "--no-trunc", "--filter", "ancestor=" + identifier).strip():
                 break
             values = json.loads(docker("Image alias recheck", "image", "inspect", identifier))

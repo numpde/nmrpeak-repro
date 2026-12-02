@@ -18,7 +18,6 @@ ROOT = Path(__file__).resolve().parents[2]
 retirement = runpy.run_path(str(ROOT / "scripts/retire-images.py"))
 select = retirement["select_images"]
 retained = retirement["retained_images"]
-staged = retirement["staged_images"]
 Refused = retirement["RetirementRefused"]
 NOW = datetime(2026, 11, 3, tzinfo=timezone.utc)
 I = "sha256:" + "1" * 64
@@ -45,19 +44,6 @@ def canonical(value):
 
 
 class RetirementSelectionTests(unittest.TestCase):
-    def test_retained_build_receipts_protect_exact_ids(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            stage = root / ".work/image-builds/build.abcdefgh"
-            stage.mkdir(parents=True, mode=0o700)
-            stage.parent.chmod(0o700)
-            (stage / "base.id").write_text(I + "\n")
-            (stage / "image.id").write_text(IMAGE + "\n")
-            self.assertEqual(staged(root), {I, IMAGE})
-            (stage / "image.id").write_text("incomplete")
-            with self.assertRaises(Refused):
-                staged(root)
-
     def test_unfinished_engine_operations_refuse_before_any_inspection(self):
         for engine in ("unix:///fixture.sock", None):
             with self.subTest(engine=engine), tempfile.TemporaryDirectory() as temporary:
@@ -70,13 +56,6 @@ class RetirementSelectionTests(unittest.TestCase):
                     self.assertEqual(2, main())
                 self.assertIn("unfinished", diagnostic.getvalue())
                 external.assert_not_called()
-
-    def test_completed_common_record_is_not_a_legacy_image_pin(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            run = allocate_run(root, "build", {"profile": "provider", "engine": "unix:///fixture.sock", "dependencies": []}, "images.json")
-            complete_run(root, run, {"images": [{"id": IMAGE, "tag": "provider:local"}]}, "success")
-            self.assertEqual(set(), staged(root))
 
     def test_only_owned_obsolete_images_are_candidates(self):
         image = provider()
@@ -139,6 +118,9 @@ class RetirementSelectionTests(unittest.TestCase):
                  "materialize_image_context": lambda root, revision, context, role: current[role],
              }), \
              patch("subprocess.run", side_effect=command):
+            root = Path(directory)
+            run = allocate_run(root, "build", {"profile": "provider", "engine": "unix:///engine.sock", "dependencies": []}, "images.json")
+            complete_run(root, run, {"images": [{"id": IMAGE, "tag": image["RepoTags"][0]}]}, "success")
             if fail_removal:
                 with self.assertRaises(Refused):
                     retirement["retire"](Path(directory), "unix:///engine.sock")
@@ -147,7 +129,7 @@ class RetirementSelectionTests(unittest.TestCase):
         removals = [item[-1] for item in calls if item[3:6] == ["image", "rm", "--no-prune"]]
         return calls, removals
 
-    def test_two_owned_aliases_are_rechecked_before_final_removal(self):
+    def test_completed_build_does_not_pin_obsolete_image_and_aliases_are_rechecked(self):
         calls, removals = self.exercise_two_aliases(lambda image: None)
         self.assertEqual(len(removals), 2)
         self.assertIn(removals[0], provider()["RepoTags"])
