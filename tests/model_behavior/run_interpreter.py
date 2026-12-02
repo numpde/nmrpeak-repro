@@ -375,7 +375,7 @@ async def _observe(
             interpretation_timeout_seconds=interpretation_timeout_seconds))
     session = configured.new_session()
 
-    async def admit_interpretation(candidate):
+    async def admit_interpretation(candidate, *, start_not_after):
         return candidate
 
     action = "unavailable"

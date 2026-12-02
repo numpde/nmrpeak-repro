@@ -203,7 +203,9 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
             offering.contribution_type = CheckpointFreeChf
             offering.constructor = "tests.fakes.scientific_contribution:construct_chf"
             await offering.start()
-            await offering.retire()
+            with self.assertRaises(Exception) as raised:
+                await offering.retire()
+            self.assertIs(raised.exception, offering.withdrawal_cause)
             diagnostics = [failure_evidence(failure.cause, secrets=())
                            for failure in offering.retirement_observation.failures]
             self.assertIn("fixture scientific close failed", json.dumps(diagnostics))
@@ -242,7 +244,9 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
                 (witness / "release_close").touch()
                 await asyncio.gather(retiring, return_exceptions=True)
                 raise
-            await retiring
+            with self.assertRaises(Exception) as raised:
+                await retiring
+            self.assertIs(raised.exception, offering.withdrawal_cause)
             diagnostics = [failure_evidence(failure.cause, secrets=())
                            for failure in offering.retirement_observation.failures]
             self.assertIn("TimeoutError", json.dumps(diagnostics))
