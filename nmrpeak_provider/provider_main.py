@@ -58,13 +58,13 @@ def _report_failure(cause, *, secrets):
     )
 
 
-def _fail_fast_hello(_api):
-    """Keep the previous Hello publisher's fail-fast policy explicit."""
-
-    def fail(error):
-        raise error
-
-    return fail
+def _new_hello_retry_policy(api, *, retry_seconds):
+    """Pace only SDK-authorized fresh announcements after settled failures."""
+    def retry(failure):
+        if api.can_refresh_hello(failure):
+            return retry_seconds
+        raise failure
+    return retry
 
 
 def _new_job_offering(lane, science, startup, report_failure):
@@ -90,7 +90,7 @@ def _new_job_offering(lane, science, startup, report_failure):
 
 
 def _new_job_service(startup, offerings, stopping):
-    policy, clients = startup.policy, startup.clients
+    (policy, clients) = (startup.policy, startup.clients)
     process = policy.process
 
     service_policy = JobServicePolicy(
@@ -134,7 +134,9 @@ def _new_job_service(startup, offerings, stopping):
             on_retry=JobService.retry_notice,
             on_recovered=JobService.recovery_notice,
         ),
-        new_hello_retry_policy=_fail_fast_hello,
+        new_hello_retry_policy=partial(
+            _new_hello_retry_policy, retry_seconds=process.retry_max_seconds,
+        ),
         on_hello_accepted=None,
         pre_start_delay_seconds=None,
         maximum_preparations=1,

@@ -3,7 +3,7 @@
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from provider_core.execution import ConditionRecovery, ObservationRecovery
 from provider_core.job_service import JobServicePolicy
@@ -99,16 +99,22 @@ class ProviderMainCompositionTests(unittest.TestCase):
         self.assertEqual(1, arguments["maximum_preparations"])
         self.assertIsNone(arguments["pre_start_delay_seconds"])
         self.assertIsNone(arguments["on_hello_accepted"])
+        api = SimpleNamespace(can_refresh_hello=Mock(return_value=True))
+        failure = RuntimeError("fixture retired Hello timeout")
+        self.assertEqual(30, arguments["new_hello_retry_policy"](api)(failure))
+        api.can_refresh_hello.assert_called_once_with(failure)
         self.assertEqual(("fixture-key",), arguments["diagnostic_secrets"])
 
     def test_hello_retry_policy_raises_the_original_failure(self):
         failure = RuntimeError("fixture Hello failure")
-        retry = provider_main._fail_fast_hello(object())
+        api = SimpleNamespace(can_refresh_hello=Mock(return_value=False))
+        retry = provider_main._new_hello_retry_policy(api, retry_seconds=30)
 
         with self.assertRaises(RuntimeError) as caught:
             retry(failure)
 
         self.assertIs(caught.exception, failure)
+        api.can_refresh_hello.assert_called_once_with(failure)
 
 
 class ProviderMainReadinessCompositionTests(unittest.TestCase):
