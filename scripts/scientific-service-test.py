@@ -911,8 +911,10 @@ print(json.dumps(held))
                 state, = self.engine_json('container', 'inspect', started['provider']['Id'])
                 if not state['State']['Running']:
                     raise RuntimeError('Actual provider exited before readiness; inspect retained provider.log')
-                return self.run_command([*self.docker, 'exec', started['provider']['Id'], 'python', '-I', '-B', '-c',
-                    "from pathlib import Path; print(int(Path('/run/nmrpeak-provider/ready').is_file()))"]).stdout.strip() == '1'
+                expected = {kind for family, kind in peer_ready['analysis_kinds'].items()
+                            if self.startup_fault is None or family != self.startup_fault['family']}
+                announcements = self.peer_file(peer, 'announcements.json') or []
+                return bool(announcements) and set(announcements[-1]['kinds']) == expected
 
             self.wait(ready, min(240, max(0, campaign_not_after - time.monotonic())))
             ready_at = time.monotonic()

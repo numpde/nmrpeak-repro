@@ -32,10 +32,17 @@ bytes, bounded diagnostics, secret absence, and rootless private-input ownership
 The isolated scientific harness was ported to current static Compose and shared
 socket/configuration owners while retaining all six original oracle cases.
 
-The numerical gate is still pending at this commit: build the exact provider,
-HF and CHF candidate images, verify installed source/SDK identity, then pass all
-six unchanged scientific-service comparisons. No CPU activation is claimed here.
+Installed-image proof: the provider, HF and CHF CPU images from commit
+78100ae4a52e06a00fb4ef884bac70ba5a6d24a4 passed exact installed SDK member and
+committed runtime source verification. All six original scientific-service cases
+passed against the unchanged benchmark reference, with two prose model requests
+and six locally accepted results. Startup took 14.40 seconds. The harness uses
+actual Hello announcements, API-shaped canonical credentials and role-appropriate
+SDK availability checks. All isolated fixture containers and owned volumes were
+removed after cooperative shutdown; shared checkpoints remain intact.
+
 The pre-build live image identities were inspected and their tags retained.
-ProArt services and CUDA work have not been changed.
+Local CPU activation follows this qualified candidate. No activation is claimed
+by this source receipt. ProArt services and CUDA work have not been changed.
 
 Qualification records: tmp/20261202-173036-274233_qualification.in-progress/

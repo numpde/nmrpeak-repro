@@ -188,7 +188,7 @@ async def serve(selection, provider_ref):
             Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()).decode('ascii'),
     }
     credential_path = grants / 'credential.json'
-    credential_path.write_bytes(canonical_json_bytes(key))
+    credential_path.write_bytes(canonical_json_bytes(key) + b'\n')
     credential_path.chmod(0o600)
     (grants / 'api-ca.pem').write_bytes(Path(api_server._certificates.name, 'ca.pem').read_bytes())
     endpoints = INTERPRETER
