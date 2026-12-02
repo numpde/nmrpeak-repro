@@ -188,4 +188,5 @@ worker_cid=''
 [[ "$smoke_status" == 0 && "$image_worker_exit_code" == 0 ]] || fail 'The image import worker failed.'
 docker image tag "$image_id" "$selected_image"
 docker image tag "$image_id" "$image"
+docker image tag "$image_id" numpde/nmrpeak-provider:local
 printf '%s %s from %s as %s\n' "$build_action" "$image" "$image_input_id" "$image_id"

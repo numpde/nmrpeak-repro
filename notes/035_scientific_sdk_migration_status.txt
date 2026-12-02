@@ -1,3 +1,93 @@
+Static workflow port — 2026-12-02 (source work, not qualification)
+================================================================
+
+The checked-in deployments/localhost and deployments/nmr-dapp32-com compositions
+use the same make config/up/down/status/logs workflow as Chef/Mol. The host
+launcher imports only the standard library. The installed selected provider
+image admits the exact mounted policy, direct signer, ordered interpreter
+TOMLs/sibling keys, trust and legacy journal before an incumbent is stopped.
+No deployment command copies credentials, config trees or scientific manifests.
+The fixed API proxy/outbox volumes retain their existing SDK-owned service.
+Selected image revision/role labels are admitted against checkout HEAD. Each
+selected native image runs its existing checkpoint verifier on the exact mounted
+volume before the incumbent is stopped; this hashes weights without loading a
+model. These preflights have been implemented, not executed for this port.
+
+SDK 0.7.4 already supplies JobService. It now owns feed selection, START,
+controllers, Hello, recovery and durable delivery. Python/scientific dependency
+pins, checkpoint bytes, decoder policy, typed preparation/state consumption,
+permission checks, uncertainty and result release remain at their original
+owners. Existing legacy identity lock and journal volumes remain mandatory.
+Nonempty records refuse startup; the retained old image owns their disposition.
+
+The canonical result schema still includes the original runner/contract,
+checkpoint, source closure, image input and decode facts. Original release JSON
+files are baked into their respective native images; each native initializer
+hashes the actual checkpoint descriptor before deserialization. The runner
+image's existing build input ID is baked into a root-owned public file. Its
+checkpoint reference and image identity return with the existing SDK
+GeneratedCandidates report. Parent result construction uses that report,
+rather than a controller-authored frozen artifact declaration.
+This is executing-image provenance, not independent remote attestation.
+
+Explicitly deferred legacy responsibilities
+------------------------------------------
+* SDK 0.7.4 serves jobs serially. Concurrent HF/CHF lane loops are not rebuilt.
+* Both configured models start before serving. Partial startup with a later
+  healthy-lane announcement is not rebuilt.
+* Created-at generation-window filtering, pre-START prose cooldown selection
+  and active-START replay policy are absent from this SDK composition.
+* SDK Hello retry/default fail-fast behavior replaces the provider retry hook.
+* No custom readiness marker or all-hosts-lost idle supervisor is retained.
+  Compose container readiness is not a confirmed Hello or scientific outcome.
+* Frozen whole-generation/config capture and its removal/archive controllers
+  are removed. Old files, images, volumes and journal obligations are retained;
+  old maintenance must be completed under its original image and identity lock.
+* New-host identity/journal provisioning is not silently recreated by up. These
+  external volumes must already exist and pass their original strict admission.
+* Startup input-file capture is a process-local SDK snapshot. Updating a direct
+  file bind or several interpreter files is not atomic rotation: explicitly
+  install the complete set, recreate the provider and verify signing separately.
+* Existing installed-service/fault qualification fixtures still target the old
+  controller/freezer and require adaptation. They are not current-port proof.
+
+Tests and image builds are deferred at the user's explicit instruction.
+No provider, shared service or scientific worker has been started, stopped,
+restarted or deployed by this port. Existing CUDA work and scientific assets
+are untouched. Source syntax and maintained Compose previews are reported
+separately; independent source reviews do not certify execution.
+
+Source review and verification for this port
+--------------------------------------------
+Initial independent panel: C1 ownership 8, C2 necessity 8, C3 credentials 9,
+C4 science 8.5, C5 failure ordering 6, C6 workflow 9, C7 clarity 8,
+C8 reproducibility 7.5. This is not the requested final panel acceptance.
+Accepted findings: correct Make's per-recipe shell scope; update the deployment
+web page; document operator generation IDs; refuse stale/wrong-role images;
+admit native checkpoint inputs before drain. Both reviewers reread the native
+repair and found no remaining concrete defect in those paths. No revised scores
+or execution acceptance were inferred. A proposed generation/provenance replay
+vulnerability was withdrawn after checking old fingerprint and SDK semantics.
+
+The native artifact report is not independent attestation. Runtime checks
+source revision and lane role; maintained builders own complete input/build
+identity validation. A hostile engine owner can forge image labels and files;
+adding another host-side label comparison cannot establish that trust boundary.
+
+Actual maintained commands, both exit 0:
+  make config DEPLOYMENT=localhost DOCKER_CONTEXT=science
+  make config DEPLOYMENT=nmr-dapp32-com DOCKER_CONTEXT=science
+Their JSON plans contain exactly provider, HF and CHF, canonical direct own
+secret grants, shared SDK socket volumes and networkless checkpoint workers.
+Bash syntax, Python AST parsing and git diff --check passed. These are source
+checks/previews, not tests, image builds, model execution or live admission.
+Read-only metadata confirmed canonical signer/endpoint-directory mappings on
+both hosts. The read-only ProArt baseline was 47e72b7; source synchronization
+is a separate operation. No live service action, credential change, model asset
+or CUDA action occurred.
+
+Earlier qualification below belongs to the named historical revisions only.
+
 Scientific SDK migration: qualified local end-state
 ===================================================
 

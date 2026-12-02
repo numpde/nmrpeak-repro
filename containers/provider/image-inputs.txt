@@ -16,7 +16,6 @@ nmrpeak_provider/attempt_journal_store.py
 nmrpeak_provider/canonical_json.py
 nmrpeak_provider/chf_binding.py
 nmrpeak_provider/chf_science.py
-nmrpeak_provider/deployment_runtime.py
 nmrpeak_provider/diagnostic_text.py
 nmrpeak_provider/failure_contract.py
 nmrpeak_provider/failure_message.py
@@ -33,7 +32,6 @@ nmrpeak_provider/interpretation_capability.py
 nmrpeak_provider/interpreter.py
 nmrpeak_provider/interpreter_policy.py
 nmrpeak_provider/interpreter_settings.py
-nmrpeak_provider/journal_api.py
 nmrpeak_provider/journal_archive.py
 nmrpeak_provider/journal_archive_record.py
 nmrpeak_provider/journal_evidence.py
@@ -66,8 +64,6 @@ nmrpeak_provider/provider_events.py
 nmrpeak_provider/provider_http_contract.py
 nmrpeak_provider/provider_identity_lock.py
 nmrpeak_provider/provider_main.py
-nmrpeak_provider/provider_process.py
-nmrpeak_provider/provider_readiness.py
 nmrpeak_provider/provider_startup.py
 nmrpeak_provider/run_generation.py
 nmrpeak_provider/scientific_contract.py

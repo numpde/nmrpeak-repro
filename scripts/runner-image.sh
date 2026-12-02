@@ -288,6 +288,9 @@ build_runner() (
         fail "Selected $runner image does not use its fixed entrypoint: $image_id"
     docker image tag "$image_id" "$selected_image"
     docker image tag "$image_id" "$image"
+    if [[ "$runner" != benchmark ]]; then
+        docker image tag "$image_id" "$image_repository:local"
+    fi
     printf '%s %s from %s as %s\n' "$build_action" "$image" "$image_input_id" "$image_id"
 )
 

@@ -59,6 +59,14 @@ def interpreter():
     return configured
 
 
+
+def session(configured, offering, translator):
+    scope = RecoveryScope("https://api.example.test", configured.generation.provider_ref,
+                          configured.result_facts.identity.runner_ref,
+                          run_generation_fingerprint(configured.generation))
+    return NmrpeakAnalysisSession(offering, translator, scope)
+
+
 def phase_reporter(*args, **kwargs):
     reporter = AsyncMock(*args, **kwargs)
     reporter.require_execution = Mock()
@@ -78,7 +86,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                     return await arguments["validate_input"](model_input, start_not_after=time.monotonic() + 0.02)
 
                 translator.validate_freeform_input_async.side_effect = translate
-                owner = NmrpeakAnalysisSession(configured, offering, translator)
+                owner = session(configured, offering, translator)
                 raw = b"Interpret these peaks." if prose else canonical_json_bytes(HF_VALUE)
                 acknowledged, instructions = admission(configured, raw)
                 encode = Submission.from_call
@@ -105,7 +113,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
     async def test_mismatched_acknowledged_input_cannot_authorize_science(self):
         configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("hf"))
         translator = interpreter()
-        owner = NmrpeakAnalysisSession(configured, offering, translator)
+        owner = session(configured, offering, translator)
         acknowledged, _ = admission(configured, canonical_json_bytes(HF_VALUE))
         _, foreign = admission(configured, b"A different source.")
         try:
@@ -120,7 +128,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
         for phase in ("preparing", "running"):
             with self.subTest(phase=phase):
                 configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("hf"))
-                owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+                owner = session(configured, offering, interpreter())
                 acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
                 reporter = phase_reporter()
                 failure = RuntimeError("Attempt permission withdrawn")
@@ -151,7 +159,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
             return await arguments["validate_input"](model_input)
 
         translator.validate_freeform_input_async.side_effect = translate
-        owner = NmrpeakAnalysisSession(configured, offering, translator)
+        owner = session(configured, offering, translator)
         acknowledged, instructions = admission(configured, b"Interpret these peaks.")
         try:
             with self.assertRaises(RuntimeError) as caught:
@@ -166,7 +174,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(failed=failed):
                 markers = ("block_prepare", "fail_prepare") if failed else ("block_prepare",)
                 configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("chf", markers=markers))
-                owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+                owner = session(configured, offering, interpreter())
                 acknowledged, instructions = admission(configured, canonical_json_bytes(VALUE))
                 waiter = asyncio.create_task(owner.prepare(acknowledged, instructions, report_condition=phase_reporter()))
                 try:
@@ -198,7 +206,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                     raise unavailable
 
                 translator.validate_freeform_input_async.side_effect = translate
-                owner = NmrpeakAnalysisSession(configured, offering, translator)
+                owner = session(configured, offering, translator)
                 raw = b"Interpret these peaks." if prose else canonical_json_bytes(VALUE)
                 acknowledged, instructions = admission(configured, raw)
                 try:
@@ -229,7 +237,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                 unavailable.__cause__ = cause
                 unavailable.add_note("safe context, private-credential")
                 translator.validate_freeform_input_async.side_effect = unavailable
-                owner = NmrpeakAnalysisSession(configured, offering, translator)
+                owner = session(configured, offering, translator)
                 acknowledged, instructions = admission(configured, b"Interpret these peaks.")
                 try:
                     with self.assertRaises(InterpreterUnavailable) as caught:
@@ -248,7 +256,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
     async def test_malformed_structured_source_cannot_fall_back_to_interpretation(self):
         configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("chf"))
         translator = interpreter()
-        owner = NmrpeakAnalysisSession(configured, offering, translator)
+        owner = session(configured, offering, translator)
         acknowledged, instructions = admission(configured, b'{"model_input":')
         try:
             outcome = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
@@ -267,14 +275,14 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
             return await arguments["validate_input"](model_input)
 
         translator.validate_freeform_input_async.side_effect = translate
-        owner = NmrpeakAnalysisSession(configured, offering, translator)
+        owner = session(configured, offering, translator)
         acknowledged, instructions = admission(configured, b"Formula C2H6O. Interpret these NMR peaks.")
         try:
             handle = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
             self.assertIsInstance(handle, PreparedAnalysis)
             outcome = await owner.execute(handle, report_condition=phase_reporter())
             self.assertIsInstance(outcome, AnalysisSuccess)
-            self.assertEqual(outcome.content, canonical_result_bytes(["CCO"], offering.result_facts))
+            self.assertEqual(outcome.content, canonical_result_bytes(["CCO"], configured.result_facts))
             translator.validate_freeform_input_async.assert_awaited_once()
         finally:
             await owner.retire()
@@ -283,7 +291,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_prepared_handle_is_consumed_once_and_foreign_handle_is_refused(self):
         configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("chf"))
-        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+        owner = session(configured, offering, interpreter())
         acknowledged, instructions = admission(configured, canonical_json_bytes(VALUE))
         try:
             handle = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
@@ -304,7 +312,7 @@ class InterpretationRetirementTests(unittest.IsolatedAsyncioTestCase):
         translator = interpreter()
         failure = OSError("Original model connection did not retire")
         translator.retire.side_effect = failure
-        owner = NmrpeakAnalysisSession(configured, offering, translator)
+        owner = session(configured, offering, translator)
         for _ in range(2):
             with self.assertRaises(OSError) as caught:
                 await owner.retire()
@@ -325,7 +333,7 @@ class InterpretationRetirementTests(unittest.IsolatedAsyncioTestCase):
             raise failure
 
         translator.retire.side_effect = retire
-        owner = NmrpeakAnalysisSession(configured, offering, translator)
+        owner = session(configured, offering, translator)
         observer = asyncio.create_task(owner.retire())
         await asyncio.wait_for(entered.wait(), 1)
         observer.cancel()
@@ -343,7 +351,7 @@ class InterpretationRetirementTests(unittest.IsolatedAsyncioTestCase):
         translator = interpreter()
         retired, joined = OSError("HTTP retirement"), OSError("HTTP task observation")
         translator.retire.side_effect, translator.join.side_effect = retired, joined
-        owner = NmrpeakAnalysisSession(configured, offering, translator)
+        owner = session(configured, offering, translator)
         with self.assertRaises(BaseExceptionGroup) as caught:
             await owner.retire()
         self.assertEqual(caught.exception.exceptions, (retired, joined))

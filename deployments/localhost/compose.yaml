@@ -1,0 +1,9 @@
+# Keep this deployment's existing external journal and identity lock.
+name: nmrpeak-localhost
+volumes:
+  provider-identity-lock:
+    external: true
+    name: nmrpeak-provider-lock-434622da8c52a989ad73e95c022259b3360fd5982a1ff600f44fd08f8f99d058
+  provider-journal:
+    external: true
+    name: nmrpeak-localhost-journal-v1

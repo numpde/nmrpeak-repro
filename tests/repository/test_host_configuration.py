@@ -18,9 +18,8 @@ class NoRuntimeSDK(importlib.abc.MetaPathFinder):
         if fullname.split(".", 1)[0] in {"provider_core", "cryptography", "httpx", "cffi", "http_sf"}:
             raise ImportError("Host configuration must not import contained API or cryptographic dependencies")
 sys.meta_path.insert(0, NoRuntimeSDK())
-import nmrpeak_provider.provider_config
-import nmrpeak_provider.journal_archive_record
-import deployment.provider_deployment
+import runpy
+runpy.run_path(str(__import__("pathlib").Path(sys.argv[1]) / "make/runtime.py"), run_name="host_runtime_import")
 '''
         checked = subprocess.run((sys.executable, "-P", "-c", probe, str(root)),
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

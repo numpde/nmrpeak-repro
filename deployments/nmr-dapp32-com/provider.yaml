@@ -1,0 +1,19 @@
+# Direct public policy and provider-private credentials. Workers receive neither.
+services:
+  provider:
+    volumes:
+      - type: bind
+        source: ./deployments/nmr-dapp32-com/provider.toml
+        target: /run/config/nmrpeak-provider/provider.toml
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /home/ra/.local/share/nmr/credentials/nmr.dapp32.com/run/nmrpeak-pa-a/credential.json
+        target: /run/secrets/nmrpeak-provider/credential.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /home/ra/.local/share/nmr/credentials/nmr.dapp32.com/run/nmrpeak-pa-a/interpreters/provider/openai-chat-completions.d
+        target: /run/interpreter/nmrpeak-provider
+        read_only: true
+        bind: {create_host_path: false}

@@ -22,7 +22,7 @@ async def scientific_lane(name, *, rejected_validations=0, validate_seconds=5, g
         if rejected_validations:
             (witness / "reject_remaining").write_text(str(rejected_validations))
         offering = await prepare_scientific_offering(
-            str(endpoint), configured, replace(DEADLINES, close_seconds=close_seconds,
+            str(endpoint), lane, replace(DEADLINES, close_seconds=close_seconds,
                                               validate_seconds=validate_seconds, generate_seconds=generate_seconds),
         )
         offering.witness = witness

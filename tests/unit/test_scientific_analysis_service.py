@@ -24,7 +24,7 @@ from nmrpeak_provider.product_result import (
 )
 from tests.fakes.interpreter_values import HF_VALUE, VALUE
 from tests.fakes.scientific_service import scientific_lane
-from tests.unit.test_analysis_session import admission, interpreter, phase_reporter
+from tests.unit.test_analysis_session import admission, interpreter, phase_reporter, session
 
 
 class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -36,7 +36,7 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
                     (witness / "large_encoding_failure").write_text(sensitive_text)
                     translator = interpreter()
                     translator.diagnostic_secrets = (sensitive_text,)
-                    owner = NmrpeakAnalysisSession(configured, offering, translator)
+                    owner = session(configured, offering, translator)
                     acknowledged, instructions = admission(configured, canonical_json_bytes(document))
                     try:
                         prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
@@ -74,11 +74,11 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
                         if boundary == "public_escape_expansion":
                             candidates = ["\\" * MAX_GENERATED_BYTES] * MAX_CANDIDATES
                         else:
-                            overhead = len(call.encode_result(GeneratedCandidates(("",))))
+                            overhead = len(call.encode_result(GeneratedCandidates(("",), "sha256:" + "4" * 64, "sha256:" + "5" * 64)))
                             candidates = ["C" * (limit - overhead + (boundary == "sdk_one_over"))]
-                        payload = call.encode_result(GeneratedCandidates(tuple(candidates)))
+                        payload = call.encode_result(GeneratedCandidates(tuple(candidates), "sha256:" + "4" * 64, "sha256:" + "5" * 64))
                         (witness / "generated_result.json").write_text(json.dumps(candidates))
-                        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+                        owner = session(configured, offering, interpreter())
                         acknowledged, instructions = admission(configured, canonical_json_bytes(document))
                         try:
                             prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
@@ -114,7 +114,7 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
         configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane(
             "hf", generate_seconds=0.05, close_seconds=0.1, markers=("block_encoding",),
         ))
-        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+        owner = session(configured, offering, interpreter())
         acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
         try:
             prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
@@ -135,7 +135,7 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
         configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane(
             "hf", generate_seconds=0.05, close_seconds=0.1, markers=("block_generate",),
         ))
-        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+        owner = session(configured, offering, interpreter())
         acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
         try:
             prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
@@ -157,7 +157,7 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
         configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane(
             "hf", generate_seconds=30, markers=("block_encoding",),
         ))
-        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+        owner = session(configured, offering, interpreter())
         acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
         prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
         executing = asyncio.create_task(owner.execute(prepared, report_condition=phase_reporter()))
@@ -189,7 +189,7 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_overdue_result_release_retires_allocation_and_keeps_original_failure(self):
         configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("hf"))
-        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+        owner = session(configured, offering, interpreter())
         acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
         prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
         outcome = await owner.execute(prepared, report_condition=phase_reporter())
@@ -232,7 +232,7 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_overdue_preparation_release_retires_without_returning_usable_input(self):
         for release_fails in (False, True):
             configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("hf"))
-            owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+            owner = session(configured, offering, interpreter())
             acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
             failure = OSError(errno.EIO, "Original preparation release failed")
             original_receive = owner._receive
@@ -277,7 +277,7 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_retirement_keeps_report_readable_until_original_receiver_finishes(self):
         for receiver_fails in (False, True):
             configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("hf"))
-            owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+            owner = session(configured, offering, interpreter())
             acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
             prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
             entered, released = asyncio.Event(), asyncio.Event()
@@ -331,7 +331,7 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_empty_raw_hypotheses_are_delivered_without_filtering_or_placeholders(self):
         configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("hf"))
         (witness / "empty_result").touch()
-        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+        owner = session(configured, offering, interpreter())
         acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
         try:
             prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
@@ -348,7 +348,7 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(name=name):
                 configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane(name))
                 for _ in range(2):
-                    owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+                    owner = session(configured, offering, interpreter())
                     acknowledged, instructions = admission(configured, canonical_json_bytes(document))
                     try:
                         prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
@@ -364,7 +364,7 @@ class ScientificAnalysisServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_complete_but_invalid_scientific_report_is_reporting_failure_without_recalculation(self):
         configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("hf"))
         (witness / "invalid_result").touch()
-        owner = NmrpeakAnalysisSession(configured, offering, interpreter())
+        owner = session(configured, offering, interpreter())
         acknowledged, instructions = admission(configured, canonical_json_bytes(HF_VALUE))
         try:
             prepared = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())

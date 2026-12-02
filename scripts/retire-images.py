@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from nmrpeak_provider.canonical_json import parse_canonical_json_bytes
 from nmrpeak_provider.frozen_generation import frozen_generation_id, _load_files, _read_regular_file, _require_exact_inventory
-from deployment.provider_deployment import _image_input_ids
+from tempfile import TemporaryDirectory
+from repository_checks.nmrpeak_image_inputs import materialize_image_context
 
 ID = re.compile(r"sha256:[0-9a-f]{64}")
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -208,7 +209,12 @@ def retire(root, host):
     revision = run(["git", "-C", str(root), "rev-parse", "--verify", "HEAD"], "Source revision").strip()
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise RetirementRefused("The committed source revision is invalid.")
-    current = set(_image_input_ids(root, revision).values())
+    with TemporaryDirectory() as temporary:
+        current = set()
+        for role in ("provider", "nmrpeak_hf_v1", "nmrpeak_chf_v1"):
+            context = Path(temporary) / role
+            context.mkdir()
+            current.add(materialize_image_context(root, revision, context, role))
     if len(current) != 3 or any(not ID.fullmatch(item) for item in current):
         raise RetirementRefused("The current image input identities are incomplete.")
     key = run([str(root / "scripts/test-image-key.sh"), str(root)], "Test image selection").strip()

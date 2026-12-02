@@ -27,8 +27,8 @@ from .input_issue_message import render_candidate_token_rejection, render_direct
 from .nmrpeak_science import NmrpeakContribution
 from .preparation_failure_policy import FailureKind
 from .product_input import InputRejected, is_structured_source, parse_job_input
-from .product_result import RESULT_SCHEMA_ID, canonical_result_bytes
-from .run_generation import run_generation_fingerprint
+from .product_result import RESULT_SCHEMA_ID, HF_RESULT_IDENTITY, CHF_RESULT_IDENTITY, ProviderResultFacts, canonical_result_bytes
+from .scientific_contract import HF_SCIENTIFIC_CONTRACT_ID, CHF_SCIENTIFIC_CONTRACT_ID
 from .text_provenance import ProviderDiagnosticText
 
 _LOG = logging.getLogger(__name__)
@@ -37,10 +37,8 @@ _LOG = logging.getLogger(__name__)
 class NmrpeakAnalysisSession:
     """Own one acknowledged Attempt while its offering retains the loaded model."""
 
-    def __init__(self, generation, offering, interpreter):
-        if offering.result_facts != generation.result_facts:
-            raise ValueError("Cannot bind analysis: offering and generation facts differ")
-        self.generation, self.offering, self.interpreter = generation, offering, interpreter
+    def __init__(self, offering, interpreter, scope):
+        self.scope, self.offering, self.interpreter = scope, offering, interpreter
         self._acknowledged = self._prepared = self._request = None
         self._phase = "new"
         self._closed = False
@@ -63,11 +61,11 @@ class NmrpeakAnalysisSession:
     async def prepare(self, acknowledged, instructions, *, report_condition):
         if self._closed or self._phase != "new":
             raise ValueError("Cannot prepare analysis: this session already owns an Attempt")
-        lane = self.generation.lane
+        lane = self.offering.lane
         if (acknowledged.start.input != instructions.identity
                 or acknowledged.admission.analysis_kind_ref != lane.offering.analysis_kind_ref
-                or acknowledged.admission.provider_ref != self.generation.generation.provider_ref
-                or acknowledged.start.scope.generation_id != run_generation_fingerprint(self.generation.generation)):
+                or acknowledged.admission.provider_ref != self.scope.provider_ref
+                or acknowledged.start.scope != self.scope):
             raise ValueError("Cannot prepare analysis: Attempt input, lane or generation differs")
         self._acknowledged, self._phase = acknowledged, "preparing"
         structured = True
@@ -315,7 +313,13 @@ class NmrpeakAnalysisSession:
         async def receive(payload):
             nonlocal outcome
             generated = call.decode_result(payload)
-            result = canonical_result_bytes(list(generated.smiles), self.offering.result_facts)
+            hf = self.offering.lane.offering.implementation_ref == "hf"
+            facts = ProviderResultFacts(
+                HF_RESULT_IDENTITY if hf else CHF_RESULT_IDENTITY,
+                HF_SCIENTIFIC_CONTRACT_ID if hf else CHF_SCIENTIFIC_CONTRACT_ID,
+                generated.checkpoint_ref, generated.image_input_ref,
+            )
+            result = canonical_result_bytes(list(generated.smiles), facts)
             outcome = AnalysisSuccess(RESULT_SCHEMA_ID, result, self._evidence(
                 "result", candidate_sha256=self._candidate_digest,
                 result_sha256="sha256:" + sha256(result).hexdigest(),
@@ -381,7 +385,7 @@ class NmrpeakAnalysisSession:
         return AnalysisFailure(code, message, evidence)
 
     def _failure(self, kind, message, **facts):
-        published = self.generation.lane.failure_policy.resolve(
+        published = self.offering.lane.failure_policy.resolve(
             ClassifiedPreparationFailure(kind.value, ProviderDiagnosticText(message)))
         if published is None:
             raise FailureContractError("preparation_failure_requires_local_recovery")
@@ -415,7 +419,7 @@ class NmrpeakAnalysisSession:
             "stage": stage,
             "execution_attempt_ref": self._acknowledged.admission.execution_attempt_ref,
             "input_fingerprint": self._acknowledged.start.input.input_fingerprint,
-            "generation": run_generation_fingerprint(self.generation.generation),
+            "generation": self.scope.generation_id,
             **facts,
         }
         return ProtectedEvidence("nmrpeak.analysis_evidence.v1", failure_evidence_json(

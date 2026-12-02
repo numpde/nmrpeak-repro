@@ -47,6 +47,11 @@ class Stack:
 
 
 class NmrpeakScienceTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        identity = patch("nmrpeak_provider.nmrpeak_science.read_startup_file", return_value=b"sha256:" + b"5" * 64 + b"\n")
+        identity.start()
+        self.addCleanup(identity.stop)
+
     def test_failed_initialization_remains_owned_by_the_contribution(self):
         contribution = HfContribution(checkpoint_ref="verified descriptor supplied by fixture")
         modules = FakeLoadModules()
@@ -95,7 +100,7 @@ class NmrpeakScienceTests(unittest.IsolatedAsyncioTestCase):
         await self.exercise_state_ports(ChfContribution, ChfRunnerInput("C", (), (ChfRunnerCarbonPeak("58.1"),)))
 
     async def exercise_state_ports(self, contribution_type, model_input):
-        contribution = contribution_type(checkpoint_ref="unused by injected initialization")
+        contribution = contribution_type(checkpoint_ref="sha256:" + "4" * 64)
         stack = Stack()
 
         def initialize(owner, *, assets: AssetAccess) -> None:
@@ -120,7 +125,7 @@ class NmrpeakScienceTests(unittest.IsolatedAsyncioTestCase):
                     analysis, hosted, contribution_type.generate,
                     scientific_input=NoInput(), states={NmrpeakContribution.candidate: prepared},
                 )
-                self.assertEqual(result, GeneratedCandidates(("C", "invalid candidate", "C")))
+                self.assertEqual(result, GeneratedCandidates(("C", "invalid candidate", "C"), "sha256:" + "4" * 64, "sha256:" + "5" * 64))
                 self.assertEqual(stack.generations, [stack.source_id])
                 self.assertEqual(stack.tokenizations, 1)
                 refused = await self.call(

@@ -14,9 +14,6 @@ from provider_core.runner_session import RunnerSession
 from .chf_science import ChfContribution
 from .hf_science import HfContribution
 from .owner_session_endpoint import open_owner_session_directory
-from .product_result import HF_RESULT_IDENTITY
-from .provider_config import require_qualified_scientific_backend
-from .scientific_contract import require_current_scientific_contract
 
 _LOG = logging.getLogger(__name__)
 
@@ -24,10 +21,10 @@ _LOG = logging.getLogger(__name__)
 class ScientificOffering:
     """Retain a model allocation and the service's explicit health decision."""
 
-    def __init__(self, generation, host, deadlines):
+    def __init__(self, lane, host, deadlines):
         self.host, self.deadlines = host, deadlines
-        self.result_facts = generation.result_facts
-        if self.result_facts.identity is HF_RESULT_IDENTITY:
+        self.lane = lane
+        if lane.offering.implementation_ref == "hf":
             self.contribution_type, self.constructor = HfContribution, "nmrpeak_provider.hf_science:construct_hf"
         else:
             self.contribution_type, self.constructor = ChfContribution, "nmrpeak_provider.chf_science:construct_chf"
@@ -39,7 +36,7 @@ class ScientificOffering:
     async def start(self):
         self.hosted = await self.host.start(
             contribution_type=self.contribution_type, constructor=self.constructor,
-            startup={"checkpoint_ref": self.result_facts.checkpoint_ref}, requirements=frozenset(),
+            startup={}, requirements=frozenset(),
         )
 
     @property
@@ -101,20 +98,19 @@ class ScientificOffering:
                 raise
             self.withdraw(cause)
             _LOG.warning("Scientific allocation retired with historical cleanup failures; runner_ref=%s; failure_count=%d",
-                         self.result_facts.identity.runner_ref, len(self.retirement_observation.failures))
+                         self.host.session.role, len(self.retirement_observation.failures))
 
 
-async def prepare_scientific_offering(socket_path, generation, deadlines):
+async def prepare_scientific_offering(socket_path, lane, deadlines):
     """Retain the SDK host before startup can acquire a scientific child."""
-    require_qualified_scientific_backend(deadlines.backend)
-    require_current_scientific_contract(generation.result_facts)
-    native = await _native_session(socket_path, generation.result_facts.identity.runner_ref, deadlines)
+    role = "nmrpeak_" + lane.offering.implementation_ref + "_v1"
+    native = await _native_session(socket_path, role, deadlines)
     host = ProcessExecutionHost(
         session=native, input_bytes=1048576, result_bytes=1048576, state_values=2,
         progress_records=1, initialization_seconds=deadlines.ready_seconds,
         retirement_seconds=deadlines.close_seconds,
     )
-    return ScientificOffering(generation, host, deadlines)
+    return ScientificOffering(lane, host, deadlines)
 
 
 async def _native_session(socket_path, role, deadlines):

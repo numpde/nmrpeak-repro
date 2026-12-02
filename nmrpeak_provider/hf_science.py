@@ -3,7 +3,7 @@
 import provider_core.scientific as sdk
 
 from .hf_binding import HfRunnerInput
-from .nmrpeak_science import NmrpeakContribution, PreparationReport
+from .nmrpeak_science import NmrpeakContribution, PreparationReport, checkpoint_ref
 from .product_decode import HF_DECODE_POLICY
 
 
@@ -32,4 +32,4 @@ class HfContribution(NmrpeakContribution):
 def construct_hf(*, startup: dict) -> HfContribution:
     """Construct the installed child contribution; SDK initialization loads its model."""
 
-    return HfContribution(checkpoint_ref=startup["checkpoint_ref"])
+    return HfContribution(checkpoint_ref=checkpoint_ref())

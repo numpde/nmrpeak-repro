@@ -3,7 +3,7 @@
 import provider_core.scientific as sdk
 
 from .chf_binding import ChfRunnerInput
-from .nmrpeak_science import NmrpeakContribution, PreparationReport
+from .nmrpeak_science import NmrpeakContribution, PreparationReport, checkpoint_ref
 from .product_decode import CHF_DECODE_POLICY
 
 
@@ -32,4 +32,4 @@ class ChfContribution(NmrpeakContribution):
 def construct_chf(*, startup: dict) -> ChfContribution:
     """Construct the installed child contribution; SDK initialization loads its model."""
 
-    return ChfContribution(checkpoint_ref=startup["checkpoint_ref"])
+    return ChfContribution(checkpoint_ref=checkpoint_ref())

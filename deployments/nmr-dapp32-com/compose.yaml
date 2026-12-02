@@ -1,0 +1,9 @@
+# Keep this deployment's existing external journal and identity lock.
+name: nmrpeak-nmr-dapp32-com
+volumes:
+  provider-identity-lock:
+    external: true
+    name: nmrpeak-provider-lock-01dee683e77895d83ab3a0caddc45aab97411490771c8e8b9386305ff195e331
+  provider-journal:
+    external: true
+    name: nmrpeak-nmr-dapp32-com-journal-v1

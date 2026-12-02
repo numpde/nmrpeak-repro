@@ -13,6 +13,7 @@ families/nmrpeak/source-closure.sha256
 families/nmrpeak/targets/cpu-x86_64/requirements.lock
 families/nmrpeak/unicore-closure.paths
 families/nmrpeak/unicore-closure.sha256
+models/nmrpeak_hf_v1/releases/nmrpeak-zenodo-19122815-hf.json
 models/nmrpeak_hf_v1/runner/Dockerfile.runner
 models/nmrpeak_hf_v1/runner/Dockerfile.runner.dockerignore
 models/nmrpeak_hf_v1/runner/runtime.py

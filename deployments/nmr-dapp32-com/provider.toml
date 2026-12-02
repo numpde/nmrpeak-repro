@@ -1,0 +1,39 @@
+# SDK admission captures these direct inputs once at provider startup.
+[api]
+origin = "https://nmr.dapp32.com"
+profile = "run"
+topology = "web"
+provider_ref = "provider:nmrpeak-pa-a"
+credential_file = "/run/secrets/nmrpeak-provider/credential.json"
+exchange_seconds = 10
+retirement_seconds = 5
+
+[shared]
+project = "nmr-api-delivery"
+gid = 1000
+
+[process]
+feed_seconds = 5
+hello_seconds = 3600
+observation_seconds = 1
+recovery_seconds = 90
+retry_max_seconds = 30
+settle_seconds = 10
+
+[runner]
+connect_seconds = 30
+ready_seconds = 600
+validate_seconds = 30
+generate_seconds = 600
+retire_seconds = 20
+close_seconds = 5
+
+[interpreter]
+interpretation_timeout_seconds = 240
+
+# Deliberately change these IDs for a new logical run. They are SDK recovery
+# scope names, not image/checkpoint provenance or authorization to replay work.
+# The old created-at window/freezer is not an admission owner.
+[generations]
+hf = "nmrpeak-hf-sdk-20261202"
+chf = "nmrpeak-chf-sdk-20261202"

@@ -1,0 +1,24 @@
+# Direct public policy and provider-private credentials. Workers receive neither.
+services:
+  provider:
+    volumes:
+      - type: bind
+        source: ./deployments/localhost/provider.toml
+        target: /run/config/nmrpeak-provider/provider.toml
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /home/ra/.local/share/nmr/credentials/nmr.localhost/dev-local/nmrpeak-fw-a/credential.json
+        target: /run/secrets/nmrpeak-provider/credential.json
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /home/ra/.local/share/nmr/credentials/nmr.localhost/dev-local/nmrpeak-fw-a/interpreters/provider/openai-chat-completions.d
+        target: /run/interpreter/nmrpeak-provider
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /home/ra/repos/nmrnet-repro/secrets/deployments/nmr-localhost/api-ca.crt
+        target: /run/config/nmrpeak-provider/api-ca.crt
+        read_only: true
+        bind: {create_host_path: false}

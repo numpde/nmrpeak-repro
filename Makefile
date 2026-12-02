@@ -14,10 +14,7 @@ override NMRPEAK_DOCKER_TARGETS := \
 	test/live/failure-propagation test/live/failure-propagation/observe \
 	test/live/success-propagation test/live/success-propagation/observe \
 	test-image/base/build runner/image/build runner/image/build/all runner/lock/stage runner/lock/compiler/check runner/wheelhouse/acquire provider/wheelhouse/acquire provider/image/build \
-	provider/deployment/config provider/deployment/up provider/deployment/update provider/deployment/status provider/deployment/down \
-	provider/deployment/generation/remove provider/deployment/runtime-config/remove \
-	provider/deployment/journal/inspect provider/deployment/journal/archive-closed provider/deployment/journal/retire \
-	provider/identity-lock/remove provider/logs checkpoint/import checkpoint/recover packages/images/retire
+	checkpoint/import checkpoint/recover packages/images/retire
 # Resolve one endpoint if any requested goal uses Docker; DOCKER itself rejects unclassified Docker recipes.
 override shquote = '$(subst ','"'"',$(1))'
 unexport NMRPEAK_DOCKER_HOST
@@ -99,7 +96,7 @@ benchmark/verify: private export BENCHMARK_RUN := $(value RUN)
 benchmark/verify:
 	@$(PYTHON) -m benchmark_tools.archive "$$BENCHMARK_RUN"
 
-.PHONY: help check/source check/test-image checkpoint/import checkpoint/recover provider/deployment/config provider/deployment/down provider/deployment/generation/remove provider/deployment/init provider/deployment/journal/inspect provider/deployment/journal/retire provider/deployment/status provider/deployment/up provider/deployment/update provider/identity-lock/remove provider/image/build provider/logs release/check release/install release/write runner/image/build runner/image/build/all runner/lock/apply runner/lock/check runner/lock/stage test test-image/base/build test/contract test/integration test/live/failure-propagation test/live/failure-propagation/observe test/live/success-propagation test/live/success-propagation/observe test/model-behavior-fixtures test/repository test/unit upstream-contracts/check upstream-contracts/write weights/check weights/download
+.PHONY: help check/source check/test-image checkpoint/import checkpoint/recover provider/image/build release/check release/install release/write runner/image/build runner/image/build/all runner/lock/apply runner/lock/check runner/lock/stage test test-image/base/build test/contract test/integration test/live/failure-propagation test/live/failure-propagation/observe test/live/success-propagation test/live/success-propagation/observe test/model-behavior-fixtures test/repository test/unit upstream-contracts/check upstream-contracts/write weights/check weights/download
 .PHONY: test/unit/benchmark test/repository/benchmark-image test/repository/bound-proxy test/repository/provider-image test/repository/image-wheel-report test/repository/operator-uid test/repository/wheelhouse-tool wheelhouse/tool runner/wheelhouse/acquire provider/wheelhouse/acquire runner/lock/compiler/check
 
 help:
@@ -196,43 +193,14 @@ help:
 		'  make runner/wheelhouse/acquire TARGET=<cpu-x86_64|benchmark-cu128> WHEELHOUSE=<directory> [NETWORK_INTERFACE=<name|system>] DOCKER_CONTEXT=<name>' \
 		'      Acquire the selected locked runner or benchmark wheels into the shared pool.' \
 		'' \
-		'Operate a named deployment:' \
-		'  make provider/deployment/init DEPLOYMENT=<name>' \
-		'      Create config/deployments/<name>/deployment.toml and provider.toml templates.' \
-		'      Set provider.toml [shared].project and gid to the host shared deployment values.' \
-		'  make provider/deployment/config DEPLOYMENT=<name>' \
-		'      Read that configuration and print a reviewed plan using a temporary networkless projection container.' \
-		'      It changes no persistent deployment state or shared services.' \
-		'      The shared package derives both socket grants from provider.toml [shared].' \
-		'  make provider/deployment/up DEPLOYMENT=<name> EXPECTED_PLAN_SHA256=<config-output-sha256>' \
-		'      Start or replace this NMRPeak provider deployment using its reviewed shared socket grants.' \
-		'      Borrows the shared proxy and outbox; it does not start, stop, or reconfigure them.' \
-	'  make provider/deployment/update DEPLOYMENT=<name> WHEELHOUSE=<directory> DOCKER_CONTEXT=<name>' \
-	'      Build the provider locally, show the resolved plan, drain safely, apply it, and verify the running image IDs.' \
-	'      Retains the proxy, outbox, credentials, journal, checkpoints, and frozen generations.' \
-		'  make provider/deployment/status DEPLOYMENT=<name>' \
-		'      Report the owned provider and runner container state.' \
-		'  make provider/deployment/journal/inspect DEPLOYMENT=<name> [ATTEMPT_REF=<ref>]' \
-		'      Includes one retained diagnostic history; select ATTEMPT_REF to inspect another.' \
-		'  make provider/deployment/journal/archive-closed DEPLOYMENT=<name> ATTEMPT_REF=<ref> RECORD_DIGEST=<sha256> FROZEN_GENERATION=<sha256> REASON=<text>' \
-		'      Archive reviewed held work only after API-confirmed closure; see notes/002_closed_attempt_archival.txt.' \
-		'      Inspect retained work in a stopped deployment without publishing or changing it.' \
-		'  make provider/logs DEPLOYMENT=<name>' \
-		'      Follow logs from the running owned provider.' \
-		'  make provider/deployment/down DEPLOYMENT=<name>' \
-		'      Stop the deployment; preserve config, credentials, journals, generations, images, checkpoint volumes, and identity locks.' \
-		'' \
-		'Exceptional removal:' \
-		'  make provider/deployment/generation/remove DEPLOYMENT=<name> FROZEN_GENERATION=<id> CONFIRM=<id>' \
-		'      Remove one unreferenced frozen generation after exact confirmation.' \
-		'  make provider/deployment/runtime-config/remove DEPLOYMENT=<name> RUNTIME_CONFIG=<id> CONFIRM=<id>' \
-		'      Remove one stopped, unmounted, nonselected captured runtime config.' \
-		'      Direct Docker and filesystem operators must not add borrowers during removal.' \
-		'  make provider/deployment/journal/retire DEPLOYMENT=<name> CONFIRM=<full-journal-volume-name>' \
-		'      Delete the entire stopped journal, including retained commands, diagnostics, and archives, after exact volume confirmation.' \
-		'  make provider/identity-lock/remove PROVIDER_REF=<provider-ref> CONFIRM=<full-journal-volume-name>' \
-		'      Remove one unused provider identity lock after exact confirmation.' \
-		'  There is no blanket cleanup target.'
+		'Operate a named deployment (checked-in Compose; no runtime input copies):' \
+		'  make config DEPLOYMENT=<localhost|nmr-dapp32-com> DOCKER_CONTEXT=science' \
+		'  make up DEPLOYMENT=<name> DOCKER_CONTEXT=science' \
+		'  make status DEPLOYMENT=<name> DOCKER_CONTEXT=science' \
+		'  make logs DEPLOYMENT=<name> DOCKER_CONTEXT=science' \
+		'  make down DEPLOYMENT=<name> DOCKER_CONTEXT=science' \
+		'  up admits the selected image inputs before draining the existing provider.' \
+		'  Retained old images own unresolved legacy journal maintenance; see notes/035.'
 
 test: check/test-image
 	@"$(REPOSITORY_ROOT)/scripts/container-test.sh" \
@@ -414,121 +382,6 @@ provider/wheelhouse/acquire:
 provider/image/build:
 	@PYTHON="$(PYTHON)" "$(REPOSITORY_ROOT)/scripts/provider-image.sh"
 
-provider/deployment/update: private export DEPLOYMENT_INPUT := $(value DEPLOYMENT)
-provider/deployment/update:
-	@test "$(origin DEPLOYMENT)" = command\ line || { echo 'DEPLOYMENT must be set on the make command line' >&2; exit 2; }
-	@test "$(origin LOCALHOST_CA_CERTIFICATE)" != command\ line || { echo 'Configure API trust in provider.toml instead of LOCALHOST_CA_CERTIFICATE' >&2; exit 2; }
-	@source "$(REPOSITORY_ROOT)/scripts/image-operation-lock.sh"; hold_image_operation_lock "$(REPOSITORY_ROOT)"; \
-		PYTHON="$(PYTHON)" "$(REPOSITORY_ROOT)/scripts/provider-image.sh"; \
-		PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
-		$(PYTHON) -m deployment.provider_deployment update "$$DEPLOYMENT_INPUT"
-
-provider/deployment/init: private export DEPLOYMENT_INPUT := $(value DEPLOYMENT)
-provider/deployment/init:
-	@test "$(origin DEPLOYMENT)" = command\ line || { echo 'DEPLOYMENT must be set on the make command line' >&2; exit 2; }
-	@PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
-		$(PYTHON) -m deployment.provider_deployment init "$$DEPLOYMENT_INPUT"
-
-provider/deployment/config: private export DEPLOYMENT_INPUT := $(value DEPLOYMENT)
-provider/deployment/config:
-	@test "$(origin DEPLOYMENT)" = command\ line || { echo 'DEPLOYMENT must be set on the make command line' >&2; exit 2; }
-	@test "$(origin LOCALHOST_CA_CERTIFICATE)" != command\ line || { echo 'Configure API trust in provider.toml instead of LOCALHOST_CA_CERTIFICATE' >&2; exit 2; }
-	@source "$(REPOSITORY_ROOT)/scripts/image-operation-lock.sh"; hold_image_operation_lock "$(REPOSITORY_ROOT)"; \
-		PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
-		$(PYTHON) -m deployment.provider_deployment config "$$DEPLOYMENT_INPUT"
-
-provider/deployment/up: private export DEPLOYMENT_INPUT := $(value DEPLOYMENT)
-provider/deployment/up: private export EXPECTED_PLAN_SHA256_INPUT := $(value EXPECTED_PLAN_SHA256)
-provider/deployment/up:
-	@test "$(origin DEPLOYMENT)" = command\ line || { echo 'DEPLOYMENT must be set on the make command line' >&2; exit 2; }
-	@test "$(origin EXPECTED_PLAN_SHA256)" = command\ line || { echo 'EXPECTED_PLAN_SHA256 must be set on the make command line from the reviewed config output' >&2; exit 2; }
-	@test "$(origin LOCALHOST_CA_CERTIFICATE)" != command\ line || { echo 'Configure API trust in provider.toml instead of LOCALHOST_CA_CERTIFICATE' >&2; exit 2; }
-	@source "$(REPOSITORY_ROOT)/scripts/image-operation-lock.sh"; hold_image_operation_lock "$(REPOSITORY_ROOT)"; \
-		PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
-		$(PYTHON) -m deployment.provider_deployment up "$$DEPLOYMENT_INPUT" \
-		--expected-plan-sha256 "$$EXPECTED_PLAN_SHA256_INPUT"
-
-provider/deployment/status provider/deployment/down: private export DEPLOYMENT_INPUT := $(value DEPLOYMENT)
-provider/deployment/status provider/deployment/down:
-	@test "$(origin DEPLOYMENT)" = command\ line || { echo 'DEPLOYMENT must be set on the make command line' >&2; exit 2; }
-	@PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
-		$(PYTHON) -m deployment.provider_deployment "$(@F)" "$$DEPLOYMENT_INPUT"
-
-provider/logs: private export DEPLOYMENT_INPUT := $(value DEPLOYMENT)
-provider/logs:
-	@test "$(origin DEPLOYMENT)" = command\ line || { echo 'DEPLOYMENT must be set on the make command line' >&2; exit 2; }
-	@PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
-		$(PYTHON) -m deployment.provider_deployment logs "$$DEPLOYMENT_INPUT"
-
-provider/identity-lock/remove: private export PROVIDER_REF_INPUT := $(value PROVIDER_REF)
-provider/identity-lock/remove: private export CONFIRM_INPUT := $(value CONFIRM)
-provider/identity-lock/remove:
-	@test "$(origin PROVIDER_REF)" = command\ line || { echo 'PROVIDER_REF must be set on the make command line' >&2; exit 2; }
-	@test "$(origin CONFIRM)" = command\ line || { echo 'CONFIRM must be set on the make command line' >&2; exit 2; }
-	@PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
-		$(PYTHON) -m deployment.provider_volumes identity-lock-remove \
-		"$$PROVIDER_REF_INPUT" "$$CONFIRM_INPUT"
-
-provider/deployment/generation/remove: private export DEPLOYMENT_INPUT := $(value DEPLOYMENT)
-provider/deployment/generation/remove: private export FROZEN_GENERATION_INPUT := $(value FROZEN_GENERATION)
-provider/deployment/generation/remove: private export CONFIRM_INPUT := $(value CONFIRM)
-provider/deployment/generation/remove:
-	@test "$(origin DEPLOYMENT)" = command\ line || { echo 'DEPLOYMENT must be set on the make command line' >&2; exit 2; }
-	@test "$(origin FROZEN_GENERATION)" = command\ line || { echo 'FROZEN_GENERATION must be set on the make command line' >&2; exit 2; }
-	@test "$(origin CONFIRM)" = command\ line || { echo 'CONFIRM must be set on the make command line' >&2; exit 2; }
-	@source "$(REPOSITORY_ROOT)/scripts/image-operation-lock.sh"; hold_image_operation_lock "$(REPOSITORY_ROOT)"; \
-		PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
-		$(PYTHON) -m deployment.provider_deployment generation-remove \
-		"$$DEPLOYMENT_INPUT" --frozen-generation "$$FROZEN_GENERATION_INPUT" \
-		--confirm "$$CONFIRM_INPUT"
-
-.PHONY: provider/deployment/runtime-config/remove
-provider/deployment/runtime-config/remove: private export DEPLOYMENT_INPUT := $(value DEPLOYMENT)
-provider/deployment/runtime-config/remove: private export RUNTIME_CONFIG_INPUT := $(value RUNTIME_CONFIG)
-provider/deployment/runtime-config/remove: private export CONFIRM_INPUT := $(value CONFIRM)
-provider/deployment/runtime-config/remove:
-	@test "$(origin DEPLOYMENT)" = command\ line || { echo 'DEPLOYMENT must be set on the make command line' >&2; exit 2; }
-	@test "$(origin RUNTIME_CONFIG)" = command\ line || { echo 'RUNTIME_CONFIG must be set on the make command line' >&2; exit 2; }
-	@test "$(origin CONFIRM)" = command\ line || { echo 'CONFIRM must be set on the make command line' >&2; exit 2; }
-	@source "$(REPOSITORY_ROOT)/scripts/image-operation-lock.sh"; hold_image_operation_lock "$(REPOSITORY_ROOT)"; \
-		PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
-		$(PYTHON) -m deployment.provider_deployment runtime-config-remove \
-		"$$DEPLOYMENT_INPUT" --runtime-config "$$RUNTIME_CONFIG_INPUT" --confirm "$$CONFIRM_INPUT"
-
-provider/deployment/journal/inspect: private export DEPLOYMENT_INPUT := $(value DEPLOYMENT)
-provider/deployment/journal/inspect: private export ATTEMPT_REF_INPUT := $(value ATTEMPT_REF)
-provider/deployment/journal/inspect:
-	@test "$(origin DEPLOYMENT)" = command\ line || { echo 'DEPLOYMENT must be set on the make command line' >&2; exit 2; }
-	@source "$(REPOSITORY_ROOT)/scripts/image-operation-lock.sh"; hold_image_operation_lock "$(REPOSITORY_ROOT)"; \
-		set -- journal-inspect "$$DEPLOYMENT_INPUT"; \
-		if test -n "$$ATTEMPT_REF_INPUT"; then set -- "$$@" --execution-attempt-ref "$$ATTEMPT_REF_INPUT"; fi; \
-		PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
-		$(PYTHON) -m deployment.provider_deployment "$$@"
-
-.PHONY: provider/deployment/journal/archive-closed
-provider/deployment/journal/archive-closed: private export DEPLOYMENT_INPUT := $(value DEPLOYMENT)
-provider/deployment/journal/archive-closed: private export ATTEMPT_REF_INPUT := $(value ATTEMPT_REF)
-provider/deployment/journal/archive-closed: private export RECORD_DIGEST_INPUT := $(value RECORD_DIGEST)
-provider/deployment/journal/archive-closed: private export ARCHIVE_REASON_INPUT := $(value REASON)
-provider/deployment/journal/archive-closed: private export FROZEN_GENERATION_INPUT := $(value FROZEN_GENERATION)
-provider/deployment/journal/archive-closed:
-	@test "$(origin LOCALHOST_CA_CERTIFICATE)" != command\ line || { echo 'Configure API trust in provider.toml instead of LOCALHOST_CA_CERTIFICATE' >&2; exit 2; }
-	@source "$(REPOSITORY_ROOT)/scripts/image-operation-lock.sh"; hold_image_operation_lock "$(REPOSITORY_ROOT)"; \
-		cd "$(CURDIR)" && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(CURDIR)" \
-		$(PYTHON) -m deployment.provider_deployment journal-archive-closed "$$DEPLOYMENT_INPUT" \
-		--execution-attempt-ref "$$ATTEMPT_REF_INPUT" --record-digest "$$RECORD_DIGEST_INPUT" \
-		--reason "$$ARCHIVE_REASON_INPUT" --frozen-generation "$$FROZEN_GENERATION_INPUT"
-
-provider/deployment/journal/retire: private export DEPLOYMENT_INPUT := $(value DEPLOYMENT)
-provider/deployment/journal/retire: private export CONFIRM_INPUT := $(value CONFIRM)
-provider/deployment/journal/retire:
-	@test "$(origin DEPLOYMENT)" = command\ line || { echo 'DEPLOYMENT must be set on the make command line' >&2; exit 2; }
-	@test "$(origin CONFIRM)" = command\ line || { echo 'CONFIRM must be set on the make command line' >&2; exit 2; }
-	@source "$(REPOSITORY_ROOT)/scripts/image-operation-lock.sh"; hold_image_operation_lock "$(REPOSITORY_ROOT)"; \
-		PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
-		$(PYTHON) -m deployment.provider_deployment journal-retire \
-		"$$DEPLOYMENT_INPUT" --confirm "$$CONFIRM_INPUT"
-
 release/write release/check release/install: private export RUNNER_INPUT := $(value RUNNER)
 release/write release/check release/install: private export RELEASE_INPUT := $(value RELEASE)
 release/write release/check release/install: private export ARCHIVE_INPUT := $(value ARCHIVE)
@@ -600,3 +453,5 @@ test/scientific-service: check/test-image
 		--startup-fault "$${SCIENTIFIC_STARTUP_FAULT_INPUT:-none}" --baseline "$$SCIENTIFIC_BASELINE_INPUT" \
 		--handoff-kill "$${SCIENTIFIC_HANDOFF_KILL_INPUT:-none}" --delivery-loss "$${SCIENTIFIC_DELIVERY_LOSS_INPUT:-none}" \
 		--active-fault "$${SCIENTIFIC_ACTIVE_FAULT_INPUT:-none}" --idle-kill "$${SCIENTIFIC_IDLE_KILL_INPUT:-none}"
+
+include make/runtime.mk

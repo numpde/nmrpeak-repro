@@ -58,3 +58,6 @@
 !bootstrap/acquisition/acquisition_tool/
 !bootstrap/acquisition/acquisition_tool/installer/
 !bootstrap/acquisition/acquisition_tool/installer/**
+
+!models/nmrpeak_chf_v1/releases/
+!models/nmrpeak_chf_v1/releases/nmrpeak-zenodo-19122815-chf.json

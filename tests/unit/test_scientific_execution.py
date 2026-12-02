@@ -27,6 +27,7 @@ from provider_core.submission import Submission
 
 from nmrpeak_provider.nmrpeak_science import GeneratedCandidates, NmrpeakContribution
 from nmrpeak_provider.provider_config import RunnerDeadlines
+from nmrpeak_provider.lifecycle_lane import HF_LIFECYCLE_LANE, CHF_LIFECYCLE_LANE
 from nmrpeak_provider.scientific_execution import prepare_scientific_offering
 from nmrpeak_provider.scientific_contract import HF_SCIENTIFIC_CONTRACT_ID, CHF_SCIENTIFIC_CONTRACT_ID
 from nmrpeak_provider.hf_binding import HfRunnerInput
@@ -72,7 +73,7 @@ def process_owner(name):
                 sys.executable, "-m", "provider_core.process_worker",
             ], env=dict(os.environ, NMRPEAK_FIXTURE_WITNESS=str(witness)), stdout=log, stderr=log)
             try:
-                yield endpoint, scratch, witness, SimpleNamespace(result_facts=facts), model_input
+                yield endpoint, scratch, witness, SimpleNamespace(lane=HF_LIFECYCLE_LANE if facts.identity is HF_RESULT_IDENTITY else CHF_LIFECYCLE_LANE, result_facts=facts), model_input
             finally:
                 owner.send_signal(signal.SIGTERM)
                 try:
@@ -104,7 +105,7 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
     async def test_both_offerings_reuse_one_sdk_allocation_then_retire_without_replacement(self):
         for name in ("hf", "chf"):
             with self.subTest(name=name), process_owner(name) as (endpoint, scratch, witness, generation, model_input):
-                offering = await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+                offering = await prepare_scientific_offering(str(endpoint), generation.lane, DEADLINES)
                 offering.contribution_type = CheckpointFreeHf if name == "hf" else CheckpointFreeChf
                 offering.constructor = "tests.fakes.scientific_contribution:construct_" + name
                 self.assertFalse(offering.available)
@@ -129,7 +130,7 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
                                 offering, analysis, NmrpeakContribution.generate,
                                 states={NmrpeakContribution.candidate: state},
                             )
-                            self.assertEqual(generated, GeneratedCandidates(("CCO",)))
+                            self.assertEqual(generated, GeneratedCandidates(("CCO",), "sha256:" + "4" * 64, "sha256:" + "5" * 64))
                         finally:
                             await settle_cleanup(analysis.close())
                         self.assertTrue(offering.available)
@@ -158,7 +159,7 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
     async def test_failed_startup_closes_partial_stack_under_sdk_ownership(self):
         with process_owner("hf") as (endpoint, scratch, witness, generation, _):
             (witness / "fail_initialization").touch()
-            offering = await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+            offering = await prepare_scientific_offering(str(endpoint), generation.lane, DEADLINES)
             offering.contribution_type = CheckpointFreeHf
             offering.constructor = "tests.fakes.scientific_contribution:construct_hf"
             try:
@@ -172,16 +173,10 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((witness / "closed").read_text().splitlines(), ["closed"])
             self.assertEqual(list(scratch.iterdir()), [])
 
-    async def test_unqualified_thread_backend_is_refused_before_native_resources(self):
-        with self.assertRaisesRegex(ValueError, "Thread execution is not qualified"):
-            await prepare_scientific_offering(
-                "/missing/endpoint.sock", None, replace(DEADLINES, backend="thread"),
-            )
-
     async def test_cancelled_startup_waiter_keeps_original_sdk_start_for_cleanup(self):
         with process_owner("hf") as (endpoint, scratch, witness, generation, _):
             (witness / "block_initialization").touch()
-            offering = await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+            offering = await prepare_scientific_offering(str(endpoint), generation.lane, DEADLINES)
             offering.contribution_type = CheckpointFreeHf
             offering.constructor = "tests.fakes.scientific_contribution:construct_hf"
             starting = asyncio.create_task(offering.start())
@@ -204,7 +199,7 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
     async def test_scientific_close_failure_remains_distinct_from_native_scratch_release(self):
         with process_owner("chf") as (endpoint, scratch, witness, generation, _):
             (witness / "fail_close").touch()
-            offering = await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+            offering = await prepare_scientific_offering(str(endpoint), generation.lane, DEADLINES)
             offering.contribution_type = CheckpointFreeChf
             offering.constructor = "tests.fakes.scientific_contribution:construct_chf"
             await offering.start()
@@ -225,7 +220,7 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
             (witness / "block_close").touch()
             (witness / "ignore_term").touch()
             offering = await prepare_scientific_offering(
-                str(endpoint), generation, replace(DEADLINES, close_seconds=1),
+                str(endpoint), generation.lane, replace(DEADLINES, close_seconds=1),
             )
             offering.contribution_type = CheckpointFreeHf
             offering.constructor = "tests.fakes.scientific_contribution:construct_hf"
@@ -266,7 +261,7 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
     async def test_deferred_start_cannot_acquire_child_after_original_connect_deadline(self):
         with process_owner("hf") as (endpoint, scratch, witness, generation, _):
             offering = await prepare_scientific_offering(
-                str(endpoint), generation, replace(DEADLINES, connect_seconds=0.1),
+                str(endpoint), generation.lane, replace(DEADLINES, connect_seconds=0.1),
             )
             offering.contribution_type = CheckpointFreeHf
             offering.constructor = "tests.fakes.scientific_contribution:construct_hf"
@@ -286,7 +281,7 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             preparing = asyncio.create_task(prepare_scientific_offering(
-                str(root / "session.sock"), SimpleNamespace(result_facts=facts),
+                str(root / "session.sock"), HF_LIFECYCLE_LANE,
                 replace(DEADLINES, connect_seconds=1),
             ))
             await asyncio.sleep(0.6)
@@ -302,28 +297,28 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_endpoint_admission_refuses_malformed_resources_and_expired_lock_wait(self):
         facts, _ = scientific_lane_contract("hf")
-        generation = SimpleNamespace(result_facts=facts)
+        generation = SimpleNamespace(lane=HF_LIFECYCLE_LANE if facts.identity is HF_RESULT_IDENTITY else CHF_LIFECYCLE_LANE, result_facts=facts)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             endpoint, lock = root / "session.sock", root / LOCK_NAME
             with self.assertRaisesRegex(TimeoutError, "original connect deadline"):
-                await prepare_scientific_offering(str(endpoint), generation, replace(DEADLINES, connect_seconds=0.01))
+                await prepare_scientific_offering(str(endpoint), generation.lane, replace(DEADLINES, connect_seconds=0.01))
             endpoint.touch(mode=0o600)
             with self.assertRaisesRegex(ValueError, "Unix socket"):
-                await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+                await prepare_scientific_offering(str(endpoint), generation.lane, DEADLINES)
             endpoint.unlink()
             lock.touch(mode=0o644)
             with self.assertRaisesRegex(ValueError, "owner-only regular file"):
-                await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+                await prepare_scientific_offering(str(endpoint), generation.lane, DEADLINES)
             lock.unlink()
             lock.symlink_to(root / "missing-target")
             with self.assertRaises(OSError):
-                await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+                await prepare_scientific_offering(str(endpoint), generation.lane, DEADLINES)
 
     async def test_cancelled_retirement_waiter_cannot_reopen_or_restart_model_cleanup(self):
         with process_owner("hf") as (endpoint, scratch, witness, generation, _):
             (witness / "block_close").touch()
-            offering = await prepare_scientific_offering(str(endpoint), generation, DEADLINES)
+            offering = await prepare_scientific_offering(str(endpoint), generation.lane, DEADLINES)
             offering.contribution_type = CheckpointFreeHf
             offering.constructor = "tests.fakes.scientific_contribution:construct_hf"
             await offering.start()

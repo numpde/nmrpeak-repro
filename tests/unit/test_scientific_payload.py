@@ -92,7 +92,7 @@ class ScientificPayloadTests(unittest.IsolatedAsyncioTestCase):
         for name in ("hf", "chf"):
             async with scientific_lane(name) as (_, offering, _, _):
                 call = offering.call(NmrpeakContribution.generate)
-                payload = call.encode_result(GeneratedCandidates(("\\" * MAX_GENERATED_BYTES,) * MAX_CANDIDATES))
+                payload = call.encode_result(GeneratedCandidates(("\\" * MAX_GENERATED_BYTES,) * MAX_CANDIDATES, "sha256:" + "4" * 64, "sha256:" + "5" * 64))
                 reply = frame({"ok": True, "value": payload})
                 self.assertLess(len(payload), offering.operation_policy("running").reject_encoded_result_over_bytes)
                 self.assertLessEqual(len(reply) - 4, MAX_FRAME_BYTES)

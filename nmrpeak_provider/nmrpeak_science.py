@@ -1,6 +1,9 @@
 """Own model resources and scientific operations common to HF and CHF."""
 
 from dataclasses import dataclass
+import json
+from pathlib import Path
+from provider_core.startup_file import read_startup_file
 
 import provider_core.scientific as sdk
 from provider_core.contribution_errors import ScientificRejection
@@ -17,9 +20,35 @@ class PreparationReport:
 
 @dataclass(frozen=True, slots=True)
 class GeneratedCandidates:
-    """Complete ordered raw strings; public report construction belongs to service."""
+    """Ordered predictions and native artifact facts for the parent-owned report."""
 
     smiles: tuple[str, ...]
+    checkpoint_ref: str
+    image_input_ref: str
+
+
+def image_input_ref():
+    """Read the build owner's public identity, independent of deployment inputs."""
+    return read_startup_file(
+        Path("/usr/local/share/nmrpeak/image-input-id"), maximum_bytes=80,
+    ).decode("ascii").removesuffix("\n")
+
+
+def checkpoint_ref():
+    """Use this native image's original scientific release descriptor."""
+    release = json.loads(read_startup_file(
+        Path("/usr/local/share/nmrpeak/release.json"), maximum_bytes=65536,
+    ))
+    return release["checkpoint"]["sha256"]
+
+
+def check_configuration():
+    """Admit the selected native inputs before replacement, without loading a model."""
+    from families.nmrpeak.checkpoint_file import open_verified_checkpoint
+
+    image_input_ref()
+    with open_verified_checkpoint(checkpoint_ref()):
+        pass
 
 
 class NmrpeakContribution(sdk.Contribution):
@@ -61,4 +90,8 @@ class NmrpeakContribution(sdk.Contribution):
     def generate(self, *, candidate: PreparedNmrpeakInput) -> GeneratedCandidates:
         """Generate from the exact admitted tensor, preserving all strings and order."""
 
-        return GeneratedCandidates(smiles=tuple(self.runtime.generate(candidate)))
+        image = image_input_ref()
+        return GeneratedCandidates(
+            smiles=tuple(self.runtime.generate(candidate)),
+            checkpoint_ref=self.checkpoint_ref, image_input_ref=image,
+        )

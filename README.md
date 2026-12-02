@@ -10,55 +10,55 @@ and `mol_from_1h_13c_formula` (CHF: formula, proton peaks, and carbon peaks).
 Production model runners use CPU. See the documentation for the structured-input
 and freeform-text routes and deployment requirements.
 
-## Build and update localhost
+## Build and operate a named deployment
 
-For the existing localhost deployment on the `science` Docker engine, build all
-model runners first, then update the provider:
+Runtime definitions are checked in under `deployments/localhost` and
+`deployments/nmr-dapp32-com`. They use the same small operator launcher and
+static Compose workflow as Chef/Mol. Select the local engine explicitly:
 
-```bash
-make runner/image/build/all TARGET=cpu-x86_64 \
-  DOCKER_CONTEXT=science NETWORK_INTERFACE=system \
-  WHEELHOUSE=/home/ra/Downloads/wheelhouse &&
-make provider/deployment/update DEPLOYMENT=localhost \
-  DOCKER_CONTEXT=science NETWORK_INTERFACE=system \
-  WHEELHOUSE=/home/ra/Downloads/wheelhouse
+```sh
+make config DEPLOYMENT=localhost DOCKER_CONTEXT=science
+make up DEPLOYMENT=localhost DOCKER_CONTEXT=science
+make status DEPLOYMENT=localhost DOCKER_CONTEXT=science
+make logs DEPLOYMENT=localhost DOCKER_CONTEXT=science
+make down DEPLOYMENT=localhost DOCKER_CONTEXT=science
 ```
 
-Run from a clean checkout. For another installation, select its deployment,
-Docker context and wheelhouse path. The wheelhouse, pinned base image, checkpoint
-volumes, credentials and deployment configuration must already be prepared.
-`build/all` discovers the model runner declarations in one committed revision
-and uses the same build implementation as `runner/image/build RUNNER=<name>`.
-Benchmark images are built separately.
-Repeated builds still resolve and hash-check the locked wheels. If the exact
-revision, image inputs, wheel selection and build-tool identity already have a
-local image, its metadata is verified and the image is reused without streaming
-the wheel payload or rebuilding/exporting the final image. Provider imports are
-still smoke-checked. A new source revision keeps its own provenance; dependency
-layers can remain cached across revisions.
+`config` renders the plan. `up` uses existing local images, admits the selected
+provider's real inputs before draining the incumbent, verifies each mounted checkpoint through its original native verifier without
+loading the model, requires the incumbent’s clean SDK retirement, and starts the checked-in services without building or pulling.
+A later startup failure retains its actual state; no rollback or orphan removal
+is inferred. Shared proxy/outbox services must already be running.
 
-`update` builds the provider image, prints the resolved plan, drains the old
-provider and starts that exact plan, then verifies the running image identities
-and readiness. It requires clean provider shutdown before stopping runners or
-removing temporary sessions. It retains the shared proxy and outbox, credentials,
-provider journal, checkpoints and frozen generations. Legacy Attempt records must
-be explicitly resolved before the new provider can start; see
-[retained-work diagnostics](#retained-work-diagnostics). Plain
-`provider/deployment/up` does not build and requires the reviewed plan hash.
+Builds remain explicit through `provider/image/build` and `runner/image/build`
+with the existing CPU target, wheelhouse and acquisition controls. Their fixed
+`:local` aliases point to the same validated immutable input/build images.
+Before retirement, `up` compares each image’s recorded source revision with
+the checkout HEAD and checks each native role. It runs installed images, not
+uncommitted application edits. Rebuild all selected roles after a source commit.
+The port has not built or qualified these images yet; old images cannot stand
+in for the new source or typed provenance report.
 
-### Runtime boundaries
+Each deployment binds only its own canonical signer and ordered interpreter
+endpoint directory beneath `~/.local/share/nmr/credentials/<API hostname>/<API
+profile>/<provider ID>/`. Numeric endpoint filenames preserve their priority;
+each TOML names its sibling key. Secrets must pass the unchanged SDK owner/mode
+rule as UID65532 (host165531 on the measured rootless science mapping). Parent
+directories stay operator-private; the mounted endpoint leaf needs traversal by
+the mapped runtime group. Public TOMLs and CA certificates must be readable,
+root/runtime-owned inside the container and not group/other writable (0644).
+No up-time copies, chmods, key rotation or credential provisioning occur.
 
-The SDK owns scientific operations and child-process lifecycle. The deployment
-runs the API adapter and the two scientific hosts in three containers so each
-worker receives only its own checkpoint/session, no API credentials or network,
-and its own memory, CPU and PID limits. SDK process hosting supplies no additional
-OS sandbox or per-worker resource cgroup. Separate child processes alone do not
-provide those deployment boundaries.
-
-Distinct HF and CHF images are a packaging choice, not an SDK requirement. They
-share dependency layers while retaining family-specific code, entrypoints and
-artifact identities. A common worker image could serve both worker containers
-without removing their separate grants or resource limits.
+The existing identity-lock and legacy journal volumes are external and retained.
+Nonempty legacy records block startup; use the retained old image to resolve
+them under its original ownership. `down` preserves all named volumes. The
+SDK serializes jobs across both models and requires both models at startup;
+Each `[generations]` ID names an operator-selected logical run; change it deliberately
+for a new run. It does not attest model artifacts or authorize replay of an
+existing Attempt. Old parallel/partial-start behavior and other unsupported responsibilities are
+explicitly listed in [note 035](notes/035_scientific_sdk_migration_status.txt).
+Tests and image builds remain deferred. Container startup alone proves neither
+API publication nor scientific correctness.
 
 ## Check the software
 
@@ -170,24 +170,7 @@ This checks the archived evidence and report without repeating model inference.
 
 ## Retained-work diagnostics
 
-For retained-work diagnostics on an already stopped deployment, run
-`make provider/deployment/journal/inspect DEPLOYMENT=<name> DOCKER_CONTEXT=<name>`. The command holds
-the deployment and provider identity locks and uses the installed provider image
-to read its owned journal without network access. It prints canonical JSON with
-operation identities, retained phases, fingerprints, restart behavior, and bounded
-redacted diagnostic histories that survive obligation retirement; it
-does not print request bodies or report delivery to the API. It rejects a running
-deployment and does not stop, resume, retire, or modify retained work.
-
-Add `ATTEMPT_REF=execution_attempt:sha256:<digest>` to select an Attempt's full
-retained history. Default inspection includes at most one history and reports
-how many others were omitted. Each history retains up to 32 events within
-256 KiB; its omitted-event count makes truncation explicit. Histories remain
-until explicit journal-volume retirement.
-
-The [maximum transparency policy](notes/006_maximum_error_transparency_20261014.txt)
-requires useful producer explanations and relevant evidence, with credentials
-and other known sensitive material removed. Unverified model claims remain
-attributed to the model.
-
-[Safely archive a held report after API-confirmed closure](notes/002_closed_attempt_archival.txt).
+Legacy Attempt records, frozen generations and identity locks remain in place.
+The new runtime refuses a nonempty journal. Maintenance and authenticated
+archival require the retained old image and its original tools; this source port
+does not migrate, replay or delete those obligations. See note 035.

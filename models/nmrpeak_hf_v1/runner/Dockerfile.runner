@@ -108,10 +108,15 @@ RUN python -B /tmp/nmrpeak_source.py \
     && find /opt/nmrpeak /opt/unicore -xdev -type d -exec chmod 0555 {} + \
     && find /opt/nmrpeak /opt/unicore -xdev -type f -exec chmod 0444 {} +
 
+COPY models/nmrpeak_hf_v1/releases/nmrpeak-zenodo-19122815-hf.json /usr/local/share/nmrpeak/release.json
+
 ARG SOURCE_REVISION
 ARG IMAGE_INPUT_ID
 RUN printf '%s\n' "$SOURCE_REVISION" | grep -Eq '^[0-9a-f]{40}$' \
     && printf '%s\n' "$IMAGE_INPUT_ID" | grep -Eq '^sha256:[0-9a-f]{64}$'
+RUN install -d -m 0755 /usr/local/share/nmrpeak \
+    && printf '%s\n' "$IMAGE_INPUT_ID" > /usr/local/share/nmrpeak/image-input-id \
+    && chmod 0444 /usr/local/share/nmrpeak/image-input-id
 LABEL org.opencontainers.image.revision="$SOURCE_REVISION"
 LABEL io.numpde.nmrpeak.image.input-id="$IMAGE_INPUT_ID"
 LABEL io.numpde.nmrpeak.runner.ref="nmrpeak_hf_v1"
