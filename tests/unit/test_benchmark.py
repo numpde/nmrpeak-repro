@@ -21,6 +21,17 @@ GPU = "GPU-75078110-7bdd-beaa-2195-2ba33a555cd7"
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_cpu_image_admission_matches_maintained_runner_entrypoints(self):
+        for role in ("nmrpeak_hf_v1", "nmrpeak_chf_v1"):
+            with self.subTest(role=role):
+                dockerfile = host.ROOT / "models" / role / "runner/Dockerfile.runner"
+                entrypoints = [json.loads(line.removeprefix("ENTRYPOINT "))
+                               for line in dockerfile.read_text().splitlines()
+                               if line.startswith("ENTRYPOINT ")]
+                self.assertEqual(1, len(entrypoints))
+                self.assertEqual(tuple(entrypoints[0]),
+                                 host.image_spec(role, "sha256:" + "1" * 64, "a" * 40).entrypoint)
+
     def setUp(self) -> None:
         self.docker_host = patch.dict("os.environ", {"NMRPEAK_DOCKER_HOST": "unix:///tmp/nmrpeak-test.sock"})
         self.docker_host.start()
