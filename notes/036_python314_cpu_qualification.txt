@@ -42,7 +42,12 @@ SDK availability checks. All isolated fixture containers and owned volumes were
 removed after cooperative shutdown; shared checkpoints remain intact.
 
 The pre-build live image identities were inspected and their tags retained.
-Local CPU activation follows this qualified candidate. No activation is claimed
-by this source receipt. ProArt services and CUDA work have not been changed.
+Local CPU activation completed from commit 17c0623fb1bba1a8cd77e8b3a0a0cbb98729bcc4.
+The final revision-labelled images passed all six cases again; the final image
+IDs and complete installed-source proof are in the qualification receipt.
+The API accepted Hello at 2026-12-02T18:24:59.446390Z. The provider and both
+CPU runners remained running with zero restarts at closure. Their checkpoint,
+credential and interpreter grants remain read-only. ProArt services and CUDA
+work have not been changed.
 
-Qualification records: tmp/20261202-173036-274233_qualification.in-progress/
+Qualification records: tmp/20261202-173036-274233_qualification/
