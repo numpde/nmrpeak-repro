@@ -110,8 +110,9 @@ Configuration v4 therefore has no shutdown deadline that permits dropping an
 unaccepted report. A permanent delivery refusal keeps the original report and
 process alive; the SDK does not infer permission to resubmit it.
 
-Interpreter endpoints are read in filename order from
-`secrets/deployments/<name>/openai-chat-completions.d`. Each `.toml` file names
+Interpreter endpoints are read in filename order from the selected provider's
+canonical `interpreters/provider/openai-chat-completions.d/` directory, mounted
+read-only at the configured container path. Each `.toml` file names
 the complete chat-completions URL, model, and a private sibling key file:
 
 ```toml
@@ -121,8 +122,8 @@ key_file = "model.key"
 ```
 
 An endpoint may also specify `ca_file` and `reasoning_effort`. Key and CA
-references must be sibling filenames. The deployment captures only endpoint
-files and the files they reference. Migrate older endpoint files containing
+references must be sibling filenames. The provider reads those installed files
+directly; deployment creates no endpoint snapshot. Migrate older files containing
 `id`, `base_url`, or an inline `api_key` to this format before updating the
 deployment. The `[interpreter]` section in `provider.toml` now sets the single
 `interpretation_timeout_seconds`; remove the old request and turn timeouts.
@@ -131,8 +132,9 @@ Runtime keys are installed once under
 `~/.local/share/nmr/credentials/<API-hostname>/<profile>/<provider-id>/`.
 The API config selects `credential.json` there; ordered interpreter TOMLs and
 sibling keys live in `interpreters/provider/openai-chat-completions.d/`.
-The provider binds the signer and endpoint directory read-only. Generation
-snapshots retain nonsecret settings and CA material, without copying keys.
+The provider binds the signer and endpoint directory read-only. Checked-in
+Compose supplies nonsecret configuration and CA bindings; ordinary startup
+creates no generation snapshot and copies no keys.
 Ancestors stay operator-owned `0700`; the endpoint directory is operator-owned
 with the mapped runtime group and mode `0750`. Secret files belong to the
 mapped provider UID and use `0400` or `0600`. Replacing an installed credential
