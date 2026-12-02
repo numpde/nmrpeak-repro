@@ -50,6 +50,8 @@ async def _serve(startup):
                 implementation = lane.offering.implementation_ref
                 offering = await prepare_scientific_offering(socket, lane, policy.runner)
                 science.append(offering)
+                if stopping.is_set():
+                    break
                 await offering.start()
                 generation = policy.generations[implementation]
                 consumer = "lane:nmrpeak-" + implementation
@@ -73,16 +75,17 @@ async def _serve(startup):
                 await service.serve()
     finally:
         stopping.set()
-        for offering in science:
-            with failures.capture():
-                offering.request_retirement()
-        for offering in science:
-            with failures.capture():
-                await offering.retire()
-        settled = all(offering.retirement_confirmed for offering in science) and (service is None or service.shutdown_ready)
         with failures.capture():
-            if not settled:
-                raise RuntimeError("NMRPeak shutdown is unconfirmed; preserve existing workers and inspect protected causes before replacement")
+            if service is not None and not service.shutdown_ready:
+                raise RuntimeError("SDK service shutdown is unconfirmed; preserve existing workers and control volumes before replacement")
+            for offering in science:
+                with failures.capture():
+                    offering.request_retirement()
+            for offering in science:
+                with failures.capture():
+                    await offering.retire()
+            if not all(offering.retirement_confirmed for offering in science):
+                raise RuntimeError("NMRPeak native retirement is unconfirmed; preserve existing workers before replacement")
             lifetime.close()
         for number in (signal.SIGINT, signal.SIGTERM):
             loop.remove_signal_handler(number)

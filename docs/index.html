@@ -46,6 +46,7 @@ make test DOCKER_CONTEXT=&lt;name&gt;</code></pre>
     <p>This command checks the committed evidence and regenerates the report offline using Python's standard library. It does not require Docker, model weights, or GPUs, and does not repeat inference.</p>
 
     <h2>Deploy the provider</h2>
+    <p>Follow the <a href="https://github.com/numpde/nmrpeak-repro#prepare-deployment-inputs">deployment-input preparation sequence</a> for the locked wheelhouse, reviewed HF/CHF releases, checkpoint import and CPU images. Bind paths are literal paths on the selected Docker host, whose operator installs the inputs before startup.</p>
     <p>Checked-in Compose definitions select <code>localhost</code> or <code>nmr-dapp32-com</code>. The provider and two CPU model processes use Python 3.12; model containers have no network or credential grants. Build the selected images explicitly, prepare the existing checkpoint and state volumes, and start the shared API proxy/outbox separately. Each provider mounts its own canonical signing credential and ordered interpreter TOMLs with sibling keys directly. Deployment does not copy or rotate keys.</p>
     <pre><code>make config DEPLOYMENT=localhost DOCKER_CONTEXT=science
 make up DEPLOYMENT=localhost DOCKER_CONTEXT=science

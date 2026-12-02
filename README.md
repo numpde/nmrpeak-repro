@@ -14,7 +14,14 @@ and freeform-text routes and deployment requirements.
 
 Runtime definitions are checked in under `deployments/localhost` and
 `deployments/nmr-dapp32-com`. They use the same small operator launcher and
-static Compose workflow as Chef/Mol. Select the local engine explicitly:
+static Compose workflow as Chef/Mol. Run the checkout on the selected host and
+select its local Unix-socket Docker engine. The checked-in bind paths are literal
+`/home/ra/...` paths on that Docker host; `~` below means that host operator's
+home, not the container home. The localhost CA bind additionally requires the
+existing API trust file at
+`/home/ra/repos/nmrnet-repro/secrets/deployments/nmr-localhost/api-ca.crt`.
+Deployment creates neither credentials nor that trust file.
+Select the local engine explicitly:
 
 ```sh
 make config DEPLOYMENT=localhost DOCKER_CONTEXT=science
@@ -62,6 +69,29 @@ existing Attempt. Old parallel/partial-start behavior and other unsupported resp
 explicitly listed in [note 035](notes/035_scientific_sdk_migration_status.txt).
 Tests and image builds remain deferred. Container startup alone proves neither
 API publication nor scientific correctness.
+
+## Prepare deployment inputs
+
+1. Fill the existing shared wheelhouse using `wheelhouse/tool`,
+   `provider/wheelhouse/acquire` and `runner/wheelhouse/acquire` with
+   `TARGET=cpu-x86_64`. Reuse the verified cache and select its acquisition route
+   explicitly; `make help` describes these targets and their inputs.
+2. Reuse the verified weights archive, or obtain the pinned archive through
+   `weights/download`. The reviewed release declarations are already checked in
+   for [HF](models/nmrpeak_hf_v1/releases/nmrpeak-zenodo-19122815-hf.json) and
+   [CHF](models/nmrpeak_chf_v1/releases/nmrpeak-zenodo-19122815-chf.json).
+   Use the existing [checkpoint-import procedure](docs/benchmark.md#prepare-checkpoint-volumes)
+   to populate their named read-only checkpoint volumes; ordinary deployment
+   neither downloads nor imports weights. New candidate release declarations
+   are unnecessary for these two reviewed releases.
+3. Build the provider with `provider/image/build` using that wheelhouse. Build
+   both runners with `runner/image/build/all`, the same wheelhouse and
+   `TARGET=cpu-x86_64`.
+   Build owners validate committed source, release and dependency identities
+   before publishing the local aliases consumed by Compose.
+4. Have the SDK-owned shared API proxy/outbox running, install the host inputs
+   above and complete any legacy-owner handoff. Then use the named deployment
+   workflow. Rendering the plan does not establish any of these prerequisites.
 
 ## Check the software
 
@@ -176,8 +206,10 @@ This checks the archived evidence and report without repeating model inference.
 ## Retained-work diagnostics
 
 Legacy Attempt records, frozen generations and identity locks remain in place.
-Their disposition belongs to the retained old image and its original tools,
-before activating this port. The new service has no journal reader, migration
+The operator of the retired deployment must record their disposition with its
+preserved old image and original tools before activating this port. This source
+supplies no replacement migration or archival command; retain that environment
+until its operator has settled the outstanding obligations. The new service has no journal reader, migration
 bridge or legacy identity lock; its SDK lifetime excludes only owners using the
 same new lifetime volume. It does not migrate, replay or delete old obligations.
 See note 035 for that deferred handoff.

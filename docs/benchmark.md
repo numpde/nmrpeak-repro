@@ -44,6 +44,8 @@ image. The run measures both models on the current CPU stack, the common image o
 CPU, and the common image on every discovered GPU, sequentially. It does not
 submit Jobs, contact an interpreter, or change the deployed provider.
 
+## Prepare checkpoint volumes
+
 Imported HF and CHF checkpoint volumes must already exist. Their reviewed release
 identities, volume markers, and checkpoint bytes are verified before execution.
 If they are missing, reuse an existing public weights archive at its absolute

@@ -312,3 +312,26 @@ not claimed compatible or qualified by this source-only change.
 The unused docker/provider_volume.py legacy identity/journal initializer is also
 removed. Current model checkpoint import keeps its separate existing owner; no
 checkpoint volume, source data or credential provisioner was changed.
+
+Final source-assessment corrections
+-----------------------------------
+A fresh review found a stop request could arrive during endpoint preparation and
+still be followed by model startup. The provider now retains that unstarted
+owner, rechecks stopping, and retires it without starting new model work.
+Shutdown also checks SDK service settlement before retiring model borrowers,
+matching the existing SDK resource-scope ordering used in the other ports.
+
+The named deployment documentation now identifies literal paths on the selected
+Docker host, the existing localhost CA dependency, and the old deployment's
+operator as the legacy-disposition actor. It links one input-preparation sequence
+to the existing reviewed HF/CHF release files and checkpoint-import procedure;
+no per-host command lists or new release generators were added.
+
+Fresh independent source assessments after these corrections: ownership9,
+necessity9, credential isolation9, science/native custody9, failure handling9,
+operator workflow10, clarity9, reproducibility9. Prior lower assessments remain
+above as history; revised grades reflect inspected source and explicit scope,
+not tests, builds, installed-image, model/API or old/new-lock qualification.
+Both maintained Compose plans render with the SDK lifetime writable and legacy
+journal/identity volumes unmounted. Source syntax/import paths/input manifest
+checks pass. Tests/builds and old generic fixture adaptation remain deferred.
