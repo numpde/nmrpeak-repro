@@ -3,8 +3,9 @@
 import unittest
 from copy import deepcopy
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, PropertyMock, patch
 from provider_core.contribution_errors import ScientificRejection
+from provider_core.interpreter import ProseService
 
 from nmrpeak_provider.input_interpreter import InputInterpreter
 from nmrpeak_provider.canonical_json import canonical_json_bytes
@@ -29,6 +30,37 @@ class ScriptedFactory(Factory):
 
 
 class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
+    def test_cooldown_does_not_defer_structured_or_invalid_input(self):
+        factory = Factory("model", None)
+        with patch("nmrpeak_provider.input_interpreter.endpoint_factories", return_value=(factory,)):
+            configured = InputInterpreter(
+                (SimpleNamespace(configuration_id="model", api_key="credential"),),
+                InterpreterPolicy(interpretation_timeout_seconds=30),
+            )
+        # The SDK owns the delay; this test exercises Peak's routing decision.
+        with patch.object(ProseService, "retry_seconds", new_callable=PropertyMock, return_value=30):
+            for source in (b"{}", b"[]", b' \t\r\n{"broken"', b"", b"\xff",
+                           b"\x00source", b"\xef\xbb\xbfsource", b"x" * 16385,
+                           "source\u200btext".encode()):
+                with self.subTest(source=source[:24]):
+                    self.assertEqual(0, configured.prose_retry_seconds(source))
+        self.assertEqual([], factory.requests)
+
+    def test_cooldown_preserves_peak_unicode_prose_routing(self):
+        factory = Factory("model", None)
+        with patch("nmrpeak_provider.input_interpreter.endpoint_factories", return_value=(factory,)):
+            configured = InputInterpreter(
+                (SimpleNamespace(configuration_id="model", api_key="credential"),),
+                InterpreterPolicy(interpretation_timeout_seconds=30),
+            )
+        with patch.object(ProseService, "retry_seconds", new_callable=PropertyMock, return_value=30):
+            for source in (SOURCE, "\u00a0{}".encode()):
+                with self.subTest(source=source[:24]):
+                    self.assertEqual(30, configured.prose_retry_seconds(source))
+        with patch.object(ProseService, "retry_seconds", new_callable=PropertyMock, return_value=0):
+            self.assertEqual(0, configured.prose_retry_seconds(SOURCE))
+        self.assertEqual([], factory.requests)
+
     async def run_interpreter(self, lane, factories, *, source=b"Molecular formula C2H6O and reported NMR peaks.",
                               reject_once=False, validate=None, record_diagnostic=None):
         specs = tuple(SimpleNamespace(configuration_id=f"model-{i}", api_key=f"credential-{i}")
