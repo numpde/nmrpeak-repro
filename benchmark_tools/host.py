@@ -20,7 +20,7 @@ import traceback
 import uuid
 
 from benchmark_tools.report import write_report
-from make.work import allocate_run, complete_run, write_record
+from make.bootstrap.acquisition.tools.work import allocate_run, complete_run, write_record
 from deployment.local_image import LocalImageSpec, resolve_local_image
 from repository_checks.nmrpeak_image_inputs import materialize_image_context
 

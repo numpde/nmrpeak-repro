@@ -56,15 +56,15 @@ override NMRPEAK_TEST_NON_ROOT_GUARD = if [[ "$(NMRPEAK_TEST_UID)" == 0 || "$(NM
 
 .PHONY: provider-tools/verify-checked-in-source-hashes provider-tools/update-checked-in-source-from-pinned-release provider-tools/import-checked-in-source
 provider-tools/verify-checked-in-source-hashes:
-	@$(PYTHON) -I -S -B bootstrap/acquisition/acquisition_tool/source_update.py verify --source-dir bootstrap/acquisition
+	@$(PYTHON) -I -S -B make/bootstrap/acquisition/acquisition_tool/source_update.py verify --source-dir make/bootstrap/acquisition
 
 provider-tools/update-checked-in-source-from-pinned-release:
-	@$(PYTHON) -I -S -B bootstrap/acquisition/acquisition_tool/source_update.py update --source-dir bootstrap/acquisition --pin-file requirements.provider-tools-source.json
+	@bash make/bootstrap/acquisition/acquisition_tool/maintain_source.sh update --source-dir make/bootstrap/acquisition --pin-file make/bootstrap/release.json
 
 provider-tools/import-checked-in-source: private export SOURCE_ARCHIVE_INPUT := $(if $(filter command line,$(origin INPUT_RELEASE_ARCHIVE)),$(value INPUT_RELEASE_ARCHIVE))
 provider-tools/import-checked-in-source:
 	@test -n "$${SOURCE_ARCHIVE_INPUT}" || { printf '%s\n' 'Set INPUT_RELEASE_ARCHIVE=<archive path> on the Make command line.' >&2; exit 2; }
-	@$(PYTHON) -I -S -B bootstrap/acquisition/acquisition_tool/source_update.py import --source-dir bootstrap/acquisition --pin-file requirements.provider-tools-source.json --archive "$${SOURCE_ARCHIVE_INPUT}"
+	@$(PYTHON) -I -S -B make/bootstrap/acquisition/acquisition_tool/source_update.py import --source-dir make/bootstrap/acquisition --pin-file make/bootstrap/release.json --archive "$${SOURCE_ARCHIVE_INPUT}"
 
 export BENCHMARK_DEVICES = $(or $(DEVICES),all)
 export BENCHMARK_MODELS = $(or $(MODELS),hf chf)
@@ -443,7 +443,7 @@ include make/runtime.mk
 
 .PHONY: tmp/clean tmp/timer/install
 tmp/clean:
-	@$(PYTHON) -B make/work.py clean
+	@$(PYTHON) -B make/bootstrap/acquisition/tools/work.py --root "$(REPOSITORY_ROOT)" clean
 
 tmp/timer/install:
-	@$(PYTHON) -B make/work.py timer-install
+	@$(PYTHON) -B make/bootstrap/acquisition/tools/work.py --root "$(REPOSITORY_ROOT)" timer-install

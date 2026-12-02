@@ -17,9 +17,10 @@ class ImageOperationLockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "make").mkdir()
-            shutil.copyfile(ROOT / "make/work.py", root / "make/work.py")
-            command = ["bash", "-c", 'source "$1"; image_capture_directory "$2" "$3" "$4"',
-                       "bash", str(ROOT / "scripts/image-operation-lock.sh"), directory, "a" * 40, "unix:///fixture.sock"]
+            (root / 'make/bootstrap/acquisition/tools/work.py').parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / "make/bootstrap/acquisition/tools/work.py", root / "make/bootstrap/acquisition/tools/work.py")
+            command = ["bash", "-c", 'source "$1"; image_capture_directory "$2" "$3" "$4" "$5"',
+                       "bash", str(ROOT / "scripts/image-operation-lock.sh"), directory, "a" * 40, "unix:///fixture.sock", "/pool/fixture"]
             builds = [subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                       for _ in range(2)]
             outputs = [build.communicate(timeout=5) for build in builds]

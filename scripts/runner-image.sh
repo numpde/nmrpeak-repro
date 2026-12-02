@@ -69,7 +69,7 @@ build_runner() (
             ;;
     esac
 
-    run="$("$python" -B "$repo_root/make/work.py" begin --revision "$revision" --operation build --profile "$runner-$target" --engine "$NMRPEAK_DOCKER_HOST" --output images.json)"
+    run="$("$python" -B "$repo_root/make/bootstrap/acquisition/tools/work.py" --root "$repo_root" begin --revision "$revision" --operation build --profile "$runner-$target" --engine "$NMRPEAK_DOCKER_HOST" --wheelhouse "$wheelhouse" --output images.json)"
     printf 'Build record: %s\n' "$run" >&2
     build_label=${run##*/}
     tmp="$run/inputs/build"
@@ -107,9 +107,9 @@ build_runner() (
                 (( status != 0 )) || status=1
             fi
             if (( status == 0 )); then
-                "$python" -B "$repo_root/make/work.py" publish "$run" --image-id-file "$image_id_file" "${tags[@]}" || status=$?
+                "$python" -B "$repo_root/make/bootstrap/acquisition/tools/work.py" --root "$repo_root" publish "$run" --image-id-file "$image_id_file" "${tags[@]}" || status=$?
             else
-                "$python" -B "$repo_root/make/work.py" fail "$run" --exit-status "$status" ||
+                "$python" -B "$repo_root/make/bootstrap/acquisition/tools/work.py" --root "$repo_root" fail "$run" --exit-status "$status" ||
                     printf 'Cannot publish the settled failed build record at %s.\n' "$run" >&2
             fi
         fi
@@ -226,8 +226,8 @@ build_runner() (
         if [[ "$network_interface" != system ]]; then
             build_network=host
             readonly ready_file="$tmp/proxy.port"
-            "$python" -I -S -B "$repo_root/bootstrap/acquisition/acquisition_tool/source_update.py" verify --source-dir "$repo_root/bootstrap/acquisition"
-            "$python" -I -S -B "$repo_root/bootstrap/acquisition/acquisition_tool/dns.py" \
+            "$python" -I -S -B "$repo_root/make/bootstrap/acquisition/acquisition_tool/source_update.py" verify --source-dir "$repo_root/make/bootstrap/acquisition"
+            "$python" -I -S -B "$repo_root/make/bootstrap/acquisition/acquisition_tool/dns.py" \
                 --interface "$network_interface" --output "$tmp/resolv.conf"
             previous_umask="$(umask)"
             umask 077

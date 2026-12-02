@@ -20,7 +20,7 @@ class EngineIdentityTests(unittest.TestCase):
                 _shared_owner()
 
     def test_rejects_same_path_preload_before_first_admission(self):
-        path = Path(__file__).resolve().parents[2] / "bootstrap/acquisition/linux_idmap/probe.py"
+        path = Path(__file__).resolve().parents[2] / "make/bootstrap/acquisition/linux_idmap/probe.py"
         preloaded = SimpleNamespace(__file__=str(path))
         with patch("deployment.engine_identity._OWNER", None), \
              patch.dict(sys.modules, {"linux_idmap.probe": preloaded}):
@@ -28,7 +28,7 @@ class EngineIdentityTests(unittest.TestCase):
                 _shared_owner()
 
     def test_rejects_bundle_change_between_admissions(self):
-        bundle = Path(__file__).resolve().parents[2] / "bootstrap/acquisition"
+        bundle = Path(__file__).resolve().parents[2] / "make/bootstrap/acquisition"
         verifier = SimpleNamespace(__file__=str(bundle / "acquisition_tool/source_update.py"),
                                    verify=lambda _path: {"version": "new"})
         with patch("deployment.engine_identity._OWNER", object()), \

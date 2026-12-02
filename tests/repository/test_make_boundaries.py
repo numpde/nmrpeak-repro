@@ -14,7 +14,7 @@ import tempfile
 import time
 import unittest
 
-from make.work import allocate_run, complete_run
+from make.bootstrap.acquisition.tools.work import allocate_run, complete_run
 
 
 REPOSITORY_ROOT = Path(__file__).parents[2]
@@ -82,7 +82,7 @@ else:
 
     def _build_fixture(self, directory: str) -> Path:
         root = Path(directory) / "checkout"
-        for relative in ("Makefile", "make/runtime.mk", "make/operator.sh", "make/work.py"):
+        for relative in ("Makefile", "make/runtime.mk", "make/bootstrap/acquisition/tools/operator.sh", "make/bootstrap/acquisition/tools/work.py"):
             target = root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(REPOSITORY_ROOT / relative, target)

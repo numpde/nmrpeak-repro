@@ -11,9 +11,9 @@ hold_image_operation_lock() {
 }
 
 image_capture_directory() {
-    local root=$1 revision=$2 endpoint=$3 run
-    run=$(python3 -B "$root/make/work.py" begin --operation build --profile test-base \
-        --engine "$endpoint" --revision "$revision" --output images.json) || return $?
+    local root=$1 revision=$2 endpoint=$3 selected_wheelhouse=$4 run
+    run=$(python3 -B "$root/make/bootstrap/acquisition/tools/work.py" --root "$root" begin --operation build --profile test-base \
+        --engine "$endpoint" --revision "$revision" --wheelhouse "$selected_wheelhouse" --output images.json) || return $?
     mkdir -m 0700 -- "$run/inputs/build" || return $?
     printf '%s\n' "$run/inputs/build"
 }

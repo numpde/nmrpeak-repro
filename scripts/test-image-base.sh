@@ -45,7 +45,7 @@ read -r tool_name tool_sha256 <<<"$tool_metadata"
 readonly tool="$wheelhouse/$tool_name"
 
 revision=$(git -C "$repo_root" rev-parse HEAD)
-scratch=$(image_capture_directory "$repo_root" "$revision" "$NMRPEAK_DOCKER_HOST") || exit $?
+scratch=$(image_capture_directory "$repo_root" "$revision" "$NMRPEAK_DOCKER_HOST" "$wheelhouse") || exit $?
 readonly scratch
 readonly run="${scratch%/inputs/build}"
 capture_id=${run##*/}
@@ -98,13 +98,13 @@ cleanup() {
         (( status != 0 )) || status=1
     else
         if (( status == 0 && build_verified )); then
-            if python3 -B "$repo_root/make/work.py" publish "$run" --image-id-file "$scratch/image.id" --tag "$test_image"; then
+            if python3 -B "$repo_root/make/bootstrap/acquisition/tools/work.py" --root "$repo_root" publish "$run" --image-id-file "$scratch/image.id" --tag "$test_image"; then
                 printf '%s\n' "$test_image"
             else
                 status=$?
             fi
         elif (( status != 0 )); then
-            if ! python3 -B "$repo_root/make/work.py" fail "$run" --exit-status "$status"; then
+            if ! python3 -B "$repo_root/make/bootstrap/acquisition/tools/work.py" --root "$repo_root" fail "$run" --exit-status "$status"; then
                 printf 'Cannot publish the settled test-base failure; inspect %s.\n' "$run" >&2
             fi
         fi
@@ -119,8 +119,8 @@ trap 'exit 143' TERM
 build_network=default
 proxy_build_arguments=(--build-arg HTTP_PROXY= --build-arg HTTPS_PROXY= --build-arg http_proxy= --build-arg https_proxy= --build-arg NO_PROXY= --build-arg no_proxy= --build-arg ALL_PROXY= --build-arg all_proxy= --build-arg FTP_PROXY= --build-arg ftp_proxy=)
 if [[ "$network_interface" != system ]]; then
-    "$python" -I -S -B "$repo_root/bootstrap/acquisition/acquisition_tool/source_update.py" verify --source-dir "$repo_root/bootstrap/acquisition"
-    "$python" -I -S -B "$repo_root/bootstrap/acquisition/acquisition_tool/dns.py" \
+    "$python" -I -S -B "$repo_root/make/bootstrap/acquisition/acquisition_tool/source_update.py" verify --source-dir "$repo_root/make/bootstrap/acquisition"
+    "$python" -I -S -B "$repo_root/make/bootstrap/acquisition/acquisition_tool/dns.py" \
         --interface "$network_interface" --output "$scratch/resolv.conf"
     setsid "${PYTHON:-python3}" "$repo_root/docker/bound_http_proxy.py" \
         --interface="$network_interface" --resolver-file "$scratch/resolv.conf" \
@@ -203,8 +203,9 @@ cp "$repo_root/dependencies/provider-core-source.txt" "$scratch/context/dependen
 cp "$repo_root/containers/test/os-packages.lock" "$scratch/context/containers/test/os-packages.lock"
 cp "$repo_root/containers/test/Dockerfile.base" "$scratch/context/containers/test/Dockerfile.base"
 cp "$repo_root/repository_checks/image_wheel_report.py" "$scratch/report.py"
-mkdir -p "$scratch/context/bootstrap/acquisition/acquisition_tool"
-cp -R "$repo_root/bootstrap/acquisition/acquisition_tool/installer" "$scratch/context/bootstrap/acquisition/acquisition_tool/installer"
+mkdir -p "$scratch/context/make/bootstrap/acquisition/acquisition_tool"
+cp -R "$repo_root/make/bootstrap/acquisition/acquisition_tool/installer" "$scratch/context/make/bootstrap/acquisition/acquisition_tool/installer"
+cp "$repo_root/make/bootstrap/acquisition/type_requirements.py" "$scratch/context/make/bootstrap/acquisition/type_requirements.py"
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$repo_root" "$python" -c '
 import sys
 from pathlib import Path, PurePosixPath

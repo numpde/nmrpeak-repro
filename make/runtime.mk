@@ -7,7 +7,7 @@ unexport DEPLOYMENT PROFILE
 .PHONY: up down config status logs
 up down config status logs:
 	@test "$(NMRPEAK_TEST_UID)" -ne 0 -a "$(NMRPEAK_TEST_GID)" -ne 0 || { printf '%s\n' 'Run NMRPeak runtime operations as a non-root operator.' >&2; exit 2; }; \
-	source make/operator.sh; \
+	source make/bootstrap/acquisition/tools/operator.sh "$(REPOSITORY_ROOT)"; \
 	deployment=$$(choose DEPLOYMENT '$(notdir $(patsubst %/,%,$(wildcard deployments/*/)))'); \
 	select_docker; \
 	python3 -B make/runtime.py "$@" --host "$$docker_host" --deployment "$$deployment"
@@ -15,7 +15,7 @@ up down config status logs:
 .PHONY: build
 build:
 	@test "$(NMRPEAK_TEST_UID)" -ne 0 -a "$(NMRPEAK_TEST_GID)" -ne 0 || { printf '%s\n' 'Run NMRPeak builds as a non-root operator.' >&2; exit 2; }; \
-	source make/operator.sh; \
+	source make/bootstrap/acquisition/tools/operator.sh "$(REPOSITORY_ROOT)"; \
 	profile=$$(choose PROFILE 'provider nmrpeak_hf_v1-cpu-x86_64 nmrpeak_chf_v1-cpu-x86_64'); \
 	select_docker; \
 	export NMRPEAK_DOCKER_HOST="$$docker_host"; \

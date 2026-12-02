@@ -25,11 +25,12 @@ class WheelhouseFixture(unittest.TestCase):
         for name in ("runner-wheelhouse.sh", "network-interface.sh"):
             shutil.copyfile(ROOT / "scripts" / name, self.repo / "scripts" / name)
         for name in ("containers/provider/Dockerfile", "containers/provider/Dockerfile.dockerignore",
-                     "bootstrap/acquisition/tools/inference_native.sh"):
+                     "make/bootstrap/acquisition/tools/inference_native.sh",
+                     "make/bootstrap/acquisition/type_requirements.py"):
             destination = self.repo / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, destination)
-        installer = "bootstrap/acquisition/acquisition_tool/installer"
+        installer = "make/bootstrap/acquisition/acquisition_tool/installer"
         shutil.copytree(ROOT / installer, self.repo / installer)
         (self.repo / "repository_checks/__init__.py").touch()
         (self.repo / "repository_checks/wheelhouse_tool_asset.py").write_text('TOOL_NAME = "tool.pyz"\n')
@@ -74,7 +75,7 @@ elif arguments[:8] == ["build", "--platform", "linux/amd64", "--pull=false",
         raise SystemExit("unexpected installer build arguments")
     context = Path(arguments[12])
     dockerfile = context / "containers/provider/Dockerfile"
-    installer = context / "bootstrap/acquisition/acquisition_tool/installer"
+    installer = context / "make/bootstrap/acquisition/acquisition_tool/installer"
     if Path(arguments[11]) != dockerfile or not dockerfile.is_file() or not installer.is_dir():
         raise SystemExit("installer build lacks its captured source inputs")
     Path(arguments[9]).write_text(installer_id + "\\n")

@@ -80,10 +80,10 @@ fetch_tool() {
     acquisition_worker online status "$base" grants application || exit "$?"
     (( status == 0 )) || exit "$status"
 }
-"$python" -I -S -B "$repo_root/bootstrap/acquisition/acquisition_tool/source_update.py" verify --source-dir "$repo_root/bootstrap/acquisition" || {
+"$python" -I -S -B "$repo_root/make/bootstrap/acquisition/acquisition_tool/source_update.py" verify --source-dir "$repo_root/make/bootstrap/acquisition" || {
     printf '%s\n' 'Cannot verify the shared acquisition bootstrap.' >&2; exit 2;
 }
-source "$repo_root/bootstrap/acquisition/acquisition_tool/owner.sh"
+source "$repo_root/make/bootstrap/acquisition/acquisition_tool/owner.sh"
 acquisition_scope --endpoint "$NMRPEAK_DOCKER_HOST" --bootstrap-image "$base" \
     --retired-receipt "$retired_receipt" -- fetch_tool
 [[ -f "$retired_receipt" && ! -L "$retired_receipt" ]] && cmp -s -- "$retired_receipt" <(printf 'retired\n') || {

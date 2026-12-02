@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 from nmrpeak_provider.canonical_json import JsonValue, parse_canonical_json_bytes
 from tempfile import TemporaryDirectory
 from repository_checks.nmrpeak_image_inputs import materialize_image_context
-from make.work import read_image_id, run_lock, run_snapshot
+from make.bootstrap.acquisition.tools.work import require_settled_engine_runs
 
 ID = re.compile(r"sha256:[0-9a-f]{64}")
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -247,20 +247,6 @@ def retained_images(root):
 def staged_images(root):
     """Protect immutable IDs recorded in preserved build captures."""
     protected = set()
-    if (root / "tmp").exists() or (root / "tmp").is_symlink():
-        with run_lock(root) as parent:
-            entries, _protected = run_snapshot(parent)
-            for stage, request, _facts, _completed in entries.values():
-                if request["operation"] != "build" or not stage.name.endswith(".in-progress"):
-                    continue
-                for name in ("base.id", "image.id", "installer.id"):
-                    path = stage / "inputs/build" / name
-                    if not path.exists() and not path.is_symlink():
-                        continue
-                    try:
-                        protected.add(read_image_id(path))
-                    except (OSError, ValueError):
-                        raise RetirementRefused("An active build image receipt is incomplete; retain existing images.") from None
     work = root / ".work"
     captures = work / "image-builds"
     if not work.exists() and not work.is_symlink():
@@ -343,6 +329,7 @@ def select_images(images, protected, inputs, test_key, now):
 
 
 def retire(root, host):
+    require_settled_engine_runs(root, host)
     deadline = time.monotonic() + 180
 
     def run(arguments, description):
@@ -447,8 +434,8 @@ def main():
         finally:
             os.close(descriptor)
         return 0
-    except (RetirementRefused, OSError, ValueError) as failure:
-        message = str(failure) if isinstance(failure, RetirementRefused) else "Required retirement metadata could not be validated."
+    except (RuntimeError, OSError, ValueError) as failure:
+        message = str(failure) if isinstance(failure, RuntimeError) else "Required retirement metadata could not be validated."
         print("Cannot complete image retirement: " + message + " Retain remaining images; earlier removals are not rolled back.", file=sys.stderr)
         return 2
 

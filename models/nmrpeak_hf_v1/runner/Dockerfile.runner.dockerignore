@@ -53,11 +53,13 @@
 !dependencies/
 !dependencies/provider-core-native.lock
 !dependencies/provider-core-source.txt
-!bootstrap/
-!bootstrap/acquisition/
-!bootstrap/acquisition/acquisition_tool/
-!bootstrap/acquisition/acquisition_tool/installer/
-!bootstrap/acquisition/acquisition_tool/installer/**
+!make/
+!make/bootstrap/
+!make/bootstrap/acquisition/
+!make/bootstrap/acquisition/acquisition_tool/
+!make/bootstrap/acquisition/acquisition_tool/installer/
+!make/bootstrap/acquisition/acquisition_tool/installer/**
 
 !models/nmrpeak_hf_v1/releases/
 !models/nmrpeak_hf_v1/releases/nmrpeak-zenodo-19122815-hf.json
+!make/bootstrap/acquisition/type_requirements.py

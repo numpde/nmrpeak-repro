@@ -3,12 +3,16 @@
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
+import io
+import os
+import sys
+from contextlib import redirect_stderr
 from pathlib import Path
 import runpy
 import tempfile
 import unittest
 from unittest.mock import patch
-from make.work import allocate_run, complete_run
+from make.bootstrap.acquisition.tools.work import allocate_run, complete_run
 
 ROOT = Path(__file__).resolve().parents[2]
 retirement = runpy.run_path(str(ROOT / "scripts/retire-images.py"))
@@ -54,21 +58,25 @@ class RetirementSelectionTests(unittest.TestCase):
             with self.assertRaises(Refused):
                 staged(root)
 
-    def test_only_unfinished_dated_builds_protect_their_actual_iid_receipts(self):
+    def test_unfinished_engine_operations_refuse_before_any_inspection(self):
+        for engine in ("unix:///fixture.sock", None):
+            with self.subTest(engine=engine), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                allocate_run(root, "build", {"profile": "provider", "engine": engine, "dependencies": []}, "images.json")
+                main = retirement["main"]
+                with patch.dict(main.__globals__, {"ROOT": root}), patch.dict(os.environ, {"NMRPEAK_DOCKER_HOST": "unix:///fixture.sock"}), \
+                        patch.object(sys, "argv", ["retire-images.py"]), patch.object(retirement["subprocess"], "run") as external, \
+                        redirect_stderr(io.StringIO()) as diagnostic:
+                    self.assertEqual(2, main())
+                self.assertIn("unfinished", diagnostic.getvalue())
+                external.assert_not_called()
+
+    def test_completed_common_record_is_not_a_legacy_image_pin(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             run = allocate_run(root, "build", {"profile": "provider", "engine": "unix:///fixture.sock", "dependencies": []}, "images.json")
-            stage = run / "inputs/build"
-            stage.mkdir()
-            self.assertEqual(staged(root), set())
-            (stage / "image.id").write_text(IMAGE + "\n")
-            self.assertEqual(staged(root), {IMAGE})
-            (stage / "image.id").write_text("incomplete")
-            with self.assertRaises(Refused):
-                staged(root)
-            (stage / "image.id").write_text(IMAGE + "\n")
             complete_run(root, run, {"images": [{"id": IMAGE, "tag": "provider:local"}]}, "success")
-            self.assertEqual(staged(root), set())
+            self.assertEqual(set(), staged(root))
 
     def test_only_owned_obsolete_images_are_candidates(self):
         image = provider()

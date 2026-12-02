@@ -5,7 +5,7 @@ import hashlib
 import os
 from pathlib import Path
 
-from make.work import allocate_run, checkout_image_lease, complete_run, latest_output, read_record, run_lock, write_record
+from make.bootstrap.acquisition.tools.work import allocate_run, checkout_image_lease, complete_run, latest_output, read_record, run_lock, write_record
 from repository_checks.nmrpeak_lock import check_lock, require_regular_file
 
 

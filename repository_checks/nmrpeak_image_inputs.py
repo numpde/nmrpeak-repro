@@ -125,10 +125,11 @@ def _require_complete_provider_inputs(
     installer_paths = {
         Path(path)
         for path in _git_tree_paths(
-            repo_root, revision, ("bootstrap/acquisition/acquisition_tool/installer",)
+            repo_root, revision, ("make/bootstrap/acquisition/acquisition_tool/installer",)
         )
     }
     required_paths = package_paths | installer_paths | {
+        Path("make/bootstrap/acquisition/type_requirements.py"),
         Path("containers/provider/Dockerfile"),
         Path("containers/provider/Dockerfile.dockerignore"),
         Path("pyproject.toml"),

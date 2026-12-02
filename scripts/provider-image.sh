@@ -33,7 +33,7 @@ tool_metadata="$(PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$repo_root" "$python" -c 
 read -r tool_name tool_sha256 <<<"$tool_metadata"
 readonly tool="$wheelhouse/$tool_name"
 
-run="$("$python" -B "$repo_root/make/work.py" begin --revision "$revision" --operation build --profile provider --engine "$NMRPEAK_DOCKER_HOST" --output images.json)"
+run="$("$python" -B "$repo_root/make/bootstrap/acquisition/tools/work.py" --root "$repo_root" begin --revision "$revision" --operation build --profile provider --engine "$NMRPEAK_DOCKER_HOST" --wheelhouse "$wheelhouse" --output images.json)"
 printf 'Build record: %s\n' "$run" >&2
 build_label=${run##*/}
 scratch="$run/inputs/build"
@@ -67,9 +67,9 @@ cleanup() {
             (( status != 0 )) || status=1
         fi
         if (( status == 0 )); then
-            "$python" -B "$repo_root/make/work.py" publish "$run" --image-id-file "$image_id_file" "${tags[@]}" || status=$?
+            "$python" -B "$repo_root/make/bootstrap/acquisition/tools/work.py" --root "$repo_root" publish "$run" --image-id-file "$image_id_file" "${tags[@]}" || status=$?
         else
-            "$python" -B "$repo_root/make/work.py" fail "$run" --exit-status "$status" ||
+            "$python" -B "$repo_root/make/bootstrap/acquisition/tools/work.py" --root "$repo_root" fail "$run" --exit-status "$status" ||
                 printf 'Cannot publish the settled failed build record at %s.\n' "$run" >&2
         fi
     fi

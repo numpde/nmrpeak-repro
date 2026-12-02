@@ -63,7 +63,7 @@ readonly network_interface="$NETWORK_INTERFACE_SELECTED"
 require_local_docker
 docker() { command docker --host "$NMRPEAK_DOCKER_HOST" "$@"; }
 
-run=$(python3 -B "$repo_root/make/work.py" begin --operation lock --profile "runner-$target" \
+run=$(python3 -B "$repo_root/make/bootstrap/acquisition/tools/work.py" --root "$repo_root" begin --operation lock --profile "runner-$target" \
     --engine "$NMRPEAK_DOCKER_HOST" --revision "$revision" --output runner-lock.json)
 tmp="$run/inputs"
 umask 077
@@ -79,9 +79,9 @@ cleanup() {
     if (( engine_active )); then
         printf 'Build or container retirement is unconfirmed; preserve inputs at %s and proxy PID %s; the proxy may remain accessible to local processes. Inspect Docker and the process before cleanup or retrying.\n' "$tmp" "${proxy_pid:-none}" >&2
     elif (( status == 0 )); then
-        python3 -B "$repo_root/make/work.py" complete "$run" || status=$?
+        python3 -B "$repo_root/make/bootstrap/acquisition/tools/work.py" --root "$repo_root" complete "$run" || status=$?
     else
-        if ! python3 -B "$repo_root/make/work.py" fail "$run" --exit-status "$status"; then
+        if ! python3 -B "$repo_root/make/bootstrap/acquisition/tools/work.py" --root "$repo_root" fail "$run" --exit-status "$status"; then
             printf 'Cannot publish the settled runner-lock failure; inspect %s.\n' "$run" >&2
         fi
     fi
@@ -109,8 +109,8 @@ if [[ "$network_interface" != system ]]; then
     build_network=host
     run_network=host
     readonly ready_file="$tmp/proxy.port"
-    "$python" -I -S -B "$repo_root/bootstrap/acquisition/acquisition_tool/source_update.py" verify --source-dir "$repo_root/bootstrap/acquisition"
-    "$python" -I -S -B "$repo_root/bootstrap/acquisition/acquisition_tool/dns.py" \
+    "$python" -I -S -B "$repo_root/make/bootstrap/acquisition/acquisition_tool/source_update.py" verify --source-dir "$repo_root/make/bootstrap/acquisition"
+    "$python" -I -S -B "$repo_root/make/bootstrap/acquisition/acquisition_tool/dns.py" \
         --interface "$network_interface" --output "$tmp/resolv.conf"
     setsid "$python" "$repo_root/docker/bound_http_proxy.py" \
         --interface="$network_interface" --resolver-file "$tmp/resolv.conf" \

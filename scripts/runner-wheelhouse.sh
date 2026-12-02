@@ -76,7 +76,7 @@ print(urls[0] + "#sha256=" + hashes[0])
 ' "$scratch/native-source.txt")"
 
 # Verify SDK code before either the native build owner or transport owner runs.
-"$python" -I -S -B "$repo_root/bootstrap/acquisition/acquisition_tool/source_update.py" verify --source-dir "$repo_root/bootstrap/acquisition" || {
+"$python" -I -S -B "$repo_root/make/bootstrap/acquisition/acquisition_tool/source_update.py" verify --source-dir "$repo_root/make/bootstrap/acquisition" || {
     printf '%s\n' 'Cannot verify the shared acquisition bootstrap.' >&2; exit 2;
 }
 
@@ -84,8 +84,8 @@ print(urls[0] + "#sha256=" + hashes[0])
 mkdir -p "$scratch/installer-context"
 git -C "$repo_root" archive "$revision" \
     containers/provider/Dockerfile containers/provider/Dockerfile.dockerignore \
-    bootstrap/acquisition/acquisition_tool/installer | tar -x -C "$scratch/installer-context"
-source "$repo_root/bootstrap/acquisition/tools/inference_native.sh"
+    make/bootstrap/acquisition/acquisition_tool/installer make/bootstrap/acquisition/type_requirements.py | tar -x -C "$scratch/installer-context"
+source "$repo_root/make/bootstrap/acquisition/tools/inference_native.sh"
 inference_retirement_confirmed=true
 inference_cancellation_status=0
 inference_diagnostic=
@@ -240,7 +240,7 @@ acquisition_message="Acquired the locked NMRPeak $target wheel selection in $whe
 
 }
 # The verified shared owner owns worker and route lifecycles for this scope.
-source "$repo_root/bootstrap/acquisition/acquisition_tool/owner.sh"
+source "$repo_root/make/bootstrap/acquisition/acquisition_tool/owner.sh"
 acquisition_message=''
 acquisition_scope --endpoint "$NMRPEAK_DOCKER_HOST" --bootstrap-image "$base" \
     --retired-receipt "$retired_receipt" -- run_acquisition

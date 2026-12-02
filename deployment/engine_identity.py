@@ -27,7 +27,7 @@ class IdentityProbeUnsettled(IdentityProbeError):
 
 def _shared_owner():
     global _OWNER, _SNAPSHOT
-    bundle = (Path(__file__).resolve().parents[1] / "bootstrap/acquisition").resolve()
+    bundle = (Path(__file__).resolve().parents[1] / "make/bootstrap/acquisition").resolve()
     for name, module in tuple(sys.modules.items()):
         if name in ("acquisition_tool", "linux_idmap") or name.startswith(("acquisition_tool.", "linux_idmap.")):
             if _OWNER is None:

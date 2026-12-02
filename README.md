@@ -234,3 +234,7 @@ until its operator has settled the outstanding obligations. The new service has 
 bridge or legacy identity lock; its SDK lifetime excludes only owners using the
 same new lifetime volume. It does not migrate, replay or delete old obligations.
 See note 035 for that deferred handoff.
+
+Host operation records, output suggestions and cleanup use the verified archive
+selected by [make/bootstrap/release.json](make/bootstrap/release.json). The existing
+daily cleanup timer invokes that archived owner; runtime SDK locks are separate.

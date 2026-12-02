@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from make.lock import apply_staged
-from make.work import allocate_run, complete_run, write_record
+from make.bootstrap.acquisition.tools.work import allocate_run, complete_run, write_record
 from repository_checks.nmrpeak_lock import check_lock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,7 +43,7 @@ class StagedRunnerLockTests(unittest.TestCase):
 
     def test_real_stage_adapter_retains_actual_candidate_and_uncertain_worker_inputs(self):
         for relative in ('scripts/runner-lock.sh', 'scripts/image-operation-lock.sh',
-                         'scripts/network-interface.sh', 'make/work.py', 'repository_checks/nmrpeak_lock.py',
+                         'scripts/network-interface.sh', 'make/bootstrap/acquisition/tools/work.py', 'repository_checks/nmrpeak_lock.py',
                          'containers/runner-lock/seed-and-compile.sh',
                          f'families/nmrpeak/targets/{TARGET}/Dockerfile.lock',
                          f'families/nmrpeak/targets/{TARGET}/Dockerfile.lock.dockerignore'):
