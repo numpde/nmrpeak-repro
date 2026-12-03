@@ -355,7 +355,11 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
 
             with patch.dict(os.environ, {"SSLKEYLOGFILE": str(root / "keylog")}, clear=False):
                 with self.assertRaises(ApiConfigurationRejected):
-                    InputInterpreter.from_directory(root, InterpreterPolicy(interpretation_timeout_seconds=30))
+                    InputInterpreter.from_directory(
+                        root,
+                        InterpreterPolicy(interpretation_timeout_seconds=30),
+                        proxy_socket=None
+                    )
 
             self.assertFalse((root / "keylog").exists())
 

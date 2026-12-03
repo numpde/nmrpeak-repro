@@ -506,7 +506,7 @@ async def _observe(
     configured = configured_interpreter(
         (observed_call,),
         (endpoint,),
-        InterpreterPolicy(interpretation_timeout_seconds=interpretation_timeout_seconds)
+        InterpreterPolicy(interpretation_timeout_seconds=interpretation_timeout_seconds),
     )
 
     session = configured.new_session(reporting=ReportingSettings())
@@ -743,7 +743,8 @@ async def _run(
 
     configured = InputInterpreter.from_directory(
         config_dir,
-        InterpreterPolicy(interpretation_timeout_seconds=interpretation_timeout_seconds)
+        InterpreterPolicy(interpretation_timeout_seconds=interpretation_timeout_seconds),
+        proxy_socket=None,
     )
 
     runs = tuple(_evaluation_runs(evaluations, repeats))

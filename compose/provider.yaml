@@ -1,4 +1,4 @@
-# One provider owns API egress and two fixed networkless checkpoint runners.
+# The provider uses shared API/interpreter IPC; all three roles are networkless.
 # Host orchestration supplies only exact named-deployment paths and identities.
 services:
   provider:
@@ -9,6 +9,7 @@ services:
     stop_grace_period: 600s
     user: "65532:65532"
     init: true
+    network_mode: none
     read_only: true
     cap_drop:
       - ALL

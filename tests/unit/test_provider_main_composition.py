@@ -17,6 +17,29 @@ from nmrpeak_provider.provider_config import ProcessPolicy
 
 
 class ProviderMainCompositionTests(unittest.TestCase):
+    def test_startup_uses_shared_proxy_for_api_and_interpreter(self):
+        from provider_core.shared_grants import SharedGrants
+        from nmrpeak_provider import provider_startup
+
+        grants = SharedGrants('nmr-api-delivery', 1000)
+        policy = SimpleNamespace(api=object(), shared=grants, interpreter=object())
+
+        with (
+            patch.object(provider_startup, 'read_startup_file', return_value=b'configuration'),
+            patch.object(provider_startup, 'decode_provider_config', return_value=policy),
+            patch.object(provider_startup.ProviderClients, 'from_config') as clients,
+            patch.object(provider_startup.InputInterpreter, 'from_directory') as interpreter,
+        ):
+            provider_startup.load_provider_startup()
+
+        clients.assert_called_once_with(policy.api, grants=grants)
+
+        interpreter.assert_called_once_with(
+            provider_startup.INTERPRETER_CONFIG_DIRECTORY,
+            policy.interpreter,
+            proxy_socket=str(grants.proxy_socket),
+        )
+
     def test_deployment_process_table_remains_the_single_policy_source(self):
         root = Path(__file__).resolve().parents[2]
 

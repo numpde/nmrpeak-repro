@@ -257,3 +257,7 @@ definition is limited to 64 KiB. Keys and optional CA files name siblings; the
 SDK captures them once, with private keys limited to 16 KiB and CA files to
 1 MiB. Key text follows the SDK's trailing CR/LF normalization. Peak's scientific
 interpretation, route diagnostics and conversation policy remain local.
+
+The provider and both scientific runners are networkless. API and interpreter HTTPS share `/run/nmr-api-proxy/proxy.sock`; interpreter endpoints and TLS credentials remain captured by the SDK. Checkpoint and session grants are unchanged.
+
+The shared service must admit `api.openai.com:443` before activating this source. ProArt activation with this topology remains unqualified; this change does not synchronize or restart that deployment.

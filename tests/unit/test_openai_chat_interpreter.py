@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from provider_core.api_config import ApiConfigurationRejected
+from provider_core.interpreter_settings import InterpreterSettings
 
 from nmrpeak_provider.input_interpreter import InputInterpreter
 from nmrpeak_provider.interpreter_policy import InterpreterPolicy
@@ -28,7 +29,15 @@ class EndpointCaptureTests(unittest.TestCase):
         (self.root / "second.key").write_text("second-key\n")
         (self.root / "first.key").chmod(0o600)
         (self.root / "second.key").chmod(0o600)
-        specs = InputInterpreter.from_directory(self.root, InterpreterPolicy(interpretation_timeout_seconds=30))
+
+        with patch.object(InterpreterSettings, 'from_config', wraps=InterpreterSettings.from_config) as configure:
+            specs = InputInterpreter.from_directory(
+                self.root,
+                InterpreterPolicy(interpretation_timeout_seconds=30),
+                proxy_socket='/run/nmr-api-proxy/proxy.sock',
+            )
+
+        self.assertEqual('/run/nmr-api-proxy/proxy.sock', configure.call_args.args[0]['transport']['proxy_socket'])
 
         self.assertEqual(list(specs.configuration_ids), ["10-first", "20-second"])
         self.assertEqual(list(specs.diagnostic_secrets), ["first-key", "second-key"])
@@ -44,7 +53,12 @@ class EndpointCaptureTests(unittest.TestCase):
 
         key.write_bytes(b"private-fixture-key\r\n")
         key.chmod(0o600)
-        configured = InputInterpreter.from_directory(self.root, InterpreterPolicy(interpretation_timeout_seconds=30))
+
+        configured = InputInterpreter.from_directory(
+            self.root,
+            InterpreterPolicy(interpretation_timeout_seconds=30),
+            proxy_socket=None
+        )
 
         key.unlink()
         (self.root / ".first.toml").unlink()
@@ -60,7 +74,11 @@ class EndpointCaptureTests(unittest.TestCase):
                 (self.root / "first.toml").write_bytes(raw)
 
                 with self.assertRaises((ValueError, TypeError)) as caught:
-                    InputInterpreter.from_directory(self.root, InterpreterPolicy(interpretation_timeout_seconds=30))
+                    InputInterpreter.from_directory(
+                        self.root,
+                        InterpreterPolicy(interpretation_timeout_seconds=30),
+                        proxy_socket=None
+                    )
 
                 self.assertNotIn("private-marker", str(caught.exception))
 
@@ -68,13 +86,21 @@ class EndpointCaptureTests(unittest.TestCase):
         self.endpoint("first.toml", key="first.key")
 
         with self.assertRaises(ValueError):
-            InputInterpreter.from_directory(self.root, InterpreterPolicy(interpretation_timeout_seconds=30))
+            InputInterpreter.from_directory(
+                self.root,
+                InterpreterPolicy(interpretation_timeout_seconds=30),
+                proxy_socket=None
+            )
 
         (self.root / "real.key").write_text("secret")
         (self.root / "first.key").symlink_to("real.key")
 
         with self.assertRaises(ValueError):
-            InputInterpreter.from_directory(self.root, InterpreterPolicy(interpretation_timeout_seconds=30))
+            InputInterpreter.from_directory(
+                self.root,
+                InterpreterPolicy(interpretation_timeout_seconds=30),
+                proxy_socket=None
+            )
 
     def test_ambient_tls_keylog_is_rejected_without_creating_it(self):
         self.endpoint("first.toml", key="first.key")
@@ -84,7 +110,11 @@ class EndpointCaptureTests(unittest.TestCase):
 
         with patch.dict(os.environ, {"SSLKEYLOGFILE": str(keylog)}):
             with self.assertRaises(ApiConfigurationRejected):
-                InputInterpreter.from_directory(self.root, InterpreterPolicy(interpretation_timeout_seconds=30))
+                InputInterpreter.from_directory(
+                    self.root,
+                    InterpreterPolicy(interpretation_timeout_seconds=30),
+                    proxy_socket=None
+                )
 
         self.assertFalse(keylog.exists())
 
@@ -97,6 +127,10 @@ class EndpointCaptureTests(unittest.TestCase):
         )
 
         with self.assertRaises(KeyError) as caught:
-            InputInterpreter.from_directory(self.root, InterpreterPolicy(interpretation_timeout_seconds=30))
+            InputInterpreter.from_directory(
+                self.root,
+                InterpreterPolicy(interpretation_timeout_seconds=30),
+                proxy_socket=None
+            )
 
         self.assertNotIn("private-marker", str(caught.exception))

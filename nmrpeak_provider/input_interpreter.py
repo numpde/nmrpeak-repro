@@ -6,6 +6,7 @@ import asyncio
 from dataclasses import dataclass, field, replace
 import logging
 import json
+from os import PathLike
 import unicodedata
 
 from .diagnostic_text import diagnostic_text
@@ -43,7 +44,7 @@ from .lifecycle_lane import LifecycleLane  # Retain eager lane-policy initializa
 from . import interpretation_capability
 
 from .openai_chat_interpreter import interpreter_tools
-from .interpreter_policy import conversation_policy
+from .interpreter_policy import InterpreterPolicy, conversation_policy
 
 from .product_input import (
     InputRejected,
@@ -73,7 +74,13 @@ class InputInterpreter:
     configuration_ids: tuple[str, ...]
 
     @classmethod
-    def from_directory(cls, directory, policy):
+    def from_directory(
+        cls: type[InputInterpreter],
+        directory: str | PathLike[str],
+        policy: InterpreterPolicy,
+        *,
+        proxy_socket: str | None,
+    ) -> InputInterpreter:
         """Capture definitions and private material once through the shared owner."""
         endpoints = read_interpreter_endpoints(directory)
 
@@ -81,6 +88,7 @@ class InputInterpreter:
             {
                 "endpoints": endpoints,
                 "transport": {
+                    "proxy_socket": proxy_socket,
                     "retirement_seconds": 5,
                     "request_bytes": 1024 * 1024,
                     "response_bytes": 256 * 1024,
