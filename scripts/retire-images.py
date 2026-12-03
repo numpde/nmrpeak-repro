@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Retire only obsolete checkout-owned images on the selected local engine."""
 
-import fcntl
 from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass
 from hashlib import sha256
@@ -21,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 from nmrpeak_provider.canonical_json import JsonValue, parse_canonical_json_bytes
 from tempfile import TemporaryDirectory
 from repository_checks.nmrpeak_image_inputs import materialize_image_context
-from make.bootstrap.acquisition.tools.work import require_settled_engine_runs
+from make.bootstrap.acquisition.tools.work import checkout_image_lease, require_settled_engine_runs
 
 ID = re.compile(r"sha256:[0-9a-f]{64}")
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -390,15 +389,8 @@ def main():
         host = os.environ.get("NMRPEAK_DOCKER_HOST", "")
         if len(sys.argv) != 1 or not re.fullmatch(r"unix:///[^\s]+", host):
             raise RetirementRefused("Select a local Docker context with make packages/images/retire DOCKER_CONTEXT=<name>.")
-        descriptor = os.open(ROOT, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            try:
-                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise RetirementRefused("Image work is active in this checkout; retry when it finishes.") from None
+        with checkout_image_lease(ROOT, exclusive=True):
             retire(ROOT, host)
-        finally:
-            os.close(descriptor)
         return 0
     except (RuntimeError, OSError, ValueError) as failure:
         message = str(failure) if isinstance(failure, RuntimeError) else "Required retirement metadata could not be validated."
