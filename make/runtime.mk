@@ -5,12 +5,19 @@ override export REPRO_DEPLOYMENT := $(value DEPLOYMENT)
 override export REPRO_PROFILE := $(value PROFILE)
 unexport DEPLOYMENT PROFILE
 .PHONY: up down config status logs
-up down config status logs:
+up down:
 	@test "$(NMRPEAK_TEST_UID)" -ne 0 -a "$(NMRPEAK_TEST_GID)" -ne 0 || { printf '%s\n' 'Run NMRPeak runtime operations as a non-root operator.' >&2; exit 2; }; \
 	source make/bootstrap/acquisition/tools/operator.sh "$(REPOSITORY_ROOT)"; \
 	deployment=$$(choose DEPLOYMENT '$(notdir $(patsubst %/,%,$(wildcard deployments/*/)))'); \
 	select_docker; \
-	python3 -B make/runtime.py "$@" --host "$$docker_host" --deployment "$$deployment"
+	exec bash "$(REPOSITORY_ROOT)/make/deploy.sh" "$@" "$$docker_host" "$$deployment"
+
+config status logs:
+	@test "$(NMRPEAK_TEST_UID)" -ne 0 -a "$(NMRPEAK_TEST_GID)" -ne 0 || { printf '%s\n' 'Run NMRPeak runtime operations as a non-root operator.' >&2; exit 2; }; \
+	source make/bootstrap/acquisition/tools/operator.sh "$(REPOSITORY_ROOT)"; \
+	deployment=$$(choose DEPLOYMENT '$(notdir $(patsubst %/,%,$(wildcard deployments/*/)))'); \
+	select_docker; \
+	PYTHONPATH="$(REPOSITORY_ROOT)" python3 -B -m make.runtime "$@" --host "$$docker_host" --deployment "$$deployment"
 
 .PHONY: build
 build:
