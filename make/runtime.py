@@ -1,10 +1,8 @@
 """Run NMRPeak deployments with the shared Compose lifecycle."""
 
 import argparse
-from contextlib import contextmanager
 from datetime import datetime, UTC
 from tempfile import TemporaryDirectory
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -15,6 +13,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from repository_checks.nmrpeak_image_inputs import materialize_image_context
+
+from make.bootstrap.acquisition.tools.work import checkout_image_lease
 
 
 class Runtime:
@@ -99,26 +99,8 @@ class Runtime:
 
         return containers
 
-    @contextmanager
-    def lifecycle(self):
-        # Share the existing image owner's directory lease. Builders take it
-        # shared; this exclusive lease keeps inspected tags stable through up.
-        descriptor = os.open(ROOT, os.O_RDONLY | os.O_DIRECTORY)
-
-        try:
-            try:
-                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as error:
-                raise RuntimeError(
-                    'Cannot change NMRPeak: image build, deployment or retirement is active; retry after it finishes'
-                ) from error
-
-            yield
-        finally:
-            os.close(descriptor)
-
     def up(self):
-        with self.lifecycle():
+        with checkout_image_lease(ROOT, exclusive=True):
             self._up()
 
     def _up(self):
@@ -234,7 +216,7 @@ class Runtime:
             raise
 
     def down(self):
-        with self.lifecycle():
+        with checkout_image_lease(ROOT, exclusive=True):
             self._down()
 
     def _down(self):
