@@ -13,6 +13,8 @@ from provider_core.conversation import ToolFinished, independent_interruption_fa
 from provider_core.chat_errors import ChatFailed
 from provider_core.contribution_errors import ScientificRejection
 from provider_core.diagnostics import failure_evidence
+from provider_core.diagnostic_reporting import ReportingSettings
+from provider_core.type_requirements import require_type
 from provider_core.transport import HttpResponse
 from provider_core.task_boundary import contain_task_exit
 
@@ -74,16 +76,20 @@ class InputInterpreter:
     def from_directory(cls, directory, policy):
         """Capture definitions and private material once through the shared owner."""
         endpoints = read_interpreter_endpoints(directory)
-        settings = InterpreterSettings.from_config({
-            "endpoints": endpoints,
-            "transport": {
-                "retirement_seconds": 5,
-                "request_bytes": 1024 * 1024,
-                "response_bytes": 256 * 1024,
-                "error_response_bytes": 16 * 1024,
-            },
-            "policy": conversation_policy(policy.interpretation_timeout_seconds),
-        })
+
+        settings = InterpreterSettings.from_config(
+            {
+                "endpoints": endpoints,
+                "transport": {
+                    "retirement_seconds": 5,
+                    "request_bytes": 1024 * 1024,
+                    "response_bytes": 256 * 1024,
+                    "error_response_bytes": 16 * 1024,
+                },
+                "policy": conversation_policy(policy.interpretation_timeout_seconds),
+            }
+        )
+
         return cls(settings, tuple(endpoint["configuration_id"] for endpoint in endpoints))
 
     @property
@@ -92,10 +98,10 @@ class InputInterpreter:
 
         return self.settings.diagnostic_secrets
 
-    def new_session(self):
-        """Adopt a per-Attempt interpretation owner before HTTP admission."""
+    def new_session(self, *, reporting: ReportingSettings):
+        """Adopt interpretation with the Attempt's fixed reporting snapshot."""
 
-        return InterpretationSession(self)
+        return InterpretationSession(self, reporting=reporting)
 
     def prose_retry_seconds(self, source: bytes) -> float:
         """Defer prose only when every configured service has asked to wait."""
@@ -120,7 +126,9 @@ class InputInterpreter:
 class InterpretationSession:
     """Retain one Attempt's model owner and original interpretation task."""
 
-    def __init__(self, configured):
+    def __init__(self, configured, *, reporting: ReportingSettings):
+        require_type(reporting, ReportingSettings)
+        self.reporting = reporting
         self._configured = configured
         self._shared = None
         self._run_task = None
@@ -207,7 +215,7 @@ class InterpretationSession:
             report_description=interpretation_capability._REPORT_DESCRIPTION,
         )
 
-        self._shared = self._configured.settings.new_interpreter()
+        self._shared = self._configured.settings.new_interpreter(reporting=self.reporting)
 
         async def dispatch(name, arguments, *, not_after):
             try:
@@ -267,7 +275,10 @@ class InterpretationSession:
 
             unavailable.add_note(
                 diagnostic_text(
-                    json.dumps(failure_evidence(failure, secrets=self.diagnostic_secrets), ensure_ascii=True),
+                    json.dumps(
+                        failure_evidence(failure, secrets=self.diagnostic_secrets, reporting=self.reporting),
+                        ensure_ascii=True,
+                    ),
                     secrets=self.diagnostic_secrets,
                     limit=8192,
                 )
@@ -302,7 +313,7 @@ class InterpretationSession:
         self._run_observed = True
 
         self._report_failures(result.failures, execution_attempt_ref, record_diagnostic)
-        route = self._configured.configuration_ids[:result.model_visit]
+        route = self._configured.configuration_ids[: result.model_visit]
 
         self._report_route(
             InterpreterRoute(

@@ -1,5 +1,6 @@
 """Exercise Peak's scientific boundary through the installed shared interpreter."""
 
+from provider_core.diagnostic_reporting import ReportingSettings
 import asyncio
 import json
 from itertools import count
@@ -72,7 +73,8 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
     async def test_one_settings_owner_creates_independent_attempt_conversations(self):
         model = Factory("first", reply("submit_interpretation", {"value": HF_VALUE}))
 
-        configured = configured_interpreter((model,),
+        configured = configured_interpreter(
+            (model,),
             (SimpleNamespace(configuration_id="first", api_key="key-one"),),
             InterpreterPolicy(interpretation_timeout_seconds=30),
         )
@@ -81,7 +83,8 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
         conversations = []
 
         for source in (b"First source", b"Second source"):
-            session = configured.new_session()
+            reporting = ReportingSettings(logging_level_name="DEBUG")
+            session = configured.new_session(reporting=reporting)
             accepted = object()
 
             try:
@@ -94,6 +97,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
 
                 self.assertIs(result, accepted)
                 self.assertTrue(session._shared.retirement_confirmed)
+                self.assertIs(reporting, session._shared.reporting)
                 conversations.append(session._shared)
             finally:
                 await session.retire()
@@ -109,7 +113,8 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
         first = Factory("first", reply("report_interpretation_problem", {"message": "Private claim."}))
         second = Factory("second", reply("submit_interpretation", {"value": HF_VALUE}))
 
-        configured = configured_interpreter((first, second),
+        configured = configured_interpreter(
+            (first, second),
             (
                 SimpleNamespace(configuration_id="first", api_key="key-one"),
                 SimpleNamespace(configuration_id="second", api_key="key-two"),
@@ -117,7 +122,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
             InterpreterPolicy(interpretation_timeout_seconds=30),
         )
 
-        session = configured.new_session()
+        session = configured.new_session(reporting=ReportingSettings())
         scientific = RuntimeError("scientific failure")
         diagnostic = RuntimeError("diagnostic failure")
 
@@ -139,7 +144,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
         await session.join()
 
     async def test_cancelled_original_retains_independent_failure_across_reobservation(self):
-        session = InterpretationSession(SimpleNamespace(diagnostic_secrets=()))
+        session = InterpretationSession(SimpleNamespace(diagnostic_secrets=()), reporting=ReportingSettings())
         failure = RuntimeError("independent transport failure")
 
         async def operation():
@@ -162,7 +167,10 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
         server = await LoopbackHTTP([Reply(wait_for=release)]).start()
 
         try:
-            session = tls_interpreter((("first", server, "fixture-key"),), timeout_seconds=30).new_session()
+            session = tls_interpreter((("first", server, "fixture-key"),), timeout_seconds=30).new_session(
+                reporting=ReportingSettings()
+            )
+
             validate = AsyncMock()
 
             task = asyncio.create_task(
@@ -201,7 +209,8 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
         first = Factory("first", reply("report_interpretation_problem", {"message": "Private claim."}))
         second = Factory("second", reply("submit_interpretation", {"value": HF_VALUE}))
 
-        configured = configured_interpreter((first, second),
+        configured = configured_interpreter(
+            (first, second),
             (
                 SimpleNamespace(configuration_id="first", api_key="key-one"),
                 SimpleNamespace(configuration_id="second", api_key="key-two"),
@@ -209,7 +218,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
             InterpreterPolicy(interpretation_timeout_seconds=30),
         )
 
-        session = configured.new_session()
+        session = configured.new_session(reporting=ReportingSettings())
         accepted = object()
         validate = AsyncMock(return_value=accepted)
         failure = RuntimeError("diagnostic recipient failed")
@@ -247,12 +256,13 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
 
         model = HeldFactory()
 
-        configured = configured_interpreter((model,),
+        configured = configured_interpreter(
+            (model,),
             (SimpleNamespace(configuration_id="first", api_key="key-one"),),
             InterpreterPolicy(interpretation_timeout_seconds=30),
         )
 
-        session = configured.new_session()
+        session = configured.new_session(reporting=ReportingSettings())
         accepted = object()
         validate = AsyncMock(return_value=accepted)
 
@@ -295,12 +305,13 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
 
         model.complete = scripted
 
-        configured = configured_interpreter((model,),
+        configured = configured_interpreter(
+            (model,),
             (SimpleNamespace(configuration_id="first", api_key="key-one"),),
             InterpreterPolicy(interpretation_timeout_seconds=30),
         )
 
-        session = configured.new_session()
+        session = configured.new_session(reporting=ReportingSettings())
         accepted = object()
 
         try:
@@ -353,7 +364,8 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
         first = Factory("first", reply("report_interpretation_problem", {"message": marker}))
         second = Factory("second", reply("submit_interpretation", {"value": {}}))
 
-        configured = configured_interpreter((first, second),
+        configured = configured_interpreter(
+            (first, second),
             (
                 SimpleNamespace(configuration_id="first", api_key="key-one"),
                 SimpleNamespace(configuration_id="second", api_key="key-two"),
@@ -361,7 +373,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
             InterpreterPolicy(interpretation_timeout_seconds=30),
         )
 
-        session = configured.new_session()
+        session = configured.new_session(reporting=ReportingSettings())
         accepted = object()
         validate = AsyncMock(return_value=accepted)
 
@@ -389,12 +401,13 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
     async def test_expired_window_does_not_start_validation(self):
         model = Factory("first", reply("submit_interpretation", {"value": {}}))
 
-        configured = configured_interpreter((model,),
+        configured = configured_interpreter(
+            (model,),
             (SimpleNamespace(configuration_id="first", api_key="key-one"),),
             InterpreterPolicy(interpretation_timeout_seconds=0.05),
         )
 
-        session = configured.new_session()
+        session = configured.new_session(reporting=ReportingSettings())
         validate = AsyncMock()
 
         def slow_bind(_lane, _candidate):

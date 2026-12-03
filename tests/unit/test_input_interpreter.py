@@ -1,5 +1,6 @@
 """Verify Peak's product and runner boundaries through the shared interpreter."""
 
+from provider_core.diagnostic_reporting import ReportingSettings
 import unittest
 from copy import deepcopy
 from types import SimpleNamespace
@@ -34,7 +35,8 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
     def test_cooldown_does_not_defer_structured_or_invalid_input(self):
         factory = Factory("model", None)
 
-        configured = configured_interpreter((factory,),
+        configured = configured_interpreter(
+            (factory,),
             (SimpleNamespace(configuration_id="model", api_key="credential"),),
             InterpreterPolicy(interpretation_timeout_seconds=30),
         )
@@ -61,7 +63,8 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
     def test_cooldown_preserves_peak_unicode_prose_routing(self):
         factory = Factory("model", None)
 
-        configured = configured_interpreter((factory,),
+        configured = configured_interpreter(
+            (factory,),
             (SimpleNamespace(configuration_id="model", api_key="credential"),),
             InterpreterPolicy(interpretation_timeout_seconds=30),
         )
@@ -97,7 +100,11 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
         if validate is None:
             validate = AsyncMock(side_effect=[rejection, admitted] if reject_once else None, return_value=admitted)
 
-        session = configured_interpreter(factories, specs, InterpreterPolicy(interpretation_timeout_seconds=30)).new_session()
+        session = configured_interpreter(
+            factories,
+            specs,
+            InterpreterPolicy(interpretation_timeout_seconds=30)
+        ).new_session(reporting=ReportingSettings())
 
         try:
             result = await session.validate_freeform_input_async(

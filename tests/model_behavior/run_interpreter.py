@@ -7,6 +7,7 @@ raw assistant turns unless ``--show-model-output`` is explicitly requested.
 
 from __future__ import annotations
 
+from provider_core.diagnostic_reporting import ReportingSettings
 import argparse
 import asyncio
 from collections.abc import Iterator
@@ -47,7 +48,6 @@ from nmrpeak_provider.lifecycle_lane import (
     HF_LIFECYCLE_LANE,
     LifecycleLane,
 )
-
 
 
 _FIXTURE_ROOT = Path(__file__).with_name("fixtures")
@@ -216,10 +216,12 @@ class _ObservedCapability:
             self.candidate_documents.append(None)
 
         self.last_constructor_issue_reason = None
+
         try:
             constructed = self._delegate.construct_interpretation(value)
         except InterpreterProtocolError as error:
             self.constructor_rejections += 1
+
             if isinstance(error, InterpreterCandidateConstructionRejected):
                 self.last_constructor_issue_reason = error.issue.reason.value
 
@@ -501,12 +503,13 @@ async def _observe(
         inject_rejection=(evaluation.mode == "forced_repair"),
     )
 
-    configured = configured_interpreter((observed_call,),
+    configured = configured_interpreter(
+        (observed_call,),
         (endpoint,),
         InterpreterPolicy(interpretation_timeout_seconds=interpretation_timeout_seconds)
     )
 
-    session = configured.new_session()
+    session = configured.new_session(reporting=ReportingSettings())
 
     async def admit_interpretation(candidate, *, start_not_after):
         return candidate
@@ -542,10 +545,10 @@ async def _observe(
                     (action, message) = ("report_interpretation_problem", failure.__cause__.message)
 
             if (
-                action == "unavailable"
-                and observed_capability.last_constructor_issue_reason is not None
-                and observed_capability.constructor_rejections == _MAX_FIXTURE_PROPOSALS
-                and observed_call.proposal_turns == _MAX_FIXTURE_PROPOSALS
+                (action == "unavailable") and
+                (observed_capability.last_constructor_issue_reason is not None) and
+                (observed_capability.constructor_rejections == _MAX_FIXTURE_PROPOSALS) and
+                (observed_call.proposal_turns == _MAX_FIXTURE_PROPOSALS)
             ):
                 action = "candidate_construction_exhausted"
                 issue_reason = observed_capability.last_constructor_issue_reason
@@ -737,20 +740,21 @@ async def _run(
         next_request_start = monotonic() + _MIN_REQUEST_START_INTERVAL_SECONDS
 
     executed = behavior_failures = reviews = unexecuted = 0
+
     configured = InputInterpreter.from_directory(
-        config_dir, InterpreterPolicy(interpretation_timeout_seconds=interpretation_timeout_seconds)
+        config_dir,
+        InterpreterPolicy(interpretation_timeout_seconds=interpretation_timeout_seconds)
     )
+
     runs = tuple(_evaluation_runs(evaluations, repeats))
 
-    for configuration_id, key, factory in zip(
-        configured.configuration_ids, configured.diagnostic_secrets, configured.settings.services, strict=True
+    for (configuration_id, key, factory) in zip(
+        configured.configuration_ids,
+        configured.diagnostic_secrets,
+        configured.settings.services,
+        strict=True
     ):
-        endpoint = SimpleNamespace(
-            configuration_id=configuration_id,
-            api_key=key,
-            factory=factory,
-            pace=pace_request
-        )
+        endpoint = SimpleNamespace(configuration_id=configuration_id, api_key=key, factory=factory, pace=pace_request)
 
         for (index, (repetition, evaluation)) in enumerate(runs):
             observed = await _observe(

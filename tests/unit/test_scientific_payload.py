@@ -1,14 +1,18 @@
 """Measure provider-domain bounds through the installed scientific SDK codecs."""
 
+from provider_core.diagnostic_reporting import ReportingSettings
 from dataclasses import replace
 from decimal import MAX_EMAX, getcontext
 import json
 import unittest
 
 from provider_core.hosting import settle_cleanup
+
 from provider_core.process_wire import (
-    MAX_FRAME_BYTES, frame,
+    MAX_FRAME_BYTES,
+    frame,
 )
+
 from provider_core.submission import Submission
 
 from nmrpeak_provider.canonical_json import canonical_json_bytes
@@ -28,8 +32,10 @@ def full_request(name, shape):
     spectra = model["spectra"]
     peak = {"shift_lo": "1", "shift_hi": "1e-27", "integral": "1", "multiplicity": "s", "j_hz": []}
     spectra["1H"]["peaks"] = [peak]
+
     if name == "chf":
         spectra["13C"]["peaks"] = [{"shift": "1e-1000000000" if shape == "exponents" else "0"}]
+
     if shape == "protons":
         cost = len(canonical_json_bytes(peak)) + 1
         spectra["1H"]["peaks"] *= 1 + (MAX_JOB_INPUT_BYTES - len(canonical_json_bytes(document))) // cost
@@ -39,7 +45,9 @@ def full_request(name, shape):
         peak["j_hz"] = [value] * count
     elif shape == "carbons":
         spectra["13C"]["peaks"] *= 1 + (MAX_JOB_INPUT_BYTES - len(canonical_json_bytes(document))) // 14
+
     model["formula"] += "1" * (MAX_JOB_INPUT_BYTES - len(canonical_json_bytes(document)))
+
     return document
 
 
@@ -50,41 +58,77 @@ class ScientificPayloadTests(unittest.IsolatedAsyncioTestCase):
         # Couplings have the worst growth/source ratio, 32/3, so this bound also
         # covers every mixture of peaks, couplings and formula within S bytes.
         source_limit = MAX_JOB_INPUT_BYTES
+
         upper_bound = source_limit + (32 * source_limit + 2) // 3 + 2048
+
         self.assertEqual(getcontext().prec, 28)
         self.assertLessEqual(len(str(MAX_EMAX + source_limit)), 20)
+
         for name in ("hf", "chf"):
             async with scientific_lane(name) as (configured, offering, _, _):
-                analysis = offering.open_analysis()
+                analysis = offering.open_analysis(reporting=ReportingSettings())
                 call = offering.call(offering.contribution_type.prepare)
                 policy = offering.operation_policy("preparing")
+
                 try:
-                    for shape in ("formula", "protons", "couplings", "exponents", *(("carbons",) if name == "chf" else ())):
+                    for shape in (
+                        "formula",
+                        "protons",
+                        "couplings",
+                        "exponents",
+                        *(("carbons",) if name == "chf" else ()),
+                    ):
                         with self.subTest(family=name, shape=shape):
                             document = full_request(name, shape)
                             raw = canonical_json_bytes(document)
+
                             self.assertEqual(len(raw), source_limit)
                             admitted = parse_job_input(raw, configured.lane.offering)
                             interpreted = _InterpretationCapability(configured.lane).construct_interpretation(document)
                             scientific_input = configured.lane.bind_runner_input(admitted)
+
                             self.assertEqual(scientific_input, configured.lane.bind_runner_input(interpreted))
+
                             with self.assertRaises(InputRejected):
                                 parse_job_input(raw + b" ", configured.lane.offering)
+
                             submission = Submission.from_call(
-                                analysis_executor=analysis, call_binding=call, scientific_input=scientific_input,
-                                states={}, reservation_ref=analysis.reservation(allocation=offering.hosted.allocation),
+                                analysis_executor=analysis,
+                                call_binding=call,
+                                scientific_input=scientific_input,
+                                states={},
+                                reservation_ref=analysis.reservation(allocation=offering.hosted.allocation),
                                 operation_policy=policy,
                             )
+
                             payload = submission.invocation.payload
                             request = frame({"action": "submit", "invocation": submission.invocation})
-                            bound_frame = frame({"action": "submit", "invocation": replace(submission.invocation, payload=b" " * upper_bound)})
+
+                            bound_frame = frame(
+                                {
+                                    "action": "submit",
+                                    "invocation": replace(submission.invocation, payload=b" " * upper_bound),
+                                }
+                            )
+
                             self.assertLessEqual(len(payload), upper_bound)
                             self.assertLess(upper_bound, policy.reject_encoded_input_over_bytes)
                             self.assertLessEqual(len(bound_frame) - 4, MAX_FRAME_BYTES)
-                            print(json.dumps({"family": name, "input_shape": shape, "source_bytes": len(raw),
-                                              "payload_bytes": len(payload), "frame_bytes": len(request),
-                                              "conservative_payload_bound": upper_bound,
-                                              "bound_frame_bytes": len(bound_frame)}), flush=True)
+
+                            print(
+                                json.dumps(
+                                    {
+                                        "family": name,
+                                        "input_shape": shape,
+                                        "source_bytes": len(raw),
+                                        "payload_bytes": len(payload),
+                                        "frame_bytes": len(request),
+                                        "conservative_payload_bound": upper_bound,
+                                        "bound_frame_bytes": len(bound_frame),
+                                    }
+                                ),
+                                flush=True,
+                            )
                 finally:
                     await settle_cleanup(analysis.close())
 
@@ -92,9 +136,23 @@ class ScientificPayloadTests(unittest.IsolatedAsyncioTestCase):
         for name in ("hf", "chf"):
             async with scientific_lane(name) as (_, offering, _, _):
                 call = offering.call(NmrpeakContribution.generate)
-                payload = call.encode_result(GeneratedCandidates(("\\" * MAX_GENERATED_BYTES,) * MAX_CANDIDATES, "sha256:" + "4" * 64, "sha256:" + "5" * 64))
+
+                payload = call.encode_result(
+                    GeneratedCandidates(
+                        ("\\" * MAX_GENERATED_BYTES,) * MAX_CANDIDATES,
+                        "sha256:" + "4" * 64,
+                        "sha256:" + "5" * 64
+                    )
+                )
+
                 reply = frame({"ok": True, "value": payload})
+
                 self.assertLess(len(payload), offering.operation_policy("running").reject_encoded_result_over_bytes)
                 self.assertLessEqual(len(reply) - 4, MAX_FRAME_BYTES)
-                print(json.dumps({"family": name, "result_upper_bound_bytes": len(payload),
-                                  "result_frame_bytes": len(reply)}), flush=True)
+
+                print(
+                    json.dumps(
+                        {"family": name, "result_upper_bound_bytes": len(payload), "result_frame_bytes": len(reply)}
+                    ),
+                    flush=True,
+                )

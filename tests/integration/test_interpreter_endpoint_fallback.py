@@ -6,6 +6,7 @@ simulated; NMRPeak's product constructor remains the final candidate authority.
 
 from __future__ import annotations
 
+from provider_core.diagnostic_reporting import ReportingSettings
 import json
 from copy import deepcopy
 from pathlib import Path
@@ -16,10 +17,12 @@ from tests.fakes.model_http import LoopbackHTTP, Reply, reply
 
 from nmrpeak_provider.input_interpreter import InputInterpreter
 from nmrpeak_provider.interpretation_capability import _InterpretationCapability
+
 from nmrpeak_provider.interpreter import (
     InterpreterUnavailable,
     InterpreterUnavailableReason,
 )
+
 from nmrpeak_provider.interpreter_policy import InterpreterPolicy
 from nmrpeak_provider.lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE
 from tests.fakes.interpreter_settings import tls_interpreter
@@ -35,57 +38,105 @@ def _ethanol_source_and_value(lane_name: str) -> tuple[str, dict[str, object]]:
     source = (_FIXTURES / variant["source_file"]).read_text("utf-8")
     value = variant["expected_interpretation"]
     peak = value["model_input"]["spectra"]["1H"]["peaks"][0]
+
     if peak["shift_lo"] != peak["shift_hi"]:
         raise AssertionError("The ethanol fixture must contain a point-valued proton shift")
+
     source_lines = (
         f"Molecular formula: {value['model_input']['formula']}.",
         f"Unassigned 1H peak: {peak['shift_lo']} ppm, multiplicity "
         f"{peak['multiplicity']}, integral {peak['integral']} H, "
         f"J {peak['j_hz'][0]} Hz.",
     )
+
     for line in source_lines:
         if line not in source.splitlines():
             raise AssertionError("The integration candidate has a fact absent from its source")
+
     if lane_name == "chf":
         carbon = value["model_input"]["spectra"]["13C"]["peaks"][0]["shift"]
+
         if f"Unassigned 13C peak: {carbon} ppm." not in source.splitlines():
             raise AssertionError("The integration candidate has a carbon shift absent from its source")
-    return source, value
+
+    return (source, value)
 
 
-def _completion(value: object, *, tool: str = "submit_interpretation", call_id: str = "fixture-call") -> dict[str, object]:
-    arguments = {"message": "The source may be incomplete."} if tool == "report_interpretation_problem" else {"value": value}
-    return {"choices": [{"finish_reason": "tool_calls", "message": {
-        "role": "assistant", "content": None,
-        "reasoning_content": "Private fixture reasoning.",
-        "tool_calls": [{"id": call_id, "type": "function", "function": {
-            "name": tool, "arguments": json.dumps(arguments),
-        }}],
-    }}]}
+def _completion(
+    value: object,
+    *,
+    tool: str = "submit_interpretation",
+    call_id: str = "fixture-call"
+) -> dict[str, object]:
+    arguments = (
+        {"message": "The source may be incomplete."} if tool == "report_interpretation_problem" else {"value": value}
+    )
+
+    return {
+        "choices": [
+            {
+                "finish_reason": "tool_calls",
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "reasoning_content": "Private fixture reasoning.",
+                    "tool_calls": [
+                        {
+                            "id": call_id,
+                            "type": "function",
+                            "function": {
+                                "name": tool,
+                                "arguments": json.dumps(arguments),
+                            },
+                        }
+                    ],
+                },
+            }
+        ]
+    }
 
 
 class InterpreterEndpointFallbackTests(unittest.IsolatedAsyncioTestCase):
     async def exercise_repair(self, *, transient):
-        source, value = _ethanol_source_and_value("hf")
+        (source, value) = _ethanol_source_and_value("hf")
         invalid = deepcopy(value)
         invalid["model_input"]["spectra"]["1H"]["peaks"][0]["multiplicity"] = "unsupported"
-        first = reply({"error": {"message": "private service detail"}}, status=503) if transient else reply(
-            _completion(invalid, call_id="invalid"))
+
+        first = (
+            reply({"error": {"message": "private service detail"}}, status=503)
+            if transient
+            else reply(_completion(invalid, call_id="invalid"))
+        )
+
         server = await LoopbackHTTP([first, reply(_completion(value, call_id="valid"))]).start()
+
         try:
-            session = tls_interpreter((("primary", server, "fixture-only"),), timeout_seconds=5).new_session()
+            session = tls_interpreter((("primary", server, "fixture-only"),), timeout_seconds=5).new_session(
+                reporting=ReportingSettings()
+            )
+
             validate = AsyncMock(side_effect=lambda candidate, *, start_not_after: candidate)
             events = []
+
             try:
                 result = await session.validate_freeform_input_async(
-                    source=source.encode(), lane=HF_LIFECYCLE_LANE, validate_input=validate,
-                    execution_attempt_ref="attempt", record_diagnostic=events.append)
-                expected = HF_LIFECYCLE_LANE.bind_runner_input(_InterpretationCapability(HF_LIFECYCLE_LANE).construct_interpretation(value))
+                    source=source.encode(),
+                    lane=HF_LIFECYCLE_LANE,
+                    validate_input=validate,
+                    execution_attempt_ref="attempt",
+                    record_diagnostic=events.append,
+                )
+
+                expected = HF_LIFECYCLE_LANE.bind_runner_input(
+                    _InterpretationCapability(HF_LIFECYCLE_LANE).construct_interpretation(value)
+                )
+
                 self.assertEqual(result, expected)
                 self.assertEqual(len(server.requests), 2)
                 validate.assert_awaited_once()
+
                 if transient:
-                    self.assertTrue(any("http_status=503" in event for event in events))
+                    self.assertTrue(any(("http_status=503" in event) for event in events))
                     self.assertNotIn("private service detail", str(events))
             finally:
                 await session.retire()
@@ -101,23 +152,35 @@ class InterpreterEndpointFallbackTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_report_handoff_keeps_source_and_accepts_next_model(self):
         for lane in (HF_LIFECYCLE_LANE, CHF_LIFECYCLE_LANE):
-            source, value = _ethanol_source_and_value(lane.offering.implementation_ref)
+            (source, value) = _ethanol_source_and_value(lane.offering.implementation_ref)
             primary = await LoopbackHTTP([reply(_completion(value, tool="report_interpretation_problem"))]).start()
             fallback = await LoopbackHTTP([reply(_completion(value))]).start()
+
             try:
                 session = tls_interpreter(
                     (("00-primary", primary, "fixture-only"), ("10-fallback", fallback, "fixture-only")),
                     timeout_seconds=10,
-                ).new_session()
+                ).new_session(reporting=ReportingSettings())
+
                 validate = AsyncMock(side_effect=lambda value, *, start_not_after: value)
+
                 try:
                     result = await session.validate_freeform_input_async(
-                        source=source.encode(), lane=lane, validate_input=validate,
-                        execution_attempt_ref="attempt")
-                    self.assertEqual(result, lane.bind_runner_input(_InterpretationCapability(lane).construct_interpretation(value)))
+                        source=source.encode(),
+                        lane=lane,
+                        validate_input=validate,
+                        execution_attempt_ref="attempt"
+                    )
+
+                    self.assertEqual(
+                        result,
+                        lane.bind_runner_input(_InterpretationCapability(lane).construct_interpretation(value))
+                    )
+
                     validate.assert_awaited_once()
                     second = json.loads(fallback.requests[0].content)
-                    self.assertTrue(any(message.get("content") == source for message in second["messages"]))
+
+                    self.assertTrue(any((message.get("content") == source) for message in second["messages"]))
                     self.assertNotIn("The source may be incomplete.", json.dumps(second))
                     self.assertEqual(len(primary.requests), 1)
                     self.assertEqual(len(fallback.requests), 1)
@@ -129,15 +192,25 @@ class InterpreterEndpointFallbackTests(unittest.IsolatedAsyncioTestCase):
                 await fallback.close()
 
     async def test_all_unavailable_stays_operational_failure(self):
-        source, _ = _ethanol_source_and_value("hf")
+        (source, _) = _ethanol_source_and_value("hf")
         primary = await LoopbackHTTP([Reply(disconnect=True)] * 2).start()
+
         try:
-            session = tls_interpreter((("primary", primary, "fixture-only"),), timeout_seconds=5).new_session()
+            session = tls_interpreter((("primary", primary, "fixture-only"),), timeout_seconds=5).new_session(
+                reporting=ReportingSettings()
+            )
+
             validate = AsyncMock()
+
             try:
                 with self.assertRaises(InterpreterUnavailable) as caught:
-                    await session.validate_freeform_input_async(source=source.encode(), lane=HF_LIFECYCLE_LANE,
-                                                               validate_input=validate, execution_attempt_ref="attempt")
+                    await session.validate_freeform_input_async(
+                        source=source.encode(),
+                        lane=HF_LIFECYCLE_LANE,
+                        validate_input=validate,
+                        execution_attempt_ref="attempt",
+                    )
+
                 self.assertIs(caught.exception.reason, InterpreterUnavailableReason.ENDPOINTS_EXHAUSTED)
                 validate.assert_not_awaited()
                 self.assertEqual(len(primary.requests), 2)

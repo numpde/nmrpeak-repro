@@ -1,4 +1,4 @@
-# SDK release v0.12.6, source afb29b190c0f1ad552d93b84dd53a6e357f6c326.
-# Release record SHA-256: 06cd89fc87bceff27058d684aba0ddd6b0dc8968bf238af15476ccb9c53edcf6
-provider-core @ https://github.com/numpde/nmr-provider-tools/releases/download/v0.12.6/provider_core-0.12.6-py3-none-any.whl \
-    --hash=sha256:35b37e644506e1cb5b1e90e0f6553bfedd59f66a5872cb7f45b8e000d0573eee
+# SDK release v0.14.0, source 8ba2dcc269acafe62d6f4d16ca9424f2306630d7.
+# Release record SHA-256: cdeca513c7ff9c4af2eade167314e5b6ebb3f9487ecf862fb9ad10fd33be419f
+provider-core @ https://github.com/numpde/nmr-provider-tools/releases/download/v0.14.0/provider_core-0.14.0-py3-none-any.whl \
+    --hash=sha256:782ec7e251a43cf16efcdafa661135c3b8666d3d775ad016848b7f5eca2c48f5

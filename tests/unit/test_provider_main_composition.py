@@ -1,5 +1,6 @@
 """Pin the production JobService composition to Peak's deployed policy."""
 
+from provider_core.diagnostic_reporting import ReportingSettings
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -57,11 +58,14 @@ class ProviderMainCompositionTests(unittest.TestCase):
 
         stopping = object()
         offerings = (object(),)
+        reporting = ReportingSettings()
 
         with patch("nmrpeak_provider.provider_main.JobService") as service_factory:
-            provider_main._new_job_service(startup, offerings, stopping)
+            provider_main._new_job_service(startup, offerings, stopping, reporting=reporting)
 
         arguments = service_factory.call_args.kwargs
+
+        self.assertIs(reporting, arguments["reporting"])
 
         self.assertEqual(
             JobServicePolicy(
@@ -120,10 +124,24 @@ class ProviderMainCompositionTests(unittest.TestCase):
 
 
 class ProviderMainReadinessCompositionTests(unittest.TestCase):
+    def test_process_policy_delegates_application_namespaces_to_shared_logging(self):
+        from nmrpeak_provider import process_logging
+
+        reporting = process_logging.reporting_settings()
+
+        self.assertEqual("WARNING", reporting.logging_level_name)
+        self.assertEqual((("nmrpeak_provider", "INFO"), ("nmrpeak_runner", "INFO")), reporting.logging_namespaces)
+
+        with patch("nmrpeak_provider.process_logging.configure_logging") as configure:
+            process_logging.configure_process_logging(reporting)
+
+        configure.assert_called_once_with("WARNING", namespaces=reporting.logging_namespaces)
+
     def test_each_lane_binds_the_captured_interpreter_classifier(self):
         factory = Factory("model", None)
 
-        interpreter = configured_interpreter((factory,),
+        interpreter = configured_interpreter(
+            (factory,),
             (SimpleNamespace(configuration_id="model", api_key="fixture-key"),),
             InterpreterPolicy(interpretation_timeout_seconds=30),
         )
@@ -144,7 +162,7 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
                 lane,
                 SimpleNamespace(host=object()),
                 startup,
-                report_failure=lambda *_args: None,
+                report_failure=lambda *_args, **_kwargs: None,
             )
             for lane in lanes
         )
@@ -164,3 +182,20 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
             self.assertIs(callback.__func__, InputInterpreter.prose_retry_seconds)
 
         self.assertEqual([], factory.requests)
+
+        first_reporting = ReportingSettings(logging_level_name="INFO")
+        next_reporting = ReportingSettings(logging_level_name="WARNING")
+
+        with patch(
+            "nmrpeak_provider.provider_main.reporting_settings",
+            side_effect=[first_reporting, next_reporting]
+        ) as snapshots:
+            with patch("nmrpeak_provider.provider_main.NmrpeakAnalysisSession") as sessions:
+                offerings[0].new_session()
+                offerings[0].new_session()
+
+        self.assertEqual(2, snapshots.call_count)
+        self.assertIs(first_reporting, sessions.call_args_list[0].kwargs["reporting"])
+        self.assertIs(next_reporting, sessions.call_args_list[1].kwargs["reporting"])
+        self.assertEqual(interpreter.diagnostic_secrets, sessions.call_args_list[0].kwargs["diagnostic_secrets"])
+        self.assertIs(first_reporting, sessions.call_args_list[0].kwargs["report_failure"].keywords["reporting"])
