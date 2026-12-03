@@ -19,6 +19,7 @@ from provider_core.attempt_record import MAX_EVIDENCE_BYTES, ProtectedEvidence
 from provider_core.contribution import NoInput
 from provider_core.contribution_errors import ScientificRejection
 from provider_core.diagnostics import failure_evidence_json
+from provider_core.diagnostics import operator_redactor
 from provider_core.diagnostic_reporting import ReportingSettings
 from provider_core.type_requirements import require_type
 from provider_core.payload import EncodedPayload
@@ -39,7 +40,6 @@ from provider_core.process_wire import RemoteScienceError
 from provider_core.submission import Submission
 from provider_core.task_boundary import contain_task_exit
 
-from .canonical_json import canonical_json_bytes
 from .diagnostic_text import diagnostic_text
 from .interpreter import InterpreterUnavailable
 from .failure_contract import ClassifiedPreparationFailure, FailureContractError, ProviderFailureCode
@@ -614,21 +614,48 @@ class NmrpeakAnalysisSession:
             raise FailureContractError("preparation_failure_requires_local_recovery")
 
         self._phase = "finished"
+        reports = ()
 
+        if kind is FailureKind.INTERPRETER_UNAVAILABLE:
+            redact = operator_redactor(secrets=self.diagnostic_secrets)
+            reports = tuple(
+                (visit, redact(report))
+                for visit, report in self._interpretation.reported_input_problems
+            )
+
+        # The existing snapshot admits at most 2048 characters per scalar.
+        # Redact each entire report before partitioning it, so split secrets
+        # cannot survive. These complete ordered chunks remain OPERATOR facts.
+        if reports:
+            facts["unverified_model_reports"] = tuple(
+                (visit, tuple(report[start:start + 2048] for start in range(0, len(report), 2048)))
+                for visit, report in reports
+            )
+
+        model_report = (
+            diagnostic_text(
+                "; ".join(report for _, report in reports),
+                secrets=self.diagnostic_secrets,
+                limit=384,
+            )
+            if reports else None
+        )
+        stage = "input_interpretation" if kind is FailureKind.INTERPRETER_UNAVAILABLE else "preparation_failure"
+        error = self._failure_diagnostic(stage, model_report=model_report, kind=kind.value, **facts)
         return AnalysisFailure(
             code=ProviderFailureCode(published.failure_code),
             message=published.failure_message,
-            error=self._failure_diagnostic("preparation_failure", kind=kind.value, **facts),
+            error=error,
             reporting=self.reporting,
             diagnostic_secrets=self.diagnostic_secrets,
         )
 
-    def _failure_diagnostic(self, stage, *, cause=None, **facts):
+    def _failure_diagnostic(self, stage: str, *, cause=None, model_report: str | None = None, **facts) -> DiagnosticError:
         """Capture current scientific facts; SDK diagnostics own causal projection."""
 
         sources = Sensitive(
             (self._acknowledged.admission.execution_attempt_ref, self._acknowledged.start.input.input_fingerprint),
-            Sensitivity.INPUT,
+            Sensitivity.OPERATOR,
         )
 
         facts.update(generation=self.scope.generation_id, candidate_sha256=self._candidate_digest)
@@ -660,9 +687,16 @@ class NmrpeakAnalysisSession:
             facts["scientific_report_sha256"] = "sha256:" + sha256(self._received_report).hexdigest()
 
         details = Sensitive(tuple(facts.items()), Sensitivity.OPERATOR)
+        stage = Sensitive(stage, Sensitivity.PUBLIC)
 
         with sensitivity(Sensitivity.OPERATOR):
-            error = DiagnosticError(t"NMRPeak analysis {stage=}; {sources=}; {details=}.")
+            if model_report is None:
+                error = DiagnosticError(t"NMRPeak analysis {stage=}; {sources=}; {details=}.")
+            else:
+                model_report = Sensitive(model_report, Sensitivity.INPUT)
+                error = DiagnosticError(
+                    t"NMRPeak analysis {stage=}. Interpreter reported: {model_report}. {sources=}; {details=}."
+                )
 
         if causes:
             error.__cause__ = causes[0] if len(causes) == 1 else BaseExceptionGroup("Scientific failure causes", causes)

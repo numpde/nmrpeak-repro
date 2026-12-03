@@ -3,17 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 import logging
-import json
 from os import PathLike
 import unicodedata
 
-from .diagnostic_text import diagnostic_text
 from provider_core.conversation import ToolFinished, independent_interruption_failure
 from provider_core.chat_errors import ChatFailed
 from provider_core.contribution_errors import ScientificRejection
-from provider_core.diagnostics import failure_evidence
 from provider_core.diagnostic_reporting import ReportingSettings
 from provider_core.type_requirements import require_type
 from provider_core.transport import HttpResponse
@@ -60,7 +57,7 @@ from .provider_events import (
     render_provider_event,
 )
 
-from .text_provenance import UserProvidedText
+from .text_provenance import ModelGeneratedText, UserProvidedText
 
 MAX_FREEFORM_INPUT_BYTES = 16_384
 _LOG = logging.getLogger(__name__)
@@ -148,6 +145,23 @@ class InterpretationSession:
     @property
     def diagnostic_secrets(self):
         return self._configured.diagnostic_secrets
+
+    @property
+    def reported_input_problems(self) -> tuple[tuple[int, ModelGeneratedText], ...]:
+        """Lend this Job's original model claims to its failure-reporting owner.
+
+        The generic summary sent to a successor model deliberately excludes
+        these claims. Operator and current-Job diagnostics retain them separately.
+        """
+        if self._shared is None:
+            return ()
+
+        return tuple(
+            (visit, failure.__cause__.message)
+            for visit, failure in self._shared.failures
+            if type(failure) is ModelReportedInterpretationProblem
+            and type(failure.__cause__) is ReportedInputProblem
+        )
 
     async def retire(self):
         """Stop model I/O; the enclosing analysis owner also settles science."""
@@ -281,17 +295,6 @@ class InterpretationSession:
             route = self._configured.configuration_ids[:visited]
             unavailable = InterpreterUnavailable(InterpreterUnavailableReason.ENDPOINTS_EXHAUSTED, route)
 
-            unavailable.add_note(
-                diagnostic_text(
-                    json.dumps(
-                        failure_evidence(failure, secrets=self.diagnostic_secrets, reporting=self.reporting),
-                        ensure_ascii=True,
-                    ),
-                    secrets=self.diagnostic_secrets,
-                    limit=8192,
-                )
-            )
-
             self._report_route(
                 InterpreterRoute(
                     execution_attempt_ref=execution_attempt_ref,
@@ -301,15 +304,6 @@ class InterpretationSession:
                 ),
                 warning=True,
             )
-
-            # Correction records remain protected; never send them to the model or caller.
-            facts = [
-                {"visit": visit, "turn": turn, "kind": "correction_rejected"}
-                for (visit, turn, _) in failure.correction_failures
-            ]
-
-            if facts:
-                unavailable.add_note(json.dumps({"corrections": facts}, ensure_ascii=True))
 
             raise unavailable from failure
         except BaseException:
