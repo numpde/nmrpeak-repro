@@ -1,6 +1,6 @@
 """Qualify Attempt ownership and permission through installed SDK process hosting."""
 
-from provider_core.diagnostic_reporting import ReportingSettings
+from provider_core.diagnostic_reporting import DiagnosticSettings, ReportingSettings
 import asyncio
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -9,7 +9,8 @@ import unittest
 import time
 from unittest.mock import AsyncMock, Mock, patch
 
-from provider_core.analysis import AnalysisFailure, AnalysisSuccess, PreparedAnalysis
+from nmr_diagnostics import Sensitivity, render
+from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess, PreparedAnalysis
 from provider_core.attempt_record import RecoveryScope, StartPending, acknowledge_start
 from provider_core.adapters.nmr.v1.attempt_request import start_body
 from provider_core.contribution_errors import ScientificRejection
@@ -90,7 +91,7 @@ def interpreter():
     return configured
 
 
-def session(configured, offering, translator):
+def session(configured, offering, translator, *, reporting=None):
     scope = RecoveryScope(
         "https://api.example.test",
         "provider:fixture",
@@ -103,7 +104,7 @@ def session(configured, offering, translator):
         translator,
         scope,
         report_failure=Mock(),
-        reporting=ReportingSettings(),
+        reporting=ReportingSettings() if reporting is None else reporting,
         diagnostic_secrets=translator.diagnostic_secrets,
     )
 
@@ -361,10 +362,14 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
 
                 try:
                     if prose:
-                        with self.assertRaises(InterpreterUnavailable) as caught:
-                            await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+                        outcome = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
 
-                        self.assertIs(caught.exception, unavailable)
+                        self.assertIsInstance(outcome, AnalysisFailure)
+                        self.assertEqual("interpretation_failed", outcome.code.value)
+                        diagnostic = render(outcome.error)
+
+                        self.assertIn("InterpreterUnavailable", diagnostic)
+                        self.assertIn("ScientificRejection", diagnostic)
                         translator.validate_freeform_input_async.assert_awaited_once()
                     else:
                         outcome = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
@@ -378,9 +383,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(calls(witness, "generated"), [])
                 self.assertEqual(calls(witness, "loads"), ["loaded"])
 
-    async def test_unavailable_interpreter_propagates_once_without_scientific_fallback(self):
-        from nmrpeak_provider.diagnostic_text import exception_diagnostic
-
+    async def test_unavailable_interpreter_returns_failure_without_scientific_fallback(self):
         for reason in InterpreterUnavailableReason:
             with self.subTest(reason=reason):
                 (configured, offering, witness, _) = await self.enterAsyncContext(scientific_lane("hf"))
@@ -392,25 +395,59 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
 
                 unavailable.add_note("safe context, private-credential")
                 translator.validate_freeform_input_async.side_effect = unavailable
-                owner = session(configured, offering, translator)
+                reporting = ReportingSettings(
+                    diagnostic_categories=DiagnosticSettings(
+                        operator_categories=frozenset({
+                            Sensitivity.PUBLIC, Sensitivity.INPUT, Sensitivity.OPERATOR, Sensitivity.EXTERNAL,
+                        }),
+                    ),
+                )
+                owner = session(configured, offering, translator, reporting=reporting)
                 (acknowledged, instructions) = admission(configured, b"Interpret these peaks.")
 
                 try:
-                    with self.assertRaises(InterpreterUnavailable) as caught:
-                        await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+                    outcome = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
 
-                    self.assertIs(caught.exception, unavailable)
-                    self.assertIs(caught.exception.__cause__, cause)
-                    diagnostic = exception_diagnostic(caught.exception, secrets=translator.diagnostic_secrets)
+                    self.assertIsInstance(outcome, AnalysisFailure)
+                    self.assertEqual("interpretation_failed", outcome.code.value)
+                    self.assertIs(owner.reporting, outcome.reporting)
+                    self.assertEqual("InterpreterUnavailable", outcome.error.cause.error_type)
+                    self.assertEqual("PermissionError", outcome.error.cause.cause.error_type)
+                    self.assertIs(cause, unavailable.__cause__)
+                    diagnostic = render(
+                        outcome.error,
+                        allowed=frozenset({Sensitivity.PUBLIC, Sensitivity.OPERATOR, Sensitivity.EXTERNAL}),
+                    )
 
                     self.assertIn("Cannot read interpreter prompt", diagnostic)
                     self.assertNotIn("private-credential", diagnostic)
+                    self.assertNotIn(b"private-credential", outcome.evidence.content)
                     translator.validate_freeform_input_async.assert_awaited_once()
                     self.assertEqual(calls(witness, "prepared"), [])
+                    self.assertEqual(calls(witness, "generated"), [])
                 finally:
                     await owner.retire()
 
                 self.assertTrue(offering.available)
+
+    async def test_interpretation_cancellation_and_uncertainty_keep_original_control_flow(self):
+        for failure in (asyncio.CancelledError(), AnalysisOutcomeUnresolved("Scientific settlement is unknown")):
+            with self.subTest(failure=type(failure).__name__):
+                (configured, offering, witness, _) = await self.enterAsyncContext(scientific_lane("hf"))
+                translator = interpreter()
+                translator.validate_freeform_input_async.side_effect = failure
+                owner = session(configured, offering, translator)
+                (acknowledged, instructions) = admission(configured, b"Interpret these peaks.")
+
+                try:
+                    with self.assertRaises(type(failure)) as caught:
+                        await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+
+                    self.assertIs(failure, caught.exception)
+                    self.assertEqual([], calls(witness, "prepared"))
+                    self.assertEqual([], calls(witness, "generated"))
+                finally:
+                    await owner.retire()
 
     async def test_malformed_structured_source_cannot_fall_back_to_interpretation(self):
         (configured, offering, witness, _) = await self.enterAsyncContext(scientific_lane("chf"))

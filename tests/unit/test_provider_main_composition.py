@@ -17,6 +17,134 @@ from nmrpeak_provider.provider_config import ProcessPolicy
 
 
 class ProviderMainCompositionTests(unittest.TestCase):
+    def test_interpretation_refusal_is_handed_off_before_the_next_job_is_processed(self):
+        import asyncio
+        from base64 import b64encode
+        from contextlib import AsyncExitStack
+        from functools import partial
+        from tempfile import TemporaryDirectory
+
+        from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat, PublicFormat
+        from provider_core.api_config import ApiPublicationMaterial
+        from provider_core.attempt_record import TerminalOperation
+        from provider_core.delivery_client import DeliveryEndpoint
+        from provider_core.delivery_store import DeliveryQueue, QueueLimits
+        from provider_core.shared_delivery_client import SharedDeliveryClient
+        from provider_core.shared_delivery_ipc import SharedDeliveryInbox, SharedDeliverySocket
+        from provider_core.validation.upstream.nmr.v1.attempt_request import read_complete_body, read_fail_body
+        from nmrpeak_provider.canonical_json import canonical_json_bytes
+        from tests.fakes.interpreter_settings import tls_interpreter
+        from tests.fakes.model_http import LoopbackHTTP, reply
+        from tests.fakes.scientific_service import scientific_lane
+        from tests.fakes.shared_api import SharedApi
+        from tests.fakes.interpreter_values import HF_VALUE
+        from tests.integration.test_interpreter_endpoint_fallback import _completion
+
+        async def scenario():
+            lane = provider_main.HF_LIFECYCLE_LANE
+            kind = lane.offering.analysis_kind_ref
+            api = SharedApi({"job:refusal": (kind, b"Interpret these peaks.")})
+            signing_key = api.identity.private_key
+            credential = canonical_json_bytes({
+                "schema_id": "nmr.provider.private_signing_credential.v1",
+                "profile": "dev-local", "principal_ref": api.provider_ref,
+                "credential_ref": api.identity.credential_ref, "algorithm": "ed25519",
+                "public_key_spki_der_b64": b64encode(signing_key.public_key().public_bytes(
+                    Encoding.DER, PublicFormat.SubjectPublicKeyInfo,
+                )).decode("ascii"),
+                "private_key_pkcs8_pem": signing_key.private_bytes(
+                    Encoding.PEM, PrivateFormat.PKCS8, NoEncryption(),
+                ).decode("ascii"),
+            }) + b"\n"
+            publication = ApiPublicationMaterial(
+                api.origin, "dev-local", "web", api.provider_ref, 1, 1, credential, None,
+            )
+            stopped = asyncio.Event()
+            receipts = []
+            failures = []
+
+            with TemporaryDirectory() as directory:
+                directory = Path(directory)
+                (directory / "queue").mkdir(mode=0o700)
+
+                async with AsyncExitStack() as owners:
+                    queue = DeliveryQueue(directory / "queue", limits=QueueLimits(8, 1048576, 8, 1048576))
+                    owners.callback(queue.close)
+                    model = LoopbackHTTP([reply(_completion(None, tool="report_interpretation_problem"))])
+                    owners.push_async_callback(model.close)
+                    await model.start()
+                    (_, science, witness, _) = await owners.enter_async_context(scientific_lane("hf"))
+                    configured = tls_interpreter((("fixture", model, "synthetic-key"),), timeout_seconds=5)
+
+                    def accepted(item):
+                        if item.job_ref == "job:refusal":
+                            self.assertIs(TerminalOperation.FAIL, item.operation)
+                            code, _, diagnostic = read_fail_body(item.body, execution_attempt_ref=item.execution_attempt_ref)
+                            self.assertEqual("interpretation_failed", code)
+                            self.assertIsNotNone(diagnostic)
+                            receipts.append((item.job_ref, item.execution_attempt_ref, code))
+                            api.inputs["job:next"] = (kind, canonical_json_bytes(HF_VALUE))
+                        else:
+                            self.assertIs(TerminalOperation.COMPLETE, item.operation)
+                            _, content = read_complete_body(item.body, execution_attempt_ref=item.execution_attempt_ref)
+                            self.assertTrue(content)
+                            receipts.append((item.job_ref, item.execution_attempt_ref, "complete"))
+                            stopped.set()
+
+                    socket = directory / "delivery.sock"
+                    inbox = SharedDeliveryInbox(
+                        queue, SharedDeliverySocket(socket, None), request_seconds=2,
+                        on_accepted=accepted, on_failure=lambda cause, _context: failures.append(cause),
+                    )
+                    owners.push_async_callback(inbox.close)
+                    await inbox.start()
+                    clients = SimpleNamespace(
+                        provider_ref=api.provider_ref, settings=SimpleNamespace(identity=api.identity),
+                        new_api=api.new_api,
+                        new_delivery=lambda: SharedDeliveryClient(
+                            DeliveryEndpoint(api.origin, api.provider_ref, socket), publication,
+                            exchange_seconds=1, retirement_seconds=1,
+                        ),
+                    )
+                    policy = SimpleNamespace(
+                        generations={lane.offering.implementation_ref: "fixture-generation"},
+                        process=ProcessPolicy(
+                            feed_seconds=0.01, hello_seconds=3600, observation_seconds=1,
+                            recovery_seconds=90, retry_max_seconds=30, settle_seconds=10,
+                        ),
+                    )
+                    startup = SimpleNamespace(policy=policy, clients=clients, interpreter=configured)
+                    offering = provider_main._new_job_offering(
+                        lane, science, startup,
+                        partial(provider_main._report_failure, secrets=configured.diagnostic_secrets),
+                    )
+                    service = provider_main._new_job_service(startup, (offering,), stopped, reporting=ReportingSettings())
+
+                    try:
+                        async with asyncio.timeout(20):
+                            await service.serve()
+                    except TimeoutError:
+                        if failures:
+                            raise ExceptionGroup("Provider terminal fixture failed", failures)
+
+                        self.fail(
+                            f"Provider fixture did not settle: {receipts=}; {api.started=}; "
+                            f"api_paths={[(method, path) for method, path, _ in api.calls]!r}"
+                        )
+
+                    # These are durable relay receipts, not API publication receipts.
+                    self.assertEqual(["job:refusal", "job:next"], [item[0] for item in receipts])
+                    self.assertEqual(2, len({item[1] for item in receipts}))
+                    self.assertEqual(1, len(model.requests))
+                    self.assertEqual(2, len(api.started))
+                    self.assertEqual([], failures)
+                    self.assertTrue(service.shutdown_ready)
+                    self.assertEqual(["prepared"], (witness / "prepared").read_text().splitlines())
+                    self.assertEqual(["generated"], (witness / "generated").read_text().splitlines())
+                    self.assertTrue(science.available)
+
+        asyncio.run(scenario())
+
     def test_startup_uses_shared_proxy_for_api_and_interpreter(self):
         from provider_core.shared_grants import SharedGrants
         from nmrpeak_provider import provider_startup

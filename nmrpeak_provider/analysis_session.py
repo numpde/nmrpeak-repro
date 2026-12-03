@@ -41,6 +41,7 @@ from provider_core.task_boundary import contain_task_exit
 
 from .canonical_json import canonical_json_bytes
 from .diagnostic_text import diagnostic_text
+from .interpreter import InterpreterUnavailable
 from .failure_contract import ClassifiedPreparationFailure, FailureContractError, ProviderFailureCode
 
 from .input_issue_message import (
@@ -160,6 +161,12 @@ class NmrpeakAnalysisSession:
                 FailureKind.DIRECT_RUNNER_REJECTED,
                 render_direct_scientific_rejection(),
                 reason=rejection.code
+            )
+        except InterpreterUnavailable as failure:
+            return self._failure(
+                FailureKind.INTERPRETER_UNAVAILABLE,
+                cause=failure,
+                reason=failure.reason.value,
             )
 
         if type(validated) is AnalysisFailure:
@@ -595,9 +602,12 @@ class NmrpeakAnalysisSession:
             diagnostic_secrets=self.diagnostic_secrets,
         )
 
-    def _failure(self, kind, message, **facts):
+    def _failure(self, kind, message=None, **facts):
         published = self.offering.lane.failure_policy.resolve(
-            ClassifiedPreparationFailure(kind.value, ProviderDiagnosticText(message))
+            ClassifiedPreparationFailure(
+                kind.value,
+                None if message is None else ProviderDiagnosticText(message),
+            )
         )
 
         if published is None:
