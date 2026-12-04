@@ -86,7 +86,7 @@ benchmark/image/build:
 	@source "$(REPOSITORY_ROOT)/scripts/image-operation-lock.sh"; hold_image_operation_lock "$(REPOSITORY_ROOT)"; \
 		[[ "$$NMRPEAK_WHEELHOUSE_INPUT_ORIGIN" == 'command line' && -n "$$NMRPEAK_WHEELHOUSE_INPUT" ]] || { echo 'Set WHEELHOUSE on the make command line.' >&2; exit 2; }; \
 		source "$(REPOSITORY_ROOT)/scripts/network-interface.sh"; select_network_interface; \
-		export NMRPEAK_NETWORK_INTERFACE_INPUT="$$NETWORK_INTERFACE_SELECTED" NMRPEAK_NETWORK_INTERFACE_INPUT_ORIGIN='command line'; \
+		export NMRPEAK_NETWORK_INTERFACE_INPUT="$$NETWORK_INTERFACE_SELECTED" NMRPEAK_NETWORK_INTERFACE_INPUT_ORIGIN=resolved; \
 		PYTHON="$(PYTHON)" "$(REPOSITORY_ROOT)/scripts/runner-image.sh" all cpu-x86_64; \
 		PYTHON="$(PYTHON)" "$(REPOSITORY_ROOT)/scripts/runner-image.sh" benchmark benchmark-cu128; \
 		$(PYTHON) -m benchmark_tools.host build
