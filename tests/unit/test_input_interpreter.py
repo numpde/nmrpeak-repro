@@ -194,6 +194,104 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Private claim.", str(second.requests))
         validate.assert_awaited_once()
 
+    async def test_successor_reads_report_only_through_history_tool_and_new_session_is_clean(self):
+        explanation = "The source does not state the proton integral."
+
+        first = ScriptedFactory(
+            "first",
+            reply("report_interpretation_problem", {"message": explanation}),
+            reply("submit_interpretation", {"value": HF_VALUE}),
+        )
+
+        successor = ScriptedFactory(
+            "successor",
+            reply("read_interpretation_records", {"records": [{"ref": "record-1"}]}),
+            reply("submit_interpretation", {"value": HF_VALUE}),
+        )
+
+        configured = configured_interpreter(
+            (first, successor),
+            (
+                SimpleNamespace(configuration_id="first", api_key="key-first"),
+                SimpleNamespace(configuration_id="successor", api_key="key-successor"),
+            ),
+            InterpreterPolicy(interpretation_timeout_seconds=30),
+        )
+
+        session = configured.new_session(reporting=ReportingSettings())
+        validate = AsyncMock(return_value=object())
+
+        try:
+            await session.validate_freeform_input_async(
+                source=SOURCE,
+                lane=HF_LIFECYCLE_LANE,
+                validate_input=validate,
+                execution_attempt_ref="attempt-one",
+            )
+
+            self.assertEqual(((1, explanation),), session.reported_input_problems)
+            self.assertNotIn(explanation, str(successor.requests[0]))
+            self.assertIn("unverified_interpretation_problem", str(successor.requests[0]))
+            self.assertEqual(2, len(successor.requests))
+            self.assertIn(explanation, str(successor.requests[1]))
+        finally:
+            await session.retire()
+            await session.join()
+
+        fresh_session = configured.new_session(reporting=ReportingSettings())
+
+        try:
+            await fresh_session.validate_freeform_input_async(
+                source=SOURCE,
+                lane=HF_LIFECYCLE_LANE,
+                validate_input=AsyncMock(return_value=object()),
+                execution_attempt_ref="attempt-two",
+            )
+
+            self.assertEqual(2, len(first.requests))
+            self.assertNotIn(explanation, str(first.requests[1]))
+        finally:
+            await fresh_session.retire()
+            await fresh_session.join()
+
+    async def test_configured_key_is_not_retained_or_sent_to_successor(self):
+        configured_key = "known-configured-key"
+        explanation = f"A peak assignment is absent; {configured_key}"
+        first = ScriptedFactory("first", reply("report_interpretation_problem", {"message": explanation}))
+
+        successor = ScriptedFactory(
+            "successor",
+            reply("read_interpretation_records", {"records": [{"ref": "record-1"}]}),
+            reply("submit_interpretation", {"value": HF_VALUE}),
+        )
+
+        configured = configured_interpreter(
+            (first, successor),
+            (
+                SimpleNamespace(configuration_id="first", api_key=configured_key),
+                SimpleNamespace(configuration_id="successor", api_key="key-successor"),
+            ),
+            InterpreterPolicy(interpretation_timeout_seconds=30),
+        )
+
+        session = configured.new_session(reporting=ReportingSettings())
+
+        try:
+            await session.validate_freeform_input_async(
+                source=SOURCE,
+                lane=HF_LIFECYCLE_LANE,
+                validate_input=AsyncMock(return_value=object()),
+                execution_attempt_ref="attempt-secret",
+            )
+
+            self.assertEqual(2, len(successor.requests))
+            self.assertNotIn(configured_key, str(successor.requests[0]))
+            self.assertNotIn(configured_key, str(successor.requests[1]))
+            self.assertIn("unavailable", str(successor.requests[1]))
+        finally:
+            await session.retire()
+            await session.join()
+
     async def test_all_reports_are_unavailable_not_verified_input_failure(self):
         first = ScriptedFactory("first", reply("report_interpretation_problem", {"message": "Cannot interpret."}))
 

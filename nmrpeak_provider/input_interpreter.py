@@ -150,17 +150,20 @@ class InterpretationSession:
     def reported_input_problems(self) -> tuple[tuple[int, ModelGeneratedText], ...]:
         """Lend this Job's original model claims to its failure-reporting owner.
 
-        The generic summary sent to a successor model deliberately excludes
-        these claims. Operator and current-Job diagnostics retain them separately.
+        The default history catalogue exposes only record metadata; an explicit
+        history read can retrieve the admitted claim. Operator diagnostics keep
+        their separate projection.
         """
+
         if self._shared is None:
             return ()
 
         return tuple(
             (visit, failure.__cause__.message)
-            for visit, failure in self._shared.failures
-            if type(failure) is ModelReportedInterpretationProblem
-            and type(failure.__cause__) is ReportedInputProblem
+            for (visit, failure) in self._shared.failures
+            if
+            (type(failure) is ModelReportedInterpretationProblem) and
+            (type(failure.__cause__) is ReportedInputProblem)
         )
 
     async def retire(self):
@@ -249,9 +252,7 @@ class InterpretationSession:
 
                 outcome = await validate_input(runner_input, start_not_after=not_after)
             except ReportedInputProblem as report:
-                raise ModelReportedInterpretationProblem(
-                    model_summary="A previous model could not produce a source-faithful interpretation."
-                ) from report
+                raise ModelReportedInterpretationProblem(model_summary=report.message) from report
             except (InterpreterProtocolError, ScientificRejection) as rejection:
                 raise _ScientificRejection(rejection) from rejection
 
