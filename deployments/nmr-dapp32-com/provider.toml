@@ -1,4 +1,16 @@
 # SDK admission captures these direct inputs once at provider startup.
+[logging]
+level = "WARNING"
+
+[logging.namespaces]
+nmrpeak_provider = "INFO"
+nmrpeak_runner = "INFO"
+
+[diagnostics]
+operator = ["public", "input", "operator"]
+job = ["public", "input"]
+model = ["public", "input"]
+
 [api]
 origin = "https://nmr.dapp32.com"
 profile = "run"

@@ -320,7 +320,19 @@ async def serve(selection, provider_ref):
         f'ca_file = "ca.pem"\n'
     )
 
-    provider_toml = f'''[api]
+    provider_toml = f'''[logging]
+level = "WARNING"
+
+[logging.namespaces]
+nmrpeak_provider = "INFO"
+nmrpeak_runner = "INFO"
+
+[diagnostics]
+operator = ["public", "input", "operator"]
+job = ["public", "input"]
+model = ["public", "input"]
+
+[api]
 origin = "{api.origin}"
 profile = "dev-local"
 topology = "web"

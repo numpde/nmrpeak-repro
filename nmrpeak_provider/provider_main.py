@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+from collections.abc import Callable
 from functools import partial
 import json
 import logging
@@ -10,6 +11,7 @@ import signal
 
 from provider_core.attempt_record import RecoveryScope
 from provider_core.diagnostics import failure_evidence
+from provider_core.diagnostic_reporting import ReportingSettings
 from provider_core.execution import ConditionRecovery, ObservationRecovery
 from provider_core.failure_collection import FailureCollector
 
@@ -26,7 +28,7 @@ from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 
 from .analysis_session import NmrpeakAnalysisSession
 from .lifecycle_lane import HF_LIFECYCLE_LANE, CHF_LIFECYCLE_LANE
-from .process_logging import configure_process_logging, reporting_settings
+from .process_logging import configure_process_logging
 from .provider_config import CONFIG_PATH, LIFETIME_ROOT, HF_SOCKET_PATH, CHF_SOCKET_PATH
 from .provider_diagnostics import describe_nmrpeak_failure
 from .provider_startup import load_provider_startup
@@ -71,7 +73,14 @@ def _new_hello_retry_policy(api, *, retry_seconds):
     return retry
 
 
-def _new_job_offering(lane, science, startup, report_failure):
+def _new_job_offering(
+    lane,
+    science,
+    startup,
+    report_failure,
+    *,
+    load_reporting: Callable[[], ReportingSettings]
+) -> JobOffering:
     """Bind one lane to its captured SDK services and source-aware admission."""
     implementation = lane.offering.implementation_ref
     generation = startup.policy.generations[implementation]
@@ -79,7 +88,7 @@ def _new_job_offering(lane, science, startup, report_failure):
     scope = RecoveryScope(startup.clients.settings.identity.origin, startup.clients.provider_ref, consumer, generation)
 
     def new_session():
-        reporting = reporting_settings()
+        reporting = load_reporting()
 
         return NmrpeakAnalysisSession(
             science,
@@ -157,7 +166,7 @@ def _new_job_service(startup, offerings, stopping, *, reporting):
     )
 
 
-async def _serve(startup, *, reporting):
+async def _serve(startup, *, reporting: ReportingSettings, load_reporting: Callable[[], ReportingSettings]) -> None:
     policy = startup.policy
     stopping = asyncio.Event()
     lifetime = ProviderLifetime(LIFETIME_ROOT)
@@ -187,7 +196,10 @@ async def _serve(startup, *, reporting):
                     break
 
                 await offering.start()
-                offerings.append(_new_job_offering(lane, offering, startup, report_failure))
+
+                offerings.append(
+                    _new_job_offering(lane, offering, startup, report_failure, load_reporting=load_reporting)
+                )
 
             if not stopping.is_set():
                 service = _new_job_service(startup, offerings, stopping, reporting=reporting)
@@ -226,19 +238,21 @@ def main(arguments=None):
     parser.add_argument("--check-config", action="store_true")
     options = parser.parse_args(arguments)
 
-    reporting = reporting_settings()
-
-    configure_process_logging(reporting)
+    reporting = ReportingSettings.emergency()
+    load_reporting = partial(ReportingSettings.load, options.config)
     secrets = ()
 
     try:
+        reporting = load_reporting()
+
+        configure_process_logging(reporting)
         startup = load_provider_startup(options.config)
         secrets = startup.interpreter.diagnostic_secrets
 
         if options.check_config:
             return 0
 
-        asyncio.run(_serve(startup, reporting=reporting))
+        asyncio.run(_serve(startup, reporting=reporting, load_reporting=load_reporting))
     except BaseException as cause:
         _report_failure(cause, secrets=secrets, reporting=reporting)
 

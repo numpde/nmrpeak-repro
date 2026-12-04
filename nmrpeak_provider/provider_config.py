@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 import tomllib
 
+from provider_core.diagnostic_reporting import ReportingSettings
 from provider_core.shared_grants import SharedGrants
 
 from .interpreter_policy import InterpreterPolicy
@@ -34,9 +35,15 @@ class ProcessPolicy:
     settle_seconds: float
 
     def __post_init__(self) -> None:
-        for value in (self.feed_seconds, self.hello_seconds, self.observation_seconds,
-                      self.recovery_seconds, self.retry_max_seconds, self.settle_seconds):
-            if type(value) not in {int, float} or not math.isfinite(value) or value <= 0:
+        for value in (
+            self.feed_seconds,
+            self.hello_seconds,
+            self.observation_seconds,
+            self.recovery_seconds,
+            self.retry_max_seconds,
+            self.settle_seconds,
+        ):
+            if (type(value) not in {int, float}) or not math.isfinite(value) or (value <= 0):
                 raise ProviderConfigurationRejected("process intervals must be positive finite seconds")
 
 
@@ -52,9 +59,15 @@ class RunnerDeadlines:
     close_seconds: float = 5
 
     def __post_init__(self) -> None:
-        for value in (self.connect_seconds, self.ready_seconds, self.validate_seconds,
-                      self.generate_seconds, self.retire_seconds, self.close_seconds):
-            if type(value) not in {int, float} or not math.isfinite(value) or value <= 0:
+        for value in (
+            self.connect_seconds,
+            self.ready_seconds,
+            self.validate_seconds,
+            self.generate_seconds,
+            self.retire_seconds,
+            self.close_seconds,
+        ):
+            if (type(value) not in {int, float}) or not math.isfinite(value) or (value <= 0):
                 raise ProviderConfigurationRejected("NMRPeak runner deadlines must be positive finite seconds")
 
 
@@ -70,20 +83,44 @@ class ProviderPolicy:
 
 def decode_provider_config(raw: bytes) -> ProviderPolicy:
     document = tomllib.loads(raw.decode("utf-8"))
-    expected = {"api", "shared", "process", "runner", "interpreter", "generations"}
-    if set(document) != expected:
-        raise ProviderConfigurationRejected("Provider TOML requires exactly api, shared, process, runner, interpreter and generations tables")
+    expected = {"api", "shared", "process", "runner", "interpreter", "generations", "logging", "diagnostics"}
+
+    if not (set(document) == expected):
+        raise ProviderConfigurationRejected("Provider TOML requires exactly api, shared, process, runner, interpreter, generations, logging and diagnostics tables")
+
+    try:
+        ReportingSettings.from_config(document)
+    except (KeyError, TypeError, ValueError) as cause:
+        raise ProviderConfigurationRejected(
+            "Cannot configure NMRPeak reporting: use valid logging levels and diagnostic category lists."
+        ) from cause
+
     runner = RunnerDeadlines(**document["runner"])
+
     if runner.retire_seconds < RETIREMENT_SECONDS:
         raise ProviderConfigurationRejected(f"runner.retire_seconds must cover the {RETIREMENT_SECONDS}-second native retirement allowance")
+
     generations = document["generations"]
-    if set(generations) != {"hf", "chf"} or any(type(value) is not str or not value for value in generations.values()):
+
+    if (
+        (set(generations) != {"hf", "chf"}) or
+        any(
+            ((type(value) is not str) or (not value))
+            for value in generations.values()
+        )
+    ):
         raise ProviderConfigurationRejected("generations must name the HF and CHF SDK recovery scopes")
+
     shared = SharedGrants(**document["shared"])
+
     if shared != SharedGrants("nmr-api-delivery", 1000):
         raise ProviderConfigurationRejected("shared must match the checked-in nmr-api-delivery socket grants and group 1000")
+
     return ProviderPolicy(
-        api=document["api"], shared=shared,
-        process=ProcessPolicy(**document["process"]), runner=runner,
-        interpreter=InterpreterPolicy(**document["interpreter"]), generations=generations,
+        api=document["api"],
+        shared=shared,
+        process=ProcessPolicy(**document["process"]),
+        runner=runner,
+        interpreter=InterpreterPolicy(**document["interpreter"]),
+        generations=generations,
     )

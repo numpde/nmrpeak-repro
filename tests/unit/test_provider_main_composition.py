@@ -1,11 +1,12 @@
 """Pin the production JobService composition to Peak's deployed policy."""
 
-from provider_core.diagnostic_reporting import ReportingSettings
-import unittest
 from pathlib import Path
 from types import SimpleNamespace
+import unittest
 from unittest.mock import Mock, patch
 
+from nmr_diagnostics import Sensitivity
+from provider_core.diagnostic_reporting import ReportingSettings
 from provider_core.execution import ConditionRecovery, ObservationRecovery
 from provider_core.job_service import JobServicePolicy
 from nmrpeak_provider import provider_main
@@ -13,7 +14,7 @@ from tests.fakes.interpreter_settings import configured_interpreter
 from nmrpeak_provider.input_interpreter import InputInterpreter
 from nmrpeak_provider.interpreter_policy import InterpreterPolicy
 from tests.unit.test_shared_interpreter_adapter import Factory
-from nmrpeak_provider.provider_config import ProcessPolicy
+from nmrpeak_provider.provider_config import ProcessPolicy, decode_provider_config
 
 
 class ProviderMainCompositionTests(unittest.TestCase):
@@ -116,12 +117,14 @@ class ProviderMainCompositionTests(unittest.TestCase):
 
                             self.assertEqual("interpretation_failed", code)
                             self.assertIsNotNone(diagnostic)
+
                             for surface in (message, canonical_json_bytes(diagnostic).decode()):
                                 self.assertIn("input_interpretation", surface)
                                 self.assertIn("Interpreter reported", surface)
                                 self.assertIn("The source may be incomplete.", surface)
                                 self.assertNotIn("synthetic-key", surface)
                                 self.assertNotIn("Private fixture reasoning.", surface)
+
                             receipts.append((item.job_ref, item.execution_attempt_ref, code))
                             api.inputs["job:next"] = (kind, canonical_json_bytes(HF_VALUE))
                         else:
@@ -180,6 +183,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
                         science,
                         startup,
                         partial(provider_main._report_failure, secrets=configured.diagnostic_secrets),
+                        load_reporting=ReportingSettings,
                     )
 
                     service = provider_main._new_job_service(
@@ -256,6 +260,73 @@ class ProviderMainCompositionTests(unittest.TestCase):
             ),
             selected.process,
         )
+
+    def test_selected_deployments_load_explicit_reporting_policy(self):
+        root = Path(__file__).resolve().parents[2]
+
+        expected = {
+            "logging_level_name": "WARNING",
+            "logging_namespaces": (("nmrpeak_provider", "INFO"), ("nmrpeak_runner", "INFO")),
+        }
+
+        for relative in (
+            "deployments/localhost/provider.toml",
+            "deployments/nmr-dapp32-com/provider.toml",
+        ):
+            with self.subTest(relative=relative):
+                path = root / relative
+                reporting = ReportingSettings.load(path)
+                policy = decode_provider_config(path.read_bytes())
+
+                self.assertEqual("WARNING", reporting.logging_level_name)
+                self.assertEqual(expected["logging_namespaces"], reporting.logging_namespaces)
+
+                self.assertEqual(
+                    frozenset({Sensitivity.PUBLIC, Sensitivity.INPUT, Sensitivity.OPERATOR}),
+                    reporting.diagnostic_categories.operator_categories,
+                )
+
+                self.assertEqual(
+                    frozenset({Sensitivity.PUBLIC, Sensitivity.INPUT}),
+                    reporting.diagnostic_categories.job_categories,
+                )
+
+                self.assertEqual(
+                    frozenset({Sensitivity.PUBLIC, Sensitivity.INPUT}),
+                    reporting.diagnostic_categories.model_categories,
+                )
+
+                self.assertEqual({"hf", "chf"}, set(policy.generations))
+
+    def test_bad_reporting_policy_uses_emergency_reporting_before_startup(self):
+        emergency = ReportingSettings.emergency()
+        failure = ValueError("invalid reporting policy")
+
+        with (
+            patch.object(provider_main.ReportingSettings, "emergency", return_value=emergency),
+            patch.object(provider_main.ReportingSettings, "load", side_effect=failure),
+            patch.object(provider_main, "configure_process_logging") as configure,
+            patch.object(provider_main, "load_provider_startup") as startup,
+            patch.object(provider_main, "_report_failure") as report,
+        ):
+            result = provider_main.main(["--config", "/fixture/provider.toml"])
+
+        self.assertEqual(1, result)
+        configure.assert_not_called()
+        startup.assert_not_called()
+        report.assert_called_once()
+        self.assertIs(failure, report.call_args.args[0])
+        self.assertIs(emergency, report.call_args.kwargs["reporting"])
+
+    def test_provider_config_decoder_requires_valid_reporting_tables(self):
+        root = Path(__file__).resolve().parents[2]
+        selected = (root / "deployments/localhost/provider.toml").read_bytes()
+
+        with self.assertRaises(ValueError):
+            decode_provider_config(selected.replace(b"[diagnostics]\n", b"", 1))
+
+        with self.assertRaises(ValueError):
+            decode_provider_config(selected.replace(b'job = ["public", "input"]', b'job = ["private"]', 1))
 
     def test_job_service_keeps_serial_attempts_and_exact_recovery_policy(self):
         process = ProcessPolicy(
@@ -359,6 +430,9 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
         configure.assert_called_once_with("WARNING", namespaces=reporting.logging_namespaces)
 
     def test_each_lane_binds_the_captured_interpreter_classifier(self):
+        from functools import partial
+        from tempfile import TemporaryDirectory
+
         factory = Factory("model", None)
 
         interpreter = configured_interpreter(
@@ -384,6 +458,7 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
                 SimpleNamespace(host=object()),
                 startup,
                 report_failure=lambda *_args, **_kwargs: None,
+                load_reporting=ReportingSettings,
             )
             for lane in lanes
         )
@@ -404,19 +479,54 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
 
         self.assertEqual([], factory.requests)
 
-        first_reporting = ReportingSettings(logging_level_name="INFO")
-        next_reporting = ReportingSettings(logging_level_name="WARNING")
+        with TemporaryDirectory() as directory:
+            selected_path = Path(directory) / "provider.toml"
+            source_path = Path(__file__).resolve().parents[2] / "deployments/localhost/provider.toml"
+            original = source_path.read_bytes()
 
-        with patch(
-            "nmrpeak_provider.provider_main.reporting_settings",
-            side_effect=[first_reporting, next_reporting]
-        ) as snapshots:
+            changed = (
+                original
+                .replace(b'level = "WARNING"', b'level = "ERROR"', 1)
+                .replace(
+                    b'job = ["public", "input"]',
+                    b'job = ["public"]',
+                    1
+                )
+            )
+
+            self.assertNotEqual(original, changed)
+            selected_path.write_bytes(original)
+            loader = partial(ReportingSettings.load, selected_path)
+
             with patch("nmrpeak_provider.provider_main.NmrpeakAnalysisSession") as sessions:
-                offerings[0].new_session()
-                offerings[0].new_session()
+                offering = provider_main._new_job_offering(
+                    lanes[0],
+                    SimpleNamespace(host=object()),
+                    startup,
+                    lambda *_args, **_kwargs: None,
+                    load_reporting=loader,
+                )
 
-        self.assertEqual(2, snapshots.call_count)
-        self.assertIs(first_reporting, sessions.call_args_list[0].kwargs["reporting"])
-        self.assertIs(next_reporting, sessions.call_args_list[1].kwargs["reporting"])
+                offering.new_session()
+                selected_path.write_bytes(changed)
+                offering.new_session()
+
+        first_reporting = sessions.call_args_list[0].kwargs["reporting"]
+        next_reporting = sessions.call_args_list[1].kwargs["reporting"]
+
+        self.assertEqual("WARNING", first_reporting.logging_level_name)
+        self.assertEqual("ERROR", next_reporting.logging_level_name)
+
+        self.assertEqual(
+            frozenset({Sensitivity.PUBLIC, Sensitivity.INPUT}),
+            first_reporting.diagnostic_categories.job_categories,
+        )
+
+        self.assertEqual(
+            frozenset({Sensitivity.PUBLIC}),
+            next_reporting.diagnostic_categories.job_categories,
+        )
+
         self.assertEqual(interpreter.diagnostic_secrets, sessions.call_args_list[0].kwargs["diagnostic_secrets"])
         self.assertIs(first_reporting, sessions.call_args_list[0].kwargs["report_failure"].keywords["reporting"])
+        self.assertIs(next_reporting, sessions.call_args_list[1].kwargs["report_failure"].keywords["reporting"])
