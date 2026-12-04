@@ -1,6 +1,7 @@
 """Pin the production JobService composition to Peak's deployed policy."""
 
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -304,25 +305,29 @@ class ProviderMainCompositionTests(unittest.TestCase):
             selected.process,
         )
 
-    def test_selected_deployments_load_explicit_reporting_policy(self):
-        root = Path(__file__).resolve().parents[2]
+    def test_selected_deployments_load_explicit_reporting_policy(self) -> None:
+        repository = Path(__file__).resolve().parents[2]
 
-        expected = {
+        reporting_expectations = {
             "logging_level_name": "WARNING",
             "logging_namespaces": (("nmrpeak_provider", "INFO"), ("nmrpeak_runner", "INFO")),
         }
 
-        for relative in (
+        for deployment_configuration in (
             "deployments/localhost/provider.toml",
             "deployments/nmr-dapp32-com/provider.toml",
         ):
-            with self.subTest(relative=relative):
-                path = root / relative
-                reporting = ReportingSettings.load(path)
-                policy = decode_provider_config(path.read_bytes())
+            with self.subTest(relative=deployment_configuration), TemporaryDirectory() as configuration_directory:
+                configuration_bytes = (repository / deployment_configuration).read_bytes()
+                configuration_path = Path(configuration_directory) / "provider.toml"
+
+                configuration_path.write_bytes(configuration_bytes)
+                configuration_path.chmod(0o600)
+                reporting = ReportingSettings.load(configuration_path)
+                provider_configuration = decode_provider_config(configuration_bytes)
 
                 self.assertEqual("WARNING", reporting.logging_level_name)
-                self.assertEqual(expected["logging_namespaces"], reporting.logging_namespaces)
+                self.assertEqual(reporting_expectations["logging_namespaces"], reporting.logging_namespaces)
 
                 self.assertEqual(
                     frozenset({Sensitivity.PUBLIC, Sensitivity.INPUT, Sensitivity.OPERATOR}),
@@ -339,7 +344,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
                     reporting.diagnostic_categories.model_categories,
                 )
 
-                self.assertEqual({"hf", "chf"}, set(policy.generations))
+                self.assertEqual({"hf", "chf"}, set(provider_configuration.generations))
 
     def test_bad_reporting_policy_uses_emergency_reporting_before_startup(self):
         emergency = ReportingSettings.emergency()
