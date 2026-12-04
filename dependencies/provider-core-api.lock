@@ -38,5 +38,5 @@ typing-inspection==0.4.5 \
 
 nmr-diagnostics==0.1.1 \
     --hash=sha256:ed3bb50ee332efb54a0feb9ef139f9351ffe51ddaf774fe1261f852f9c7d8d68
-provider-core==0.15.4 \
-    --hash=sha256:0a5bdfeeee71a0bf777e7eee7e0fa057ee31e46a8f98d32b06e3977aaa38422e
+provider-core==0.15.6 \
+    --hash=sha256:e4b99e8c1a855c11b602741e8582cca19a4543afbd6f05ffeaacff3bf704c9df
