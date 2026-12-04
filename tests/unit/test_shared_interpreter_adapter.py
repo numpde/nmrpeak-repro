@@ -112,7 +112,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("enum", field)
 
                     description = field["description"]
-                    (labels, _) = json.JSONDecoder().raw_decode(description[description.index("["):])
+                    (labels, _) = json.JSONDecoder().raw_decode(description[description.index("[") :])
 
                     self.assertEqual(sorted(SUPPORTED_MULTIPLICITIES), labels)
                     self.assertIn("Copy the source label exactly", description)
@@ -122,6 +122,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
                         candidate = deepcopy(value)
                         candidate["model_input"]["spectra"]["1H"]["peaks"][0]["multiplicity"] = label
                         parsed = parse_job_input(json.dumps(candidate).encode(), lane.offering)
+
                         self.assertEqual(label, parsed.proton_peaks[0].multiplicity)
                 finally:
                     await session.retire()
