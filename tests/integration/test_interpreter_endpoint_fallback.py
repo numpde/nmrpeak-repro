@@ -66,11 +66,17 @@ def _completion(
     value: object,
     *,
     tool: str = "submit_interpretation",
-    call_id: str = "fixture-call"
+    call_id: str = "fixture-call",
+    arguments: dict[str, object] | None = None,
 ) -> dict[str, object]:
-    arguments = (
-        {"message": "The source may be incomplete."} if tool == "report_interpretation_problem" else {"value": value}
-    )
+    tool_arguments = arguments
+
+    if tool_arguments is None:
+        tool_arguments = (
+            {"message": "The source may be incomplete."}
+            if tool == "report_interpretation_problem"
+            else {"value": value}
+        )
 
     return {
         "choices": [
@@ -86,7 +92,7 @@ def _completion(
                             "type": "function",
                             "function": {
                                 "name": tool,
-                                "arguments": json.dumps(arguments),
+                                "arguments": json.dumps(tool_arguments),
                             },
                         }
                     ],

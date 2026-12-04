@@ -23,6 +23,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
         from base64 import b64encode
         from contextlib import AsyncExitStack
         from functools import partial
+        import json
         from tempfile import TemporaryDirectory
 
         from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat, PublicFormat
@@ -99,12 +100,46 @@ class ProviderMainCompositionTests(unittest.TestCase):
                     queue = DeliveryQueue(directory / "queue", limits=QueueLimits(8, 1048576, 8, 1048576))
 
                     owners.callback(queue.close)
-                    model = LoopbackHTTP([reply(_completion(None, tool="report_interpretation_problem"))])
+                    explanation = "The source may be incomplete."
 
-                    owners.push_async_callback(model.close)
-                    await model.start()
+                    primary = LoopbackHTTP(
+                        [
+                            reply(
+                                _completion(
+                                    None,
+                                    tool="report_interpretation_problem",
+                                    arguments={"message": explanation},
+                                )
+                            )
+                        ]
+                    )
+
+                    successor = LoopbackHTTP(
+                        [
+                            reply(
+                                _completion(
+                                    None,
+                                    tool="read_interpretation_records",
+                                    arguments={"records": [{"ref": "record-1"}]},
+                                )
+                            ),
+                            reply(_completion(HF_VALUE)),
+                        ]
+                    )
+
+                    owners.push_async_callback(primary.close)
+                    owners.push_async_callback(successor.close)
+                    await primary.start()
+                    await successor.start()
                     (_, science, witness, _) = await owners.enter_async_context(scientific_lane("hf"))
-                    configured = tls_interpreter((("fixture", model, "synthetic-key"),), timeout_seconds=5)
+
+                    configured = tls_interpreter(
+                        (
+                            ("primary", primary, "synthetic-primary-key"),
+                            ("successor", successor, "synthetic-successor-key"),
+                        ),
+                        timeout_seconds=5,
+                    )
 
                     def accepted(item):
                         if item.job_ref == "job:refusal":
@@ -121,8 +156,9 @@ class ProviderMainCompositionTests(unittest.TestCase):
                             for surface in (message, canonical_json_bytes(diagnostic).decode()):
                                 self.assertIn("input_interpretation", surface)
                                 self.assertIn("Interpreter reported", surface)
-                                self.assertIn("The source may be incomplete.", surface)
-                                self.assertNotIn("synthetic-key", surface)
+                                self.assertIn(explanation, surface)
+                                self.assertNotIn("synthetic-primary-key", surface)
+                                self.assertNotIn("synthetic-successor-key", surface)
                                 self.assertNotIn("Private fixture reasoning.", surface)
 
                             receipts.append((item.job_ref, item.execution_attempt_ref, code))
@@ -209,7 +245,14 @@ class ProviderMainCompositionTests(unittest.TestCase):
                     self.assertEqual(["job:refusal", "job:next"], [item[0] for item in receipts])
 
                     self.assertEqual(2, len({item[1] for item in receipts}))
-                    self.assertEqual(1, len(model.requests))
+                    self.assertEqual(1, len(primary.requests))
+                    self.assertEqual(2, len(successor.requests))
+                    initial_successor = json.loads(successor.requests[0].content)
+                    history_read = json.loads(successor.requests[1].content)
+
+                    self.assertNotIn(explanation, json.dumps(initial_successor))
+                    self.assertIn("unverified_interpretation_problem", json.dumps(initial_successor))
+                    self.assertIn(explanation, json.dumps(history_read))
                     self.assertEqual(2, len(api.started))
                     self.assertEqual([], failures)
                     self.assertTrue(service.shutdown_ready)
