@@ -18,9 +18,9 @@ from tests.fakes.interpreter_settings import configured_interpreter, tls_interpr
 from nmrpeak_provider.input_interpreter import InputInterpreter, InterpretationSession
 from nmrpeak_provider.interpreter import InterpreterUnavailable
 from nmrpeak_provider.interpreter_policy import InterpreterPolicy
-from nmrpeak_provider.lifecycle_lane import HF_LIFECYCLE_LANE
-from nmrpeak_provider.product_input import SUPPORTED_MULTIPLICITIES
-from tests.fakes.interpreter_values import HF_VALUE
+from nmrpeak_provider.lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE
+from nmrpeak_provider.product_input import SUPPORTED_MULTIPLICITIES, parse_job_input
+from tests.fakes.interpreter_values import HF_VALUE, VALUE
 from tests.fakes.model_http import LoopbackHTTP, Reply
 
 
@@ -45,6 +45,7 @@ class Factory:
 
     def __init__(self, name, answer):
         self.requests = []
+        self.tool_requests = []
 
         self.identity = (
             json
@@ -62,6 +63,7 @@ class Factory:
 
     async def complete(self, messages, tools, **_kwargs):
         self.requests.append(deepcopy(messages))
+        self.tool_requests.append(deepcopy(tools))
 
         return self.answer
 
@@ -70,6 +72,61 @@ class Factory:
 
 
 class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_emitted_multiplicity_constraints_match_each_offering_validator(self) -> None:
+        """Models see the accepted labels while retaining the source-faithful report path."""
+
+        for (lane, value) in ((HF_LIFECYCLE_LANE, HF_VALUE), (CHF_LIFECYCLE_LANE, VALUE)):
+            with self.subTest(offering=lane.offering):
+                model = Factory("first", reply("submit_interpretation", {"value": value}))
+
+                configured = configured_interpreter(
+                    (model,),
+                    (SimpleNamespace(configuration_id="first", api_key="key-one"),),
+                    InterpreterPolicy(interpretation_timeout_seconds=30),
+                )
+
+                session = configured.new_session(reporting=ReportingSettings())
+                accepted = object()
+
+                try:
+                    result = await session.validate_freeform_input_async(
+                        source=b"An explicitly supplied spectrum and formula.",
+                        lane=lane,
+                        validate_input=AsyncMock(return_value=accepted),
+                        execution_attempt_ref="attempt",
+                    )
+
+                    self.assertIs(result, accepted)
+
+                    emitted = {tool["function"]["name"]: tool["function"] for tool in model.tool_requests[0]}
+
+                    self.assertIn("report_interpretation_problem", emitted)
+
+                    schema = emitted["submit_interpretation"]["parameters"]["properties"]["value"]
+                    proton_spectrum = schema["properties"]["model_input"]["properties"]["spectra"]["properties"]["1H"]
+                    peak = proton_spectrum["properties"]["peaks"]["items"]
+                    field = peak["properties"]["multiplicity"]
+
+                    self.assertEqual("string", field["type"])
+                    self.assertIn("multiplicity", peak["required"])
+                    self.assertNotIn("enum", field)
+
+                    description = field["description"]
+                    (labels, _) = json.JSONDecoder().raw_decode(description[description.index("["):])
+
+                    self.assertEqual(sorted(SUPPORTED_MULTIPLICITIES), labels)
+                    self.assertIn("Copy the source label exactly", description)
+                    self.assertIn("do not substitute", description)
+
+                    for label in labels:
+                        candidate = deepcopy(value)
+                        candidate["model_input"]["spectra"]["1H"]["peaks"][0]["multiplicity"] = label
+                        parsed = parse_job_input(json.dumps(candidate).encode(), lane.offering)
+                        self.assertEqual(label, parsed.proton_peaks[0].multiplicity)
+                finally:
+                    await session.retire()
+                    await session.join()
+
     async def test_one_settings_owner_creates_independent_attempt_conversations(self):
         model = Factory("first", reply("submit_interpretation", {"value": HF_VALUE}))
 

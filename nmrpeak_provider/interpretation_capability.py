@@ -10,7 +10,7 @@ from .canonical_json import canonical_json_bytes
 from .input_issue_message import render_candidate_correction
 from .interpreter import InterpreterCandidateConstructionRejected, InterpreterProtocolError
 from .product import CHF_OFFERING, HF_OFFERING
-from .product_input import INPUT_SCHEMA_ID, InputRejected, parse_job_input
+from .product_input import INPUT_SCHEMA_ID, SUPPORTED_MULTIPLICITIES, InputRejected, parse_job_input
 
 if TYPE_CHECKING:
     from .lifecycle_lane import LifecycleLane
@@ -34,6 +34,7 @@ _REPORT_DESCRIPTION = (
 def _value_schema_for(lane: LifecycleLane) -> dict[str, object]:
     """Describe the selected product shape; the typed parser remains authoritative."""
 
+    multiplicities = canonical_json_bytes(sorted(SUPPORTED_MULTIPLICITIES)).decode("utf-8")
     proton_peak = {
         "type": "object",
         "properties": {
@@ -42,7 +43,14 @@ def _value_schema_for(lane: LifecycleLane) -> dict[str, object]:
             "integral": {"type": "string"},
             # Do not enum the vocabulary: unsupported source labels must not
             # be silently substituted before the product parser can reject them.
-            "multiplicity": {"type": "string"},
+            "multiplicity": {
+                "type": "string",
+                "description": (
+                    f"Accepted labels: {multiplicities}. "
+                    f"Copy the source label exactly; do not substitute a listed label for unsupported source text. "
+                    f"If the source lacks the required multiplicity, report interpretation difficulty."
+                ),
+            },
             "j_hz": {"type": "array", "items": {"type": "string"}},
         },
         "required": ["shift_lo", "shift_hi", "integral", "multiplicity", "j_hz"],

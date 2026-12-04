@@ -10,7 +10,7 @@ from provider_core.interpreter import ProseService
 
 from tests.fakes.interpreter_settings import configured_interpreter
 from nmrpeak_provider.canonical_json import canonical_json_bytes
-from nmrpeak_provider.product_input import parse_job_input
+from nmrpeak_provider.product_input import InputRejected, InputRejectionReason, parse_job_input
 from nmrpeak_provider.interpretation_capability import _value_schema_for
 from nmrpeak_provider.interpreter import InterpreterUnavailable, InterpreterUnavailableReason
 from nmrpeak_provider.interpreter_policy import InterpreterPolicy
@@ -211,9 +211,32 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(caught.exception.reason, InterpreterUnavailableReason.INPUT_REJECTED)
         self.assertEqual(factory.requests, [])
 
-    def test_multiplicity_schema_does_not_force_source_substitution(self):
+    def test_multiplicity_schema_does_not_force_source_substitution(self) -> None:
         schema = _value_schema_for(HF_LIFECYCLE_LANE)
         peak = schema["properties"]["model_input"]["properties"]["spectra"]["properties"]["1H"]
         multiplicity = peak["properties"]["peaks"]["items"]["properties"]["multiplicity"]
 
-        self.assertEqual(multiplicity, {"type": "string"})
+        self.assertEqual("string", multiplicity["type"])
+        self.assertNotIn("enum", multiplicity)
+        self.assertIn("multiplicity", peak["properties"]["peaks"]["items"]["required"])
+
+    def test_missing_and_nonliteral_multiplicity_still_require_source_clarification(self) -> None:
+        for (lane, value) in ((HF_LIFECYCLE_LANE, HF_VALUE), (CHF_LIFECYCLE_LANE, VALUE)):
+            for multiplicity in (None, "null", "unspecified"):
+                with self.subTest(offering=lane.offering, multiplicity=multiplicity):
+                    candidate = deepcopy(value)
+                    candidate["model_input"]["spectra"]["1H"]["peaks"][0]["multiplicity"] = multiplicity
+
+                    with self.assertRaises(InputRejected) as caught:
+                        parse_job_input(canonical_json_bytes(candidate), lane.offering)
+
+                    self.assertIs(InputRejectionReason.UNSUPPORTED_MULTIPLICITY, caught.exception.issue.reason)
+
+            candidate = deepcopy(value)
+
+            del candidate["model_input"]["spectra"]["1H"]["peaks"][0]["multiplicity"]
+
+            with self.assertRaises(InputRejected) as caught:
+                parse_job_input(canonical_json_bytes(candidate), lane.offering)
+
+            self.assertIs(InputRejectionReason.INVALID_STRUCTURE, caught.exception.issue.reason)
