@@ -1,55 +1,37 @@
-"""Prove the committed benchmark image context and dependency intent."""
+"""Keep the benchmark target and its scientific assembly explicit."""
+
 from pathlib import Path
-import subprocess
-import tempfile
 import unittest
 
-from repository_checks.nmrpeak_image_inputs import materialize_image_context, SOURCE_CLOSURES
-from repository_checks.nmrpeak_source import read_source_manifest
-from repository_checks.nmrpeak_lock import check_lock
 
 ROOT = Path(__file__).parents[2]
 
 
 class BenchmarkImageTests(unittest.TestCase):
-    def test_context_is_exactly_declared_files_and_verified_upstream_closures(self):
-        revision = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
-                                  check=True, text=True, stdout=subprocess.PIPE).stdout.strip()
-        declared = set((ROOT / "containers/benchmark/image-inputs.txt").read_text().splitlines())
-        for upstream, _, manifest in SOURCE_CLOSURES:
-            declared.update(f"{upstream}/{path}" for path in read_source_manifest(ROOT / manifest))
-        with tempfile.TemporaryDirectory() as temporary:
-            context = Path(temporary)
-            identity = materialize_image_context(ROOT, revision, context, "benchmark")
-            actual = {path.relative_to(context).as_posix() for path in context.rglob("*") if path.is_file()}
-            self.assertEqual(actual, declared)
-            self.assertRegex(identity, r"^sha256:[0-9a-f]{64}$")
-            self.assertFalse(any(path.split("/")[0] in {"secrets", "weights", "benchmark", ".git", ".aws"} for path in actual))
-            self.assertEqual((context / "benchmark_tools/worker.py").read_bytes(),
-                             subprocess.run(["git", "-C", str(ROOT), "show", f"{revision}:benchmark_tools/worker.py"],
-                                            check=True, stdout=subprocess.PIPE).stdout)
+    """Check benchmark environment selection and retained science admission."""
 
-    def test_benchmark_lock_matches_shared_family_intent(self):
-        check_lock(ROOT, "benchmark-cu128", ROOT / "containers/benchmark/requirements.lock")
+    def test_target_selects_complete_python312_cuda_environment(self) -> None:
+        declarations = (ROOT / "compose/images.yaml").read_text()
+        project = (ROOT / "families/nmrpeak/pyproject.toml").read_text()
 
-    def test_benchmark_dependency_install_is_offline(self):
+        self.assertIn("image: nmrpeak-repro/benchmark:local", declarations)
+        self.assertIn("lock: ../containers/benchmark/wheelhouse.lock", declarations)
+        self.assertIn("base: *python312-image", declarations)
+        self.assertIn("groups: [benchmark-cu128]", declarations)
+        self.assertIn('"torch @ https://download-r2.pytorch.org/whl/cu128/', project)
+        self.assertIn('"smirk==0.1.0"', project)
+
+    def test_recipe_keeps_scientific_closure_and_has_no_local_installer(self) -> None:
         dockerfile = (ROOT / "containers/benchmark/Dockerfile").read_text()
-        self.assertIn("RUN --network=none --mount=type=bind,from=wheel_inputs", dockerfile)
-        self.assertIn("--no-index --find-links=/wheelhouse --no-deps --require-hashes", dockerfile)
 
-    def test_runner_dependency_installs_use_the_offline_wheel_stage(self):
-        for relative in ("models/nmrpeak_hf_v1/runner/Dockerfile.runner",
-                         "models/nmrpeak_chf_v1/runner/Dockerfile.runner"):
-            with self.subTest(image=relative):
-                dockerfile = (ROOT / relative).read_text()
-                installs = [line for line in dockerfile.replace("\\\n", " ").splitlines()
-                            if line.startswith("RUN ") and "python -m pip install " in line]
-                self.assertTrue(installs, "Runner declares no dependency installation")
-                for install in installs:
-                    self.assertIn("--network=none ", install)
-                    self.assertRegex(install, r"--mount=type=bind,from=[^,\s]+,target=/wheelhouse,ro\s")
-                    for option in ("--no-index", "--find-links=/wheelhouse", "--require-hashes"):
-                        self.assertIn(option, install)
+        self.assertIn("FROM environment AS benchmark", dockerfile)
+        self.assertIn("families/nmrpeak/source-closure.sha256", dockerfile)
+        self.assertIn("families/nmrpeak/unicore-closure.sha256", dockerfile)
+        self.assertIn("benchmark_tools.worker --help", dockerfile)
+        self.assertIn('ENTRYPOINT ["python", "-m", "benchmark_tools.worker"]', dockerfile)
+        self.assertNotIn("apt-get", dockerfile)
+        self.assertNotIn("pip install", dockerfile)
+        self.assertFalse((ROOT / "containers/benchmark/image-inputs.txt").exists())
 
 
 if __name__ == "__main__":

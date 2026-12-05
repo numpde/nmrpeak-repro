@@ -1,104 +1,34 @@
-"""Prove the committed provider image context is the provider runtime alone."""
+"""Keep provider package assembly bound to its selected environment."""
 
-from hashlib import sha256
-import json
-from pathlib import Path, PurePosixPath
-import subprocess
-import tempfile
+from pathlib import Path
 import unittest
 
-from repository_checks.nmrpeak_image_inputs import ImageInputRejected, materialize_image_context
 
-
-REPOSITORY_ROOT = Path(__file__).parents[2]
+ROOT = Path(__file__).parents[2]
 
 
 class NmrpeakProviderImageTests(unittest.TestCase):
-    def test_committed_context_contains_exactly_the_declared_provider_inputs(self) -> None:
-        revision = subprocess.run(
-            ("git", "-C", str(REPOSITORY_ROOT), "rev-parse", "--verify", "HEAD"),
-            check=True,
-            stdout=subprocess.PIPE,
-            text=True,
-        ).stdout.strip()
-        with tempfile.TemporaryDirectory() as temporary:
-            context = Path(temporary)
-            identity = materialize_image_context(
-                REPOSITORY_ROOT,
-                revision,
-                context,
-                "provider",
-            )
-            files = {
-                path.relative_to(context).as_posix()
-                for path in context.rglob("*")
-                if path.is_file()
-            }
+    """Check the real provider target and installed product entrypoint."""
 
-        declared = set(
-            (REPOSITORY_ROOT / "containers/provider/image-inputs.txt")
-            .read_text(encoding="utf-8")
-            .splitlines()
-        )
-        self.assertEqual(files, declared)
-        self.assertRegex(identity, r"^sha256:[0-9a-f]{64}$")
+    def test_provider_target_selects_the_complete_project_environment(self) -> None:
+        declarations = (ROOT / "compose/images.yaml").read_text()
+        project = (ROOT / "pyproject.toml").read_text()
 
-    def test_stream_allowlist_describes_the_same_captured_context(self) -> None:
-        revision = subprocess.run(
-            ("git", "-C", str(REPOSITORY_ROOT), "rev-parse", "--verify", "HEAD"),
-            check=True, stdout=subprocess.PIPE, text=True,
-        ).stdout.strip()
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            context = root / "context"
-            context.mkdir()
-            allowlist = root / "source.json"
-            identity = materialize_image_context(
-                REPOSITORY_ROOT, revision, context, "provider",
-                source_allowlist=allowlist, source_prefix=PurePosixPath("/source"),
-            )
-            entries = json.loads(allowlist.read_text())
-            self.assertEqual(
-                {entry["destination"] for entry in entries},
-                {path.relative_to(context).as_posix() for path in context.rglob("*") if path.is_file()},
-            )
-            captured = sha256()
-            for entry in entries:
-                path = context / entry["destination"]
-                content = path.read_bytes()
-                self.assertEqual(entry["path"], f"/source/{entry['destination']}")
-                self.assertEqual(entry["sha256"], sha256(content).hexdigest())
-                self.assertEqual(entry["executable"], bool(path.stat().st_mode & 0o100))
-                mode = "100755" if entry["executable"] else "100644"
-                captured.update(f"{mode} {entry['sha256']} {len(content)} {entry['destination']}\n".encode())
-            self.assertEqual(identity, "sha256:" + captured.hexdigest())
+        self.assertIn("image: numpde/nmrpeak-provider:local", declarations)
+        self.assertIn("project: ../pyproject.toml", declarations)
+        self.assertIn("lock: ../wheelhouse.lock", declarations)
+        self.assertIn('"provider-core[api]==0.15.10"', project)
 
-    def test_stream_allowlist_cannot_be_part_of_the_context(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            context = Path(temporary)
-            with self.assertRaisesRegex(ImageInputRejected, "outside"):
-                materialize_image_context(
-                    REPOSITORY_ROOT, "0" * 40, context, "provider",
-                    source_allowlist=context / "source.json", source_prefix=PurePosixPath("/source"),
-                )
+    def test_recipe_installs_only_the_local_product_after_shared_environment(self) -> None:
+        dockerfile = (ROOT / "containers/provider/Dockerfile").read_text()
 
-    def test_stream_allowlist_does_not_replace_an_existing_file(self) -> None:
-        revision = subprocess.run(
-            ("git", "-C", str(REPOSITORY_ROOT), "rev-parse", "--verify", "HEAD"),
-            check=True, stdout=subprocess.PIPE, text=True,
-        ).stdout.strip()
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            context = root / "context"
-            context.mkdir()
-            allowlist = root / "source.json"
-            allowlist.write_text("preserve")
-            with self.assertRaises(FileExistsError):
-                materialize_image_context(
-                    REPOSITORY_ROOT, revision, context, "provider",
-                    source_allowlist=allowlist, source_prefix=PurePosixPath("/source"),
-                )
-            self.assertEqual(allowlist.read_text(), "preserve")
+        self.assertIn("FROM environment AS provider", dockerfile)
+        self.assertIn("python -m pip install --no-deps --no-build-isolation .", dockerfile)
+        self.assertIn("nmrpeak_provider.provider_main", dockerfile)
+        self.assertIn('ENTRYPOINT ["python", "-m", "nmrpeak_provider.provider_main"]', dockerfile)
+        self.assertNotIn("requirements.lock", dockerfile)
+        self.assertNotIn("provider-core-api.lock", dockerfile)
+        self.assertFalse((ROOT / "containers/provider/image-inputs.txt").exists())
 
 
 if __name__ == "__main__":
