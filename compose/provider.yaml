@@ -23,6 +23,8 @@ services:
       - /tmp:size=16m,mode=1777,noexec,nosuid,nodev,uid=65532,gid=65532
       - /run/nmrpeak-provider:size=64k,mode=0700,noexec,nosuid,nodev,uid=65532,gid=65532
     command: [--config, /config/provider.toml]
+    environment:
+      NMRPEAK_IMAGE_ID: ${NMRPEAK_IMAGE_ID:-}
     group_add: ["1000"]
     volumes:
       - type: volume

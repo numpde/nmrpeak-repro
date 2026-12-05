@@ -103,7 +103,11 @@ def process_owner(name):
                     "-m",
                     "provider_core.process_worker",
                 ],
-                env=dict(os.environ, NMRPEAK_FIXTURE_WITNESS=str(witness)),
+                env=dict(
+                    os.environ,
+                    NMRPEAK_FIXTURE_WITNESS=str(witness),
+                    NMRPEAK_IMAGE_ID="sha256:" + "5" * 64,
+                ),
                 stdout=log,
                 stderr=log,
             )
@@ -306,10 +310,13 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
     async def test_scientific_close_failure_remains_distinct_from_native_scratch_release(self):
         with process_owner("chf") as (endpoint, scratch, witness, generation, _):
             (witness / "fail_close").touch()
-            reporting = ReportingSettings.from_config({
-                "logging": {"level": "INFO"},
-                "diagnostics": {"operator": ["public", "operator", "external"], "job": [], "model": []},
-            })
+
+            reporting = ReportingSettings.from_config(
+                {
+                    "logging": {"level": "INFO"},
+                    "diagnostics": {"operator": ["public", "operator", "external"], "job": [], "model": []},
+                }
+            )
 
             offering = await prepare_scientific_offering(
                 str(endpoint),
@@ -334,10 +341,12 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
             ]
 
             self.assertIn("fixture scientific close failed", json.dumps(diagnostics))
+
             restricted_diagnostics = [
                 failure_evidence(failure.cause, secrets=(), reporting=ReportingSettings())
                 for failure in offering.retirement_observation.failures
             ]
+
             self.assertNotIn("fixture scientific close failed", json.dumps(restricted_diagnostics))
             self.assertTrue(offering.retirement_requested)
             self.assertTrue(offering.retirement_confirmed)

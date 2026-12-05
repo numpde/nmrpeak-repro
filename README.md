@@ -32,7 +32,7 @@ make down DEPLOYMENT=localhost DOCKER_CONTEXT=science
 ```
 
 `config` renders the plan. `up` uses existing local images, admits the selected
-provider's real inputs before draining the incumbent, verifies each mounted checkpoint through its original native verifier without
+provider's exact published image outputs before draining the incumbent, verifies each mounted checkpoint through its original native verifier without
 loading the model, requires the incumbent’s clean SDK retirement, and starts the checked-in services without building or pulling.
 A later startup failure retains its actual state; no rollback or orphan removal
 is inferred. Shared proxy/outbox services must already be running.
@@ -40,14 +40,13 @@ is inferred. Shared proxy/outbox services must already be running.
 Build with `make build`: choose `PROFILE=provider`,
 `PROFILE=nmrpeak_hf_v1-cpu-x86_64` or `PROFILE=nmrpeak_chf_v1-cpu-x86_64`.
 Omitting PROFILE opens the shared menu, ordered by recent successful outputs.
-WHEELHOUSE remains explicit. The existing builders retain their CPU target,
-wheelhouse and acquisition controls. Their fixed
-`:local` aliases point to the same validated immutable input/build images.
-Before retirement, `up` compares each image’s recorded input identity with
-the canonical inputs for its role at the checkout HEAD. Unrelated commits do
-not require rebuilding unchanged images. Role contracts and the Linux amd64
-CPU platform must also match. It runs installed images, not
-uncommitted application edits. Rebuild a role when its consumed inputs change.
+WHEELHOUSE remains explicit. The shared builder selects the declared target
+and complete environment. Each fixed `:local` alias must resolve to the exact
+immutable image ID from its successful build record. Before retirement, `up`
+compares each declared service image with that selected output and admits the
+product/native role contract. The provider receives its inspected OCI image ID
+as scientific result provenance. It runs installed images, not uncommitted
+application edits.
 
 Each deployment binds only its own canonical signer and ordered interpreter
 endpoint directory beneath `~/.local/share/nmr/credentials/<API hostname>/<API

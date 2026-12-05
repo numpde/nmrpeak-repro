@@ -52,6 +52,8 @@ services:
   provider:
     image: ${PROVIDER_IMAGE_REF:?set exact qualified image}
     command: [--config, /run/config/nmrpeak-provider/provider.toml]
+    environment:
+      NMRPEAK_IMAGE_ID: ${PROVIDER_IMAGE_REF:?set exact qualified image}
     restart: "no"
     network_mode: service:fixture
     volumes:
