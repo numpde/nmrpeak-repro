@@ -3,14 +3,16 @@ PYTHON ?= python3
 
 include make/bootstrap/acquisition/tools/provider.mk
 
-override export REPRO_EXPLICIT_INPUTS := $(strip $(REPRO_EXPLICIT_INPUTS) $(foreach name,RUNNER RELEASE ARCHIVE DECLARATION VOLUME CONFIRM,$(if $(filter command line,$(origin $(name))),$(name))))
+override export REPRO_EXPLICIT_INPUTS := $(strip $(REPRO_EXPLICIT_INPUTS) $(foreach name,RUNNER RELEASE ARCHIVE DECLARATION VOLUME CONFIRM CAMPAIGN BASELINE,$(if $(filter command line,$(origin $(name))),$(name))))
 override export REPRO_RUNNER := $(value RUNNER)
 override export REPRO_RELEASE := $(value RELEASE)
 override export REPRO_ARCHIVE := $(value ARCHIVE)
 override export REPRO_DECLARATION := $(value DECLARATION)
 override export REPRO_VOLUME := $(value VOLUME)
 override export REPRO_CONFIRM := $(value CONFIRM)
-unexport RUNNER RELEASE ARCHIVE DECLARATION VOLUME CONFIRM
+override export REPRO_CAMPAIGN := $(value CAMPAIGN)
+override export REPRO_BASELINE := $(value BASELINE)
+unexport RUNNER RELEASE ARCHIVE DECLARATION VOLUME CONFIRM CAMPAIGN BASELINE
 
 .DEFAULT_GOAL := help
 .PHONY: help check/source weights/check weights/download benchmark benchmark/devices benchmark/verify
@@ -39,6 +41,7 @@ help:
 		'Domain checks and archive operations:' \
 		'  make check/source' \
 		'  make weights/check|download NETWORK_INTERFACE=<interface>' \
+		'  make test/scientific-service CAMPAIGN=normal DOCKER_CONTEXT=<name>' \
 		'  make benchmark [DEVICES=cpu|all|<GPU-UUID>...] [MODELS=hf chf]' \
 		'  make benchmark/devices' \
 		'  make benchmark/verify RUN=<completed-run>' \
@@ -90,3 +93,16 @@ upstream-contracts/check upstream-contracts/write:
 	@PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
 		$(PYTHON) -m repository_checks.nmr_api_projection '$(@F)' \
 		"$(REPOSITORY_ROOT)" '$(NMR_API_V1_DIR)' '$(RELEASE)'
+
+# This multi-role scientific topology has a fixed domain recipe; shared suite
+# targets still own ordinary single-service tests.
+test/scientific-service:
+	@$(provider_inputs); campaign=$$(choose CAMPAIGN "normal startup-hf-hold startup-chf-hold startup-hf-kill startup-chf-kill handoff-hf handoff-chf delivery-hf delivery-chf idle-hf idle-chf active-hf-kill active-chf-kill active-hf-hold active-chf-hold active-hf-cleanup active-chf-cleanup"); \
+		arguments=(); case "$$campaign" in \
+		 normal) ;; \
+		 startup-*) arguments+=(--startup-fault "$${campaign#startup-}" --baseline "$$(choose BASELINE)") ;; \
+		 handoff-*) arguments+=(--handoff-kill "$${campaign#handoff-}") ;; \
+		 delivery-*) arguments+=(--delivery-loss "$${campaign#delivery-}") ;; \
+		 idle-*) arguments+=(--idle-kill "$${campaign#idle-}" --baseline "$$(choose BASELINE)") ;; \
+		 active-*) arguments+=(--active-fault "$${campaign#active-}" --baseline "$$(choose BASELINE)") ;; \
+		 esac; exec bash "$(REPOSITORY_ROOT)/scripts/scientific-service-test.sh" "$${arguments[@]}"

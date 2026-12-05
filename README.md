@@ -257,3 +257,18 @@ interpretation, route diagnostics and conversation policy remain local.
 The provider and both scientific runners are networkless. API and interpreter HTTPS share `/run/nmr-api-proxy/proxy.sock`; interpreter endpoints and TLS credentials remain captured by the SDK. Checkpoint and session grants are unchanged.
 
 The shared service must admit `api.openai.com:443` before activating this source. ProArt activation with this topology remains unqualified; this change does not synchronize or restart that deployment.
+
+
+The installed scientific-service campaign uses `make test/scientific-service
+CAMPAIGN=normal DOCKER_CONTEXT=<engine>`. Its dated run retains the actual six
+reference reports, two prose-model requests, grants and shutdown evidence. Run
+one explicit sibling fault with `CAMPAIGN=startup-hf-hold`, `startup-chf-kill`,
+`idle-hf`, `active-chf-hold` or `active-hf-cleanup` and `BASELINE=<normal-run>/result.json`.
+The corresponding HF/CHF startup, idle, active kill/hold and cleanup alternatives
+are available through the command's selection. `CAMPAIGN=handoff-hf` or
+`delivery-chf` selects captured-result death or acknowledgement loss. Every
+campaign uses selected immutable shared build outputs and already installed
+checkpoint volumes. Bash owns the fixed topology through the shared operation;
+Python projects scientific inputs and validates retained evidence. Qualification
+of this source cutover is pending; source checks alone do not establish a live
+scientific result.

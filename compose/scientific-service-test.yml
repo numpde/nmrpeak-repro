@@ -81,7 +81,7 @@ services:
     cpus: 4
     mem_limit: 12g
     memswap_limit: 12g
-    environment: {OMP_NUM_THREADS: "4", MKL_NUM_THREADS: "4"}
+    environment: {OMP_NUM_THREADS: "4", MKL_NUM_THREADS: "4", NMRPEAK_IMAGE_ID: "${HF_RUNNER_IMAGE_REF:?set exact HF image}"}
     labels:
       io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
   chf-runner:
@@ -90,7 +90,7 @@ services:
     cpus: 4
     mem_limit: 12g
     memswap_limit: 12g
-    environment: {OMP_NUM_THREADS: "4", MKL_NUM_THREADS: "4"}
+    environment: {OMP_NUM_THREADS: "4", MKL_NUM_THREADS: "4", NMRPEAK_IMAGE_ID: "${CHF_RUNNER_IMAGE_REF:?set exact CHF image}"}
     labels:
       io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
 
@@ -120,3 +120,7 @@ volumes:
   fixture-ipc:
     labels:
       io.numpde.nmrpeak.scientific-test-owner: ${SCIENTIFIC_TEST_OWNER:?set owner}
+
+# The fixed recipe adds exact read-only scientific observer/helper modules.
+# Transient volume declarations are resolved to the owned anonymous initializer
+# volumes before projection; external checkpoints keep their declared names.
