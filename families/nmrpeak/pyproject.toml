@@ -9,7 +9,8 @@ dependencies = [
 ]
 
 [dependency-groups]
-# Preserve the existing benchmark stack independently of the CPU ABI migration.
+# The benchmark target is a separate, explicitly selected Python 3.12/CUDA
+# environment. Its scientific inputs are not inherited from the CPU group.
 benchmark-cu128 = [
     "lmdb==1.5.1",
     "matplotlib==3.8.4",
@@ -22,7 +23,8 @@ benchmark-cu128 = [
     "torch @ https://download.pytorch.org/whl/cu128/torch-2.10.0%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=628e89bd5110ced7debee2a57c69959725b7fbc64eab81a39dd70e46c7e28ba5",
 ]
 cpu-x86_64 = [
-    # Fixed transitive versions for the CPU candidate; benchmark lock stays frozen.
+    "provider-core[native]",
+    # Fixed transitive versions for the CPU candidate.
     "certifi==2026.10.18",
     "filelock==4.2.1",
     "pillow==13.0.0",

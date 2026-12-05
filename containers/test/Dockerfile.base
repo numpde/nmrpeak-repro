@@ -1,62 +1,12 @@
-# Use the daemon-bundled frontend: a syntax image could require an unproxied
-# BuildKit pull before this Dockerfile's WLAN-bound proxy settings take effect.
-# Networked preparation image. Ordinary tests never build or pull this image.
-ARG PYTHON_BASE_IMAGE=invalid.invalid/nmrpeak-test-base:must-be-supplied
-FROM scratch AS wheel_inputs
-COPY wheels/ /
-FROM ${PYTHON_BASE_IMAGE} AS installer
-WORKDIR /opt/provider-tools/installer
-COPY make/bootstrap/acquisition/type_requirements.py type_requirements.py
-COPY make/bootstrap/acquisition/acquisition_tool/installer/tools/ tools/
-COPY make/bootstrap/acquisition/acquisition_tool/installer/requirements/installer-release.json release.json
-COPY make/bootstrap/acquisition/acquisition_tool/installer/wheels/ wheels/
-RUN --network=none NMR_PROVIDER_TOOLS_IN_CONTAINER=1 python -B -m tools.installer --record release.json --pool wheels
-
-FROM installer
-
-ARG HTTP_PROXY
-ARG HTTPS_PROXY
-ARG http_proxy
-ARG https_proxy
-ARG NO_PROXY
-ARG no_proxy
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
+FROM environment AS test-runner
 
 ENV HOME=/tmp \
     PROVIDER_CORE_IN_CONTAINER=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PIP_NO_COMPILE=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_NO_INPUT=1 \
-    PIP_ROOT_USER_ACTION=ignore \
     PYTHONHASHSEED=0 \
     PYTHONSAFEPATH=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-WORKDIR /build
-COPY containers/test/os-packages.lock ./
-RUN test "$HTTP_PROXY" = "$http_proxy" \
-    && test "$HTTPS_PROXY" = "$https_proxy" \
-    && test -z "$NO_PROXY" && test -z "$no_proxy" \
-    && packages="$(tr '\n' ' ' < os-packages.lock)" \
-    && apt-get -o "Acquire::http::Proxy=$http_proxy" -o "Acquire::https::Proxy=$https_proxy" update \
-    && apt-get -o "Acquire::http::Proxy=$http_proxy" -o "Acquire::https::Proxy=$https_proxy" \
-        install --no-install-recommends -y ${packages} \
-    && rm -rf /var/lib/apt/lists/*
-COPY requirements.lock ./
-COPY dependencies/provider-core-api.lock dependencies/provider-core-source.txt dependencies/
-RUN --network=none --mount=type=bind,from=wheel_inputs,target=/wheelhouse,ro \
-    sed -E -i 's#https://github.com/numpde/nmr-provider-tools/releases/download/[^/]+/#file:///wheelhouse/#' dependencies/provider-core-source.txt \
-    && python -m pip install --no-index --find-links=/wheelhouse --require-hashes --only-binary=:all: \
-        --requirement requirements.lock \
-    && python -m pip check \
-    && ln -s /usr/local/bin/python3 /usr/bin/python3 \
-    && rm -rf /build
-
-ARG TEST_BASE_IDENTITY
-RUN printf '%s\n' "$TEST_BASE_IDENTITY" | grep -Eq '^[0-9a-f]{64}$'
-LABEL io.numpde.nmrpeak.test-base-key="$TEST_BASE_IDENTITY"
-
-RUN mkdir -p /workspace /run/nmrpeak-live/state \
-    && touch /run/nmrpeak-live/credential.json /run/nmrpeak-live/ca.pem
+# Tests execute generated fake tools, so their private /tmp is executable.
 WORKDIR /workspace

@@ -9,8 +9,6 @@
 !families/nmrpeak/source-closure.paths
 !families/nmrpeak/source-closure.sha256
 !families/nmrpeak/targets/
-!families/nmrpeak/targets/cpu-x86_64/
-!families/nmrpeak/targets/cpu-x86_64/requirements.lock
 !families/nmrpeak/unicore-closure.paths
 !families/nmrpeak/unicore-closure.sha256
 !models/
@@ -49,17 +47,6 @@
 !unicore-upstream/LICENSE
 !unicore-upstream/unicore/
 !unicore-upstream/unicore/**
-!requirements-native.lock
-!dependencies/
-!dependencies/provider-core-native.lock
-!dependencies/provider-core-source.txt
-!make/
-!make/bootstrap/
-!make/bootstrap/acquisition/
-!make/bootstrap/acquisition/acquisition_tool/
-!make/bootstrap/acquisition/acquisition_tool/installer/
-!make/bootstrap/acquisition/acquisition_tool/installer/**
 
 !models/nmrpeak_hf_v1/releases/
 !models/nmrpeak_hf_v1/releases/nmrpeak-zenodo-19122815-hf.json
-!make/bootstrap/acquisition/type_requirements.py

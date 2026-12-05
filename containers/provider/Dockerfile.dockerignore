@@ -1,15 +1,4 @@
 **
+!pyproject.toml
 !nmrpeak_provider/
 !nmrpeak_provider/**
-!pyproject.toml
-!requirements.lock
-!dependencies/
-!dependencies/provider-core-api.lock
-!dependencies/provider-core-source.txt
-!make/
-!make/bootstrap/
-!make/bootstrap/acquisition/
-!make/bootstrap/acquisition/acquisition_tool/
-!make/bootstrap/acquisition/acquisition_tool/installer/
-!make/bootstrap/acquisition/acquisition_tool/installer/**
-!make/bootstrap/acquisition/type_requirements.py
