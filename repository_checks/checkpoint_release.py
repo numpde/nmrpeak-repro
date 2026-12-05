@@ -13,12 +13,15 @@ import stat
 import sys
 import zipfile
 
+from make.bootstrap.acquisition.acquisition_tool.context import open_regular_file
+
 from nmrpeak_provider.canonical_json import (
     CanonicalJsonError,
     JsonValue,
     canonical_json_bytes,
     parse_canonical_json_bytes,
 )
+
 from nmrpeak_provider.product_result import NMRPEAK_SOURCE_CLOSURE_REF, RESULT_SCHEMA_ID
 from repository_checks.nmrpeak_source import read_nmrpeak_source_revision
 
@@ -63,12 +66,11 @@ def candidate_release_bytes(
 ) -> bytes:
     """Stream the selected member and render one canonical candidate declaration."""
 
-    _validate_release_name(spec, release_name)
+    require_release_name(spec, release_name)
     _validate_source_revision(spec, source_revision)
-    size, digest = measure_checkpoint_member(spec, archive)
-    return canonical_json_bytes(
-        _release_document(spec, release_name, size, digest, source_revision)
-    )
+    (size, digest) = measure_checkpoint_member(spec, archive)
+
+    return canonical_json_bytes(_release_document(spec, release_name, size, digest, source_revision))
 
 
 def verify_release_bytes(
@@ -87,14 +89,12 @@ def verify_release_bytes(
         expected_release_name=expected_release_name,
         expected_source_revision=expected_source_revision,
     )
-    size, digest = measure_checkpoint_member(spec, archive)
-    if (
-        size != declaration.checkpoint_bytes
-        or digest != declaration.checkpoint_sha256
-    ):
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} checkpoint bytes do not match the release declaration"
-        )
+
+    (size, digest) = measure_checkpoint_member(spec, archive)
+
+    if (size != declaration.checkpoint_bytes) or (digest != declaration.checkpoint_sha256):
+        raise CheckpointReleaseRejected(f"{spec.lane_name} checkpoint bytes do not match the release declaration")
+
     return declaration
 
 
@@ -116,11 +116,11 @@ def install_release_declaration(
         expected_release_name=expected_release_name,
         expected_source_revision=expected_source_revision,
     )
+
     _require_releases_directory(spec, releases_directory)
     destination = releases_directory / f"{expected_release_name}.json"
-    stage = releases_directory / (
-        f".{expected_release_name}.{secrets.token_hex(16)}.staging"
-    )
+    stage = releases_directory / (f".{expected_release_name}.{secrets.token_hex(16)}.staging")
+
     try:
         descriptor = os.open(
             stage,
@@ -128,10 +128,10 @@ def install_release_declaration(
             0o644,
         )
     except OSError as error:
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} release staging file could not be created"
-        ) from error
+        raise CheckpointReleaseRejected(f"{spec.lane_name} release staging file could not be created") from error
+
     created = os.fstat(descriptor)
+
     try:
         with os.fdopen(descriptor, "wb") as output:
             output.write(raw)
@@ -139,30 +139,30 @@ def install_release_declaration(
             os.fsync(output.fileno())
     except OSError as error:
         _remove_owned_file(spec, stage, created, "failed release staging file")
+
         raise CheckpointReleaseRejected(
             f"{spec.lane_name} release staging bytes could not be written durably"
         ) from error
     except BaseException:
         _remove_owned_file(spec, stage, created, "interrupted release staging file")
         raise
+
     try:
         os.link(stage, destination, follow_symlinks=False)
     except FileExistsError as error:
         _remove_owned_file(spec, stage, created, "unused release staging file")
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} release declaration already exists"
-        ) from error
+        raise CheckpointReleaseRejected(f"{spec.lane_name} release declaration already exists") from error
     except OSError as error:
         _remove_owned_file(spec, stage, created, "failed release staging file")
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} release declaration could not be installed"
-        ) from error
+        raise CheckpointReleaseRejected(f"{spec.lane_name} release declaration could not be installed") from error
+
     try:
         _fsync_directory(releases_directory)
     except OSError as error:
         raise CheckpointReleaseRejected(
             f"{spec.lane_name} release is visible, but its durability could not be confirmed; the staging file remains"
         ) from error
+
     try:
         stage.unlink()
         _fsync_directory(releases_directory)
@@ -170,6 +170,7 @@ def install_release_declaration(
         raise CheckpointReleaseRejected(
             f"{spec.lane_name} release was installed, but its staging file could not be durably removed"
         ) from error
+
     return destination
 
 
@@ -182,29 +183,34 @@ def parse_release_bytes(
 ) -> CheckpointRelease:
     """Admit one exact closed declaration without consulting an archive."""
 
-    _validate_release_name(spec, expected_release_name)
+    require_release_name(spec, expected_release_name)
     _validate_source_revision(spec, expected_source_revision)
+
     try:
         document = parse_canonical_json_bytes(raw)
     except CanonicalJsonError as error:
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} release declaration is not canonical JSON"
-        ) from error
-    if type(document) is not dict or set(document) != {
-        "schema_id",
-        "release_name",
-        "runner_ref",
-        "runner_contract_id",
-        "analysis_kind_ref",
-        "result_schema_id",
-        "decode_policy_id",
-        "upstream_revision",
-        "source_closure_sha256",
-        "checkpoint",
-    }:
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} release declaration has an invalid shape"
+        raise CheckpointReleaseRejected(f"{spec.lane_name} release declaration is not canonical JSON") from error
+
+    if (
+        (type(document) is not dict) or
+        (
+            set(document)
+            != {
+                "schema_id",
+                "release_name",
+                "runner_ref",
+                "runner_contract_id",
+                "analysis_kind_ref",
+                "result_schema_id",
+                "decode_policy_id",
+                "upstream_revision",
+                "source_closure_sha256",
+                "checkpoint",
+            }
         )
+    ):
+        raise CheckpointReleaseRejected(f"{spec.lane_name} release declaration has an invalid shape")
+
     expected_facts = {
         "schema_id": spec.schema_id,
         "release_name": expected_release_name,
@@ -216,37 +222,65 @@ def parse_release_bytes(
         "upstream_revision": expected_source_revision,
         "source_closure_sha256": NMRPEAK_SOURCE_CLOSURE_REF,
     }
-    if any(document[name] != value for name, value in expected_facts.items()):
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} release declaration identity has drifted"
-        )
+
+    if any((document[name] != value) for (name, value) in expected_facts.items()):
+        raise CheckpointReleaseRejected(f"{spec.lane_name} release declaration identity has drifted")
+
     checkpoint = document["checkpoint"]
-    if type(checkpoint) is not dict or set(checkpoint) != {
-        "archive_member",
-        "byte_length",
-        "sha256",
-    }:
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} release checkpoint facts have an invalid shape"
+
+    if (
+        (type(checkpoint) is not dict) or
+        (
+            set(checkpoint)
+            != {
+                "archive_member",
+                "byte_length",
+                "sha256",
+            }
         )
+    ):
+        raise CheckpointReleaseRejected(f"{spec.lane_name} release checkpoint facts have an invalid shape")
+
     byte_length = checkpoint["byte_length"]
     digest = checkpoint["sha256"]
+
     if (
-        checkpoint["archive_member"] != spec.archive_member
-        or type(byte_length) is not int
-        or type(byte_length) is bool
-        or byte_length <= 0
-        or type(digest) is not str
-        or _SHA256_REF.fullmatch(digest) is None
+        (checkpoint["archive_member"] != spec.archive_member) or
+        (type(byte_length) is not int) or
+        (type(byte_length) is bool) or
+        (byte_length <= 0) or
+        (type(digest) is not str) or
+        (_SHA256_REF.fullmatch(digest) is None)
     ):
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} release checkpoint facts are invalid"
-        )
+        raise CheckpointReleaseRejected(f"{spec.lane_name} release checkpoint facts are invalid")
+
     if canonical_json_bytes(document) != raw:
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} release declaration rendering has drifted"
-        )
+        raise CheckpointReleaseRejected(f"{spec.lane_name} release declaration rendering has drifted")
+
     return CheckpointRelease(expected_release_name, byte_length, digest)
+
+
+def checkpoint_member(spec: CheckpointReleaseSpec, bundle: zipfile.ZipFile) -> zipfile.ZipInfo:
+    """Select one regular member after admitting the complete scientific ZIP inventory."""
+    members = bundle.infolist()
+    by_name: dict[str, zipfile.ZipInfo] = {}
+
+    for member in members:
+        _validate_archive_member_name(spec, member.filename)
+
+        if member.filename in by_name:
+            raise CheckpointReleaseRejected(f"{spec.lane_name} acquisition archive contains duplicate member names")
+
+        by_name[member.filename] = member
+
+    selected = by_name.get(spec.archive_member)
+
+    if selected is None:
+        raise CheckpointReleaseRejected(f"{spec.lane_name} acquisition archive does not contain the selected checkpoint")
+
+    _require_regular_checkpoint(spec, selected)
+
+    return selected
 
 
 def measure_checkpoint_member(
@@ -256,42 +290,28 @@ def measure_checkpoint_member(
     """Inventory the ZIP and hash only one selected regular member."""
 
     _require_archive_path(spec, archive)
+
     try:
-        with zipfile.ZipFile(archive) as bundle:
-            members = bundle.infolist()
-            by_name: dict[str, zipfile.ZipInfo] = {}
-            for member in members:
-                _validate_archive_member_name(spec, member.filename)
-                if member.filename in by_name:
-                    raise CheckpointReleaseRejected(
-                        f"{spec.lane_name} acquisition archive contains duplicate member names"
-                    )
-                by_name[member.filename] = member
-            selected = by_name.get(spec.archive_member)
-            if selected is None:
-                raise CheckpointReleaseRejected(
-                    f"{spec.lane_name} acquisition archive does not contain the selected checkpoint"
-                )
-            _require_regular_checkpoint(spec, selected)
+        with open_regular_file(archive) as archive_stream, zipfile.ZipFile(archive_stream) as bundle:
+            selected = checkpoint_member(spec, bundle)
             digest = sha256()
             count = 0
+
             with bundle.open(selected, "r") as source:
                 while chunk := source.read(_COPY_CHUNK_BYTES):
                     count += len(chunk)
+
                     if count > selected.file_size:
-                        raise CheckpointReleaseRejected(
-                            f"{spec.lane_name} checkpoint produced more bytes than declared"
-                        )
+                        raise CheckpointReleaseRejected(f"{spec.lane_name} checkpoint produced more bytes than declared")
+
                     digest.update(chunk)
     except (OSError, zipfile.BadZipFile, RuntimeError) as error:
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} acquisition archive is not readable"
-        ) from error
-    if count != selected.file_size or count <= 0:
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} checkpoint byte length is incomplete"
-        )
-    return count, "sha256:" + digest.hexdigest()
+        raise CheckpointReleaseRejected(f"{spec.lane_name} acquisition archive is not readable") from error
+
+    if (count != selected.file_size) or (count <= 0):
+        raise CheckpointReleaseRejected(f"{spec.lane_name} checkpoint byte length is incomplete")
+
+    return (count, "sha256:" + digest.hexdigest())
 
 
 def _release_document(
@@ -321,39 +341,36 @@ def _release_document(
 
 def _require_archive_path(spec: CheckpointReleaseSpec, archive: Path) -> None:
     if not isinstance(archive, Path) or not archive.is_absolute():
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} acquisition archive path must be absolute"
-        )
+        raise CheckpointReleaseRejected(f"{spec.lane_name} acquisition archive path must be absolute")
+
     try:
         resolved = archive.resolve(strict=True)
         metadata = archive.lstat()
     except OSError as error:
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} acquisition archive does not exist"
-        ) from error
-    if archive != resolved or not stat.S_ISREG(metadata.st_mode):
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} acquisition archive must be one resolved non-symlink regular file"
-        )
+        raise CheckpointReleaseRejected(f"{spec.lane_name} acquisition archive does not exist") from error
+
+    if (archive != resolved) or not stat.S_ISREG(metadata.st_mode):
+        raise CheckpointReleaseRejected(f"{spec.lane_name} acquisition archive must be one resolved non-symlink regular file")
 
 
 def _validate_archive_member_name(spec: CheckpointReleaseSpec, name: str) -> None:
-    if type(name) is not str or not name or "\\" in name or "\0" in name:
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} acquisition archive has an invalid member name"
-        )
+    if (type(name) is not str) or (not name) or ("\\" in name) or ("\0" in name):
+        raise CheckpointReleaseRejected(f"{spec.lane_name} acquisition archive has an invalid member name")
+
     path = PurePosixPath(name)
     raw_parts = name.split("/")
     content_parts = raw_parts[:-1] if raw_parts[-1] == "" else raw_parts
+
     if (
-        path.is_absolute()
-        or not content_parts
-        or any(part in {"", ".", ".."} for part in content_parts)
-        or path.parts[0] not in {"weights", "__MACOSX"}
+        path.is_absolute() or
+        (not content_parts) or
+        any(
+            (part in {"", ".", ".."})
+            for part in content_parts
+        ) or
+        (path.parts[0] not in {"weights", "__MACOSX"})
     ):
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} acquisition archive has an invalid member path"
-        )
+        raise CheckpointReleaseRejected(f"{spec.lane_name} acquisition archive has an invalid member path")
 
 
 def _require_regular_checkpoint(
@@ -362,47 +379,43 @@ def _require_regular_checkpoint(
 ) -> None:
     mode = member.external_attr >> 16
     file_type = stat.S_IFMT(mode)
+
     if (
-        member.is_dir()
-        or file_type not in {0, stat.S_IFREG}
-        or member.flag_bits & 1
-        or member.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}
-        or member.file_size <= 0
+        member.is_dir() or
+        (file_type not in {0, stat.S_IFREG}) or
+        (member.flag_bits & 1) or
+        (member.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}) or
+        (member.file_size <= 0)
     ):
-        raise CheckpointReleaseRejected(
-            f"Selected {spec.lane_name} checkpoint is not an admitted regular ZIP member"
-        )
+        raise CheckpointReleaseRejected(f"Selected {spec.lane_name} checkpoint is not an admitted regular ZIP member")
 
 
-def _validate_release_name(spec: CheckpointReleaseSpec, value: object) -> None:
-    if type(value) is not str or _RELEASE_NAME.fullmatch(value) is None:
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} release name has an invalid format"
-        )
+def require_release_name(spec: CheckpointReleaseSpec, value: object) -> None:
+    if (type(value) is not str) or (_RELEASE_NAME.fullmatch(value) is None):
+        raise CheckpointReleaseRejected(f"{spec.lane_name} release name has an invalid format")
 
 
 def _validate_source_revision(spec: CheckpointReleaseSpec, value: object) -> None:
     if (
-        type(value) is not str
-        or len(value) != 40
-        or any(character not in "0123456789abcdef" for character in value)
-    ):
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} release source revision is invalid"
+        (type(value) is not str) or
+        (len(value) != 40) or
+        any(
+            (character not in "0123456789abcdef")
+            for character in value
         )
+    ):
+        raise CheckpointReleaseRejected(f"{spec.lane_name} release source revision is invalid")
 
 
 def _read_declaration_file(spec: CheckpointReleaseSpec, path: Path) -> bytes:
     try:
         metadata = path.lstat()
     except OSError as error:
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} release declaration does not exist"
-        ) from error
+        raise CheckpointReleaseRejected(f"{spec.lane_name} release declaration does not exist") from error
+
     if not stat.S_ISREG(metadata.st_mode):
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} release declaration must be a regular non-symlink file"
-        )
+        raise CheckpointReleaseRejected(f"{spec.lane_name} release declaration must be a regular non-symlink file")
+
     return path.read_bytes()
 
 
@@ -413,13 +426,10 @@ def _require_releases_directory(
     try:
         metadata = path.stat(follow_symlinks=False)
     except OSError as error:
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} releases directory is unavailable"
-        ) from error
-    if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.geteuid():
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} releases directory must be operator-owned and non-symlinked"
-        )
+        raise CheckpointReleaseRejected(f"{spec.lane_name} releases directory is unavailable") from error
+
+    if not stat.S_ISDIR(metadata.st_mode) or (metadata.st_uid != os.geteuid()):
+        raise CheckpointReleaseRejected(f"{spec.lane_name} releases directory must be operator-owned and non-symlinked")
 
 
 def _remove_owned_file(
@@ -430,16 +440,14 @@ def _remove_owned_file(
 ) -> None:
     try:
         current = path.stat(follow_symlinks=False)
+
         if (current.st_dev, current.st_ino) != (created.st_dev, created.st_ino):
-            raise CheckpointReleaseRejected(
-                f"{spec.lane_name} {label} is no longer owned by this operation"
-            )
+            raise CheckpointReleaseRejected(f"{spec.lane_name} {label} is no longer owned by this operation")
+
         path.unlink()
         _fsync_directory(path.parent)
     except OSError as error:
-        raise CheckpointReleaseRejected(
-            f"{spec.lane_name} {label} could not be removed"
-        ) from error
+        raise CheckpointReleaseRejected(f"{spec.lane_name} {label} could not be removed") from error
 
 
 def _fsync_directory(path: Path) -> None:
@@ -447,6 +455,7 @@ def _fsync_directory(path: Path) -> None:
         path,
         os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW,
     )
+
     try:
         os.fsync(descriptor)
     finally:
@@ -458,13 +467,9 @@ def _current_source_revision(
     repository_root: Path,
 ) -> str:
     try:
-        return read_nmrpeak_source_revision(
-            repository_root / "families/nmrpeak/source-closure.paths"
-        )
+        return read_nmrpeak_source_revision(repository_root / "families/nmrpeak/source-closure.paths")
     except (OSError, ValueError) as error:
-        raise CheckpointReleaseRejected(
-            "NMRPeak source-closure declaration is invalid"
-        ) from error
+        raise CheckpointReleaseRejected("NMRPeak source-closure declaration is invalid") from error
 
 
 def run_release_cli(
@@ -472,20 +477,25 @@ def run_release_cli(
     argv: list[str] | None = None,
 ) -> int:
     parser = argparse.ArgumentParser()
+
     parser.add_argument("operation", choices=("write", "check", "install"))
     parser.add_argument("--runner", required=True)
     parser.add_argument("--release", required=True)
     parser.add_argument("--archive", required=True, type=Path)
     parser.add_argument("--declaration", type=Path)
     arguments = parser.parse_args(argv)
+
     if arguments.runner != spec.runner_ref:
         parser.error(f"--runner must be {spec.runner_ref}")
+
     try:
         repository_root = Path(__file__).resolve().parents[1]
         source_revision = _current_source_revision(spec, repository_root)
+
         if arguments.operation == "write":
             if arguments.declaration is not None:
                 parser.error("--declaration is valid only for check or install")
+
             sys.stdout.buffer.write(
                 candidate_release_bytes(
                     spec,
@@ -494,10 +504,14 @@ def run_release_cli(
                     source_revision=source_revision,
                 )
             )
+
             return 0
+
         if arguments.declaration is None:
             parser.error(f"--declaration is required for {arguments.operation}")
+
         declaration = _read_declaration_file(spec, arguments.declaration)
+
         if arguments.operation == "install":
             install_release_declaration(
                 spec,
@@ -517,4 +531,5 @@ def run_release_cli(
             )
     except (CheckpointReleaseRejected, OSError) as error:
         parser.exit(2, f"{spec.lane_name} release rejected: {error}\n")
+
     return 0
