@@ -19,25 +19,32 @@ from nmrpeak_provider.provider_config import ProcessPolicy, decode_provider_conf
 
 
 class ProviderMainCompositionTests(unittest.TestCase):
-    def test_interpretation_refusal_is_handed_off_before_the_next_job_is_processed(self):
+    def test_interpretation_refusal_is_handed_off_before_the_next_job_is_processed(self) -> None:
+        """A signed TLS service accepts one durable refusal before the next START."""
         import asyncio
         from base64 import b64encode
         from contextlib import AsyncExitStack
         from functools import partial
         import json
         from tempfile import TemporaryDirectory
+        from urllib.parse import urlsplit
 
+        import httpx
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
         from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat, PublicFormat
+        from provider_core.adapters.nmr.v1.signing import SigningIdentity
+        from provider_core.api import ProviderAPI
         from provider_core.api_config import ApiPublicationMaterial
         from provider_core.attempt_record import TerminalOperation
         from provider_core.delivery_client import DeliveryEndpoint
         from provider_core.delivery_store import DeliveryQueue, QueueLimits
         from provider_core.shared_delivery_client import SharedDeliveryClient
         from provider_core.shared_delivery_ipc import SharedDeliveryInbox, SharedDeliverySocket
+        from provider_core.transport import HttpTransport
         from provider_core.validation.upstream.nmr.v1.attempt_request import read_complete_body, read_fail_body
         from nmrpeak_provider.canonical_json import canonical_json_bytes
         from tests.fakes.interpreter_settings import tls_interpreter
-        from tests.fakes.model_http import LoopbackHTTP, reply
+        from tests.fakes.model_http import LoopbackHTTP, Reply, WireRequest, reply
         from tests.fakes.scientific_service import scientific_lane
         from tests.fakes.shared_api import SharedApi
         from tests.fakes.interpreter_values import HF_VALUE
@@ -46,8 +53,15 @@ class ProviderMainCompositionTests(unittest.TestCase):
         async def scenario():
             lane = provider_main.HF_LIFECYCLE_LANE
             kind = lane.offering.analysis_kind_ref
-            api = SharedApi({"job:refusal": (kind, b"Interpret these peaks.")})
-            signing_key = api.identity.private_key
+
+            api = SharedApi(
+                {
+                    "job:refusal": (kind, b"Interpret these peaks."),
+                    "job:next": (kind, canonical_json_bytes(HF_VALUE)),
+                }
+            )
+
+            signing_key = Ed25519PrivateKey.generate()
 
             credential = (
                 canonical_json_bytes(
@@ -55,7 +69,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
                         "schema_id": "nmr.provider.private_signing_credential.v1",
                         "profile": "dev-local",
                         "principal_ref": api.provider_ref,
-                        "credential_ref": api.identity.credential_ref,
+                        "credential_ref": "credential:fixture",
                         "algorithm": "ed25519",
                         "public_key_spki_der_b64": b64encode(
                             signing_key
@@ -77,20 +91,11 @@ class ProviderMainCompositionTests(unittest.TestCase):
                 + b"\n"
             )
 
-            publication = ApiPublicationMaterial(
-                api.origin,
-                "dev-local",
-                "web",
-                api.provider_ref,
-                1,
-                1,
-                credential,
-                None,
-            )
-
             stopped = asyncio.Event()
             receipts = []
             failures = []
+            events = []
+            accepted_bodies: dict[str, bytes] = {}
 
             with TemporaryDirectory() as directory:
                 directory = Path(directory)
@@ -98,6 +103,48 @@ class ProviderMainCompositionTests(unittest.TestCase):
                 (directory / "queue").mkdir(mode=0o700)
 
                 async with AsyncExitStack() as owners:
+
+                    def api_reply(request: WireRequest, _index: int) -> Reply:
+                        api_peer.script.append(api_reply)
+
+                        wire = httpx.Request(
+                            request.method,
+                            api.origin + request.target,
+                            content=request.content,
+                            headers=request.headers,
+                        )
+
+                        response = api.response(wire)
+
+                        if wire.url.path.endswith("/execution-attempts/start"):
+                            events.append(("start", json.loads(wire.content)["job_ref"]))
+
+                        return reply(response, headers=(("cache-control", "no-store"), ("nmr-api-topology", "web")))
+
+                    api_peer = await LoopbackHTTP([api_reply]).start()
+
+                    owners.push_async_callback(api_peer.close)
+                    api.origin = "https://" + urlsplit(api_peer.base_url).netloc
+                    identity = SigningIdentity(api.origin, "credential:fixture", signing_key)
+
+                    publication = ApiPublicationMaterial(
+                        api.origin,
+                        "dev-local",
+                        "web",
+                        api.provider_ref,
+                        1,
+                        1,
+                        credential,
+                        api_peer.ca_bytes,
+                    )
+
+                    def new_api() -> ProviderAPI:
+                        return ProviderAPI(
+                            identity,
+                            HttpTransport(trust=api_peer.trust, exchange_seconds=1, retirement_seconds=1),
+                            expected_topology="web",
+                        )
+
                     queue = DeliveryQueue(directory / "queue", limits=QueueLimits(8, 1048576, 8, 1048576))
 
                     owners.callback(queue.close)
@@ -143,7 +190,13 @@ class ProviderMainCompositionTests(unittest.TestCase):
                     )
 
                     def accepted(item):
+                        events.append(("local_accept", item.job_ref))
+                        accepted_bodies[item.job_ref] = item.body
+
                         if item.job_ref == "job:refusal":
+                            self.assertEqual(["job:refusal"], list(api.started))
+                            self.assertFalse((witness / "prepared").exists())
+                            self.assertFalse((witness / "generated").exists())
                             self.assertIs(TerminalOperation.FAIL, item.operation)
 
                             (code, message, diagnostic) = read_fail_body(
@@ -163,7 +216,6 @@ class ProviderMainCompositionTests(unittest.TestCase):
                                 self.assertNotIn("Private fixture reasoning.", surface)
 
                             receipts.append((item.job_ref, item.execution_attempt_ref, code))
-                            api.inputs["job:next"] = (kind, canonical_json_bytes(HF_VALUE))
                         else:
                             self.assertIs(TerminalOperation.COMPLETE, item.operation)
 
@@ -191,8 +243,8 @@ class ProviderMainCompositionTests(unittest.TestCase):
 
                     clients = SimpleNamespace(
                         provider_ref=api.provider_ref,
-                        settings=SimpleNamespace(identity=api.identity),
-                        new_api=api.new_api,
+                        settings=SimpleNamespace(identity=identity),
+                        new_api=new_api,
                         new_delivery=lambda: SharedDeliveryClient(
                             DeliveryEndpoint(api.origin, api.provider_ref, socket),
                             publication,
@@ -245,6 +297,8 @@ class ProviderMainCompositionTests(unittest.TestCase):
                     # These are durable relay receipts, not API publication receipts.
                     self.assertEqual(["job:refusal", "job:next"], [item[0] for item in receipts])
 
+                    self.assertLess(events.index(("local_accept", "job:refusal")), events.index(("start", "job:next")))
+
                     self.assertEqual(2, len({item[1] for item in receipts}))
                     self.assertEqual(1, len(primary.requests))
                     self.assertEqual(2, len(successor.requests))
@@ -255,11 +309,70 @@ class ProviderMainCompositionTests(unittest.TestCase):
                     self.assertIn("unverified_interpretation_problem", json.dumps(initial_successor))
                     self.assertIn(explanation, json.dumps(history_read))
                     self.assertEqual(2, len(api.started))
+                    self.assertTrue(api_peer.requests)
+
+                    for request in api_peer.requests:
+                        self.assertIn("signature", request.headers)
+                        self.assertIn("signature-input", request.headers)
+
+                        if request.method == "POST":
+                            self.assertIn("content-digest", request.headers)
+
+                    for job in api.inputs:
+                        self.assertEqual(
+                            1,
+                            sum(
+                                (path == f"/provider/v1/jobs/{job}/input")
+                                for (_, path, _) in api.calls
+                            )
+                        )
+
+                    self.assertFalse(any(path.endswith(("/complete", "/fail")) for (_, path, _) in api.calls))
                     self.assertEqual([], failures)
                     self.assertTrue(service.shutdown_ready)
+                    self.assertIsNone(service.api.pending_owner)
+                    self.assertTrue(service.api.retirement_confirmed)
+                    self.assertIsNone(service.publisher.api.pending_owner)
+                    self.assertTrue(service.publisher.api.retirement_confirmed)
                     self.assertEqual(["prepared"], (witness / "prepared").read_text().splitlines())
                     self.assertEqual(["generated"], (witness / "generated").read_text().splitlines())
                     self.assertTrue(science.available)
+
+                    queue.close()
+                    queue = DeliveryQueue(directory / "queue", limits=QueueLimits(8, 1048576, 8, 1048576))
+
+                    owners.callback(queue.close)
+
+                    self.assertEqual(
+                        {"job:refusal": "fail", "job:next": "complete"},
+                        {
+                            item["job_ref"]: item["operation"]
+                            for item in queue.inventory(api.origin, api.provider_ref)
+                        },
+                    )
+
+                    retained = queue.next_pending(api.origin, api.provider_ref)
+
+                    self.assertIsNotNone(retained)
+                    self.assertEqual(api.started["job:refusal"], retained.execution_attempt_ref)
+                    self.assertEqual("job:refusal", retained.job_ref)
+                    self.assertEqual(accepted_bodies["job:refusal"], retained.body)
+
+                    (code, message, diagnostic) = read_fail_body(
+                        retained.body,
+                        execution_attempt_ref=retained.execution_attempt_ref
+                    )
+
+                    self.assertEqual("interpretation_failed", code)
+
+                    for surface in (message, canonical_json_bytes(diagnostic).decode()):
+                        self.assertIn("input_interpretation", surface)
+                        self.assertIn(explanation, surface)
+                        self.assertNotIn("synthetic-primary-key", surface)
+                        self.assertNotIn("synthetic-successor-key", surface)
+                        self.assertNotIn("BEGIN PRIVATE KEY", surface)
+
+                    self.assertIn("ModelReportedInterpretationProblem", canonical_json_bytes(diagnostic).decode())
 
         asyncio.run(scenario())
 
