@@ -16,8 +16,9 @@ httpcore==1.0.9 \
     --hash=sha256:2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55
 httpx==0.28.1 \
     --hash=sha256:d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad
-idna==3.20 \
-    --hash=sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c
+idna==3.21 \
+    --hash=sha256:13c8b14853c5c336eaab526f3390817e9c8fcd8fa175abdd1a7480a5c94f99cb \
+    --hash=sha256:387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7
 pycparser==3.12 \
     --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
 pydantic==2.14.3 \
@@ -36,7 +37,7 @@ typing-inspection==0.4.5 \
 
 # First-party pins use the verified public artifact identities below.
 
-nmr-diagnostics==0.1.1 \
-    --hash=sha256:ed3bb50ee332efb54a0feb9ef139f9351ffe51ddaf774fe1261f852f9c7d8d68
-provider-core==0.15.6 \
-    --hash=sha256:e4b99e8c1a855c11b602741e8582cca19a4543afbd6f05ffeaacff3bf704c9df
+nmr-diagnostics==0.1.2 \
+    --hash=sha256:b8fb792ecc5f22f5324192a6ba30bacaeaa4ebdffbc27e777914ae3fe23035be
+provider-core==0.15.10 \
+    --hash=sha256:c5522592ff24f450b713dbf787eb9b51c2c4b479631ec036e84eb921f019d847
