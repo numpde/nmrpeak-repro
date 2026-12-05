@@ -3,8 +3,17 @@ PYTHON ?= python3
 
 include make/bootstrap/acquisition/tools/provider.mk
 
+override export REPRO_EXPLICIT_INPUTS := $(strip $(REPRO_EXPLICIT_INPUTS) $(foreach name,RUNNER RELEASE ARCHIVE DECLARATION VOLUME CONFIRM,$(if $(filter command line,$(origin $(name))),$(name))))
+override export REPRO_RUNNER := $(value RUNNER)
+override export REPRO_RELEASE := $(value RELEASE)
+override export REPRO_ARCHIVE := $(value ARCHIVE)
+override export REPRO_DECLARATION := $(value DECLARATION)
+override export REPRO_VOLUME := $(value VOLUME)
+override export REPRO_CONFIRM := $(value CONFIRM)
+unexport RUNNER RELEASE ARCHIVE DECLARATION VOLUME CONFIRM
+
 .DEFAULT_GOAL := help
-.PHONY: help check/source weights/check benchmark benchmark/devices benchmark/verify
+.PHONY: help check/source weights/check weights/download benchmark benchmark/devices benchmark/verify
 .PHONY: test/scientific-service
 .PHONY: release/write release/check release/install
 .PHONY: checkpoint/import checkpoint/recover upstream-contracts/check upstream-contracts/write
@@ -29,7 +38,7 @@ help:
 		'' \
 		'Domain checks and archive operations:' \
 		'  make check/source' \
-		'  make weights/check' \
+		'  make weights/check|download NETWORK_INTERFACE=<interface>' \
 		'  make benchmark [DEVICES=cpu|all|<GPU-UUID>...] [MODELS=hf chf]' \
 		'  make benchmark/devices' \
 		'  make benchmark/verify RUN=<completed-run>' \
@@ -42,8 +51,12 @@ check/source:
 		$(PYTHON) -m repository_checks.nmrpeak_source "$(REPOSITORY_ROOT)"
 
 weights/check:
-	@PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
-		$(PYTHON) -m repository_checks.nmrpeak_weights check "$(REPOSITORY_ROOT)"
+	@source "$(provider_tools)/operator.sh" "$(REPOSITORY_ROOT)"; \
+		 exec bash "$(REPOSITORY_ROOT)/scripts/weights.sh" check
+
+weights/download:
+	@$(provider_inputs); route=$$(choose_network_interface "$$NETWORK_INTERFACE_INPUT" "$$NETWORK_INTERFACE_INPUT_ORIGIN"); \
+		exec bash "$(REPOSITORY_ROOT)/scripts/weights.sh" download "$$NMR_SELECTED_DOCKER_ENDPOINT" "$$route"
 
 benchmark/devices:
 	@$(PYTHON) -m benchmark_tools.host devices
@@ -56,32 +69,20 @@ benchmark/verify:
 	@$(PYTHON) -m benchmark_tools.archive '$(RUN)'
 
 release/write release/check release/install:
-	@test -n '$(RUNNER)' -a -n '$(RELEASE)' -a -n '$(ARCHIVE)' || {
-		printf '%s\n' 'Set RUNNER, RELEASE and ARCHIVE.' >&2; exit 2; }
-	@operation='$(@F)'; declaration='$(DECLARATION)'; \
-	case "$$operation" in check|install) test -n "$$declaration" || { printf '%s\n' 'Set DECLARATION for check or install.' >&2; exit 2; };; esac; \
-	case '$(RUNNER)' in nmrpeak_hf_v1) module=repository_checks.hf_release;; nmrpeak_chf_v1) module=repository_checks.chf_release;; *) exit 2;; esac; \
-	args=("$$operation" --runner '$(RUNNER)' --release '$(RELEASE)' --archive '$(ARCHIVE)'); \
-	if [[ -n "$$declaration" ]]; then args+=(--declaration "$$declaration"); fi; \
-	PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" $(PYTHON) -m "$$module" "$${args[@]}"
+	@source "$(provider_tools)/operator.sh" "$(REPOSITORY_ROOT)"; \
+		runners=$$($(PYTHON) -I -S -B -m make.checkpoint runners); runner=$$(choose RUNNER "$$runners"); \
+		release=$$(choose RELEASE); archive=$$(choose ARCHIVE); operation='$(@F)'; \
+		if [[ $$operation == check || $$operation == install ]]; then declaration=$$(choose DECLARATION); else declaration=; fi; \
+		exec bash "$(REPOSITORY_ROOT)/scripts/checkpoint-release.sh" "$$operation" "$$runner" "$$release" "$$archive" "$$declaration"
 
 checkpoint/import:
-	@test -n '$(RUNNER)' -a -n '$(RELEASE)' -a -n '$(ARCHIVE)' || {
-		printf '%s\n' 'Set RUNNER, RELEASE and ARCHIVE.' >&2; exit 2; }
-	@source "$(REPOSITORY_ROOT)/make/bootstrap/acquisition/tools/operator.sh" "$(REPOSITORY_ROOT)"; \
-		source "$(REPOSITORY_ROOT)/make/bootstrap/acquisition/tools/docker_context.sh"; select_docker_context; \
-		case '$(RUNNER)' in nmrpeak_hf_v1) module=repository_checks.hf_checkpoint;; nmrpeak_chf_v1) module=repository_checks.chf_checkpoint;; *) exit 2;; esac; \
-		NMR_SELECTED_DOCKER_ENDPOINT="$$NMR_SELECTED_DOCKER_ENDPOINT" PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
-		$(PYTHON) -m "$$module" import --runner '$(RUNNER)' --release '$(RELEASE)' --archive '$(ARCHIVE)'
+	@$(provider_inputs); runners=$$($(PYTHON) -I -S -B -m make.checkpoint runners); \
+		runner=$$(choose RUNNER "$$runners"); release=$$(choose RELEASE); archive=$$(choose ARCHIVE); \
+		exec bash "$(REPOSITORY_ROOT)/scripts/checkpoint-volume.sh" import "$$runner" "$$release" "$$archive"
 
 checkpoint/recover:
-	@test -n '$(VOLUME)' -a '$(VOLUME)' = '$(CONFIRM)' || {
-		printf '%s\n' 'Set VOLUME and matching CONFIRM.' >&2; exit 2; }
-	@source "$(REPOSITORY_ROOT)/make/bootstrap/acquisition/tools/operator.sh" "$(REPOSITORY_ROOT)"; \
-		source "$(REPOSITORY_ROOT)/make/bootstrap/acquisition/tools/docker_context.sh"; select_docker_context; \
-		case '$(VOLUME)' in nmrpeak-hf-checkpoint-*) module=repository_checks.hf_checkpoint;; nmrpeak-chf-checkpoint-*) module=repository_checks.chf_checkpoint;; *) exit 2;; esac; \
-		NMR_SELECTED_DOCKER_ENDPOINT="$$NMR_SELECTED_DOCKER_ENDPOINT" PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
-		$(PYTHON) -m "$$module" recover --volume '$(VOLUME)' --confirm '$(CONFIRM)'
+	@$(provider_inputs); volume=$$(choose VOLUME); confirmation=$$(choose CONFIRM); \
+		exec bash "$(REPOSITORY_ROOT)/scripts/checkpoint-volume.sh" recover "$$volume" "$$confirmation"
 
 upstream-contracts/check upstream-contracts/write:
 	@test -n '$(NMR_API_V1_DIR)' -a -n '$(RELEASE)' || {
