@@ -75,10 +75,9 @@ startup alone proves neither API publication nor scientific correctness.
 
 ## Prepare deployment inputs
 
-1. Fill the existing shared wheelhouse using `wheelhouse/tool`,
-   `provider/wheelhouse/acquire` and `runner/wheelhouse/acquire` with
-   `TARGET=cpu-x86_64`. Reuse the verified cache and select its acquisition route
-   explicitly; `make help` describes these targets and their inputs.
+1. Prepare, resolve, acquire and check each selected complete environment through
+   the shared package owner. Reuse the verified wheel cache and select its
+   acquisition route explicitly; `make help` describes the common targets.
 2. Reuse the verified weights archive, or obtain the pinned archive through
    `weights/download`. The reviewed release declarations are already checked in
    for [HF](models/nmrpeak_hf_v1/releases/nmrpeak-zenodo-19122815-hf.json) and
@@ -87,12 +86,10 @@ startup alone proves neither API publication nor scientific correctness.
    to populate their named read-only checkpoint volumes; ordinary deployment
    neither downloads nor imports weights. New candidate release declarations
    are unnecessary for these two reviewed releases.
-3. Build `PROFILE=provider`, then each of the two CPU runner profiles with
-   `make build` and the same wheelhouse. The runner profiles select the fixed
-   CPU target and ask for a network route; set `NETWORK_INTERFACE=system`
-   or an interface name for unattended runner builds.
-   Build owners validate committed source, release and dependency identities
-   before publishing the local aliases consumed by Compose.
+3. Build `PROFILE=provider`, `hf-runner`, and `chf-runner` with the same
+   wheelhouse and selected Docker context. Build owners capture committed source,
+   verify the declared package selection, and publish immutable image IDs for
+   later deployment admission.
 4. Have the SDK-owned shared API proxy/outbox running, install the host inputs
    above and complete any legacy-owner handoff. Then use the named deployment
    workflow. Rendering the plan does not establish any of these prerequisites.
@@ -100,22 +97,22 @@ startup alone proves neither API publication nor scientific correctness.
 ## Check the software
 
 The maintained tests run in a pinned Docker image. On Linux, use Git, Make,
-Bash, Python 3.11+, Docker with Compose and a local Unix-socket context, and a regular
+Bash, Python 3.14+, Docker with Compose and a local Unix-socket context, and a regular
 Docker-enabled account. Every Docker-using Make target requires
 `DOCKER_CONTEXT=<name>` or an interactive selection; there is no default. The
-image-preparation command requires a network-route choice; building a missing
-image also requires Podman. If the matching image already exists, run
-`make test DOCKER_CONTEXT=<name>`. Otherwise, choose a local Unix-socket Docker
-context and an available network interface, or use `system` for the default
-route. Create the wheelhouse directory first and have the pinned Python base
-image available on that Docker engine; the acquisition target does not pull it:
+package acquisition requires a network-route choice. Choose a local Unix-socket
+Docker context and an available network interface, or use `system` for the
+default route. The shared acquisition owner captures base and OS artifacts for
+offline image construction:
 
 ```bash
 git submodule update --init --recursive
-make wheelhouse/tool WHEELHOUSE=/absolute/path/to/wheelhouse NETWORK_INTERFACE=system
-make provider/wheelhouse/acquire WHEELHOUSE=/absolute/path/to/wheelhouse NETWORK_INTERFACE=system DOCKER_CONTEXT=<name>
-make test-image/base/build WHEELHOUSE=/absolute/path/to/wheelhouse NETWORK_INTERFACE=system DOCKER_CONTEXT=<name>
-make test DOCKER_CONTEXT=<name>
+make packages/prepare PROFILE=test-runner WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CONTEXT=<name>
+make packages/lock PROFILE=test-runner WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CONTEXT=<name>
+make packages/acquire PROFILE=test-runner WHEELHOUSE=/absolute/path/to/wheelhouse NETWORK_INTERFACE=system DOCKER_CONTEXT=<name>
+make packages/check PROFILE=test-runner WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CONTEXT=<name>
+make build PROFILE=test-runner WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CONTEXT=<name>
+make test PROFILE=test-runner TEST_SUITE=all DOCKER_CONTEXT=<name>
 ```
 
 Builds and dependency acquisition ask for a route when one is needed and not
@@ -123,11 +120,9 @@ supplied. A complete wheelhouse can be checked without a network route. Choose
 a listed interface, or `system` for the default route; there is no default
 selection. Unattended commands that need a route must set `NETWORK_INTERFACE`
 on the Make command line. Interface-bound dependency downloads use a temporary
-proxy for tools that honor it; it is not an egress firewall. Docker base and
-frontend image acquisition uses the engine's route; test-image base bootstrap
-uses Podman's default connection.
-Image preparation reuses an existing matching image.
-`make test DOCKER_CONTEXT=<name>` runs without network, API credentials, weights, or GPUs. It checks
+proxy for tools that honor it; it is not an egress firewall. `make test`
+captures the selected committed checkout, uses the exact profile image output,
+and runs without network, API credentials, weights, or GPUs. It checks
 software behavior using fixtures; live provider and model qualification are
 separate opt-in operations. `make help` lists preparation and deployment commands.
 

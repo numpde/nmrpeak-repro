@@ -14,7 +14,7 @@ validation. The experiment README also gives commands to repeat the measurement
 at its original source revision.
 
 Run on the Linux x86_64 machine being measured, using Git, Make, Bash, Python
-3.11+, and a local Unix-socket Docker context with BuildKit. Every Docker-using
+3.14+, and a local Unix-socket Docker context with BuildKit. Every Docker-using
 Make command requires `DOCKER_CONTEXT=<name>` on the command line or an
 interactive context selection; it never assumes Docker's default context. Use
 any available local Unix-socket context and a regular Docker-enabled account.
@@ -24,20 +24,22 @@ committed checkout:
 
 ```bash
 git submodule update --init --recursive
-make wheelhouse/tool WHEELHOUSE=/absolute/path/to/wheelhouse NETWORK_INTERFACE=system
-make runner/wheelhouse/acquire TARGET=cpu-x86_64 WHEELHOUSE=/absolute/path/to/wheelhouse NETWORK_INTERFACE=system DOCKER_CONTEXT=<name>
-make runner/wheelhouse/acquire TARGET=benchmark-cu128 WHEELHOUSE=/absolute/path/to/wheelhouse NETWORK_INTERFACE=system DOCKER_CONTEXT=<name>
-make benchmark/image/build WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CONTEXT=<name>
+for PROFILE in provider hf-runner chf-runner test-runner benchmark; do
+  make packages/prepare PROFILE=$PROFILE WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CONTEXT=<name>
+  make packages/lock PROFILE=$PROFILE WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CONTEXT=<name>
+  make packages/acquire PROFILE=$PROFILE WHEELHOUSE=/absolute/path/to/wheelhouse NETWORK_INTERFACE=system DOCKER_CONTEXT=<name>
+  make packages/check PROFILE=$PROFILE WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CONTEXT=<name>
+  make build PROFILE=$PROFILE WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CONTEXT=<name>
+done
 ```
 
-To select a route without a prompt, use
-`make benchmark/image/build WHEELHOUSE=/absolute/path/to/wheelhouse NETWORK_INTERFACE=system DOCKER_CONTEXT=<name>` for
-the default route, or replace `system` with an available interface name.
+To select a route without a prompt, set `NETWORK_INTERFACE=system` or replace
+`system` with an available interface name on each acquisition command.
 Without a selection, an interactive terminal offers a choice with no default;
-unattended builds require an explicit selection. An interface selection starts
-a temporary bound proxy for dependency tools; base/frontend image pulls retain
-Docker engine networking.
-It does not change host routes, DNS, or daemon configuration.
+unattended acquisition requires an explicit selection. An interface selection
+starts a temporary bound proxy for acquisition tools; base artifacts are
+acquired through the selected route and imported into the selected Docker
+engine. It does not change host routes, DNS, or daemon configuration.
 
 The build prepares the current HF/CHF CPU runner images and one common benchmark
 image. The run measures both models on the current CPU stack, the common image on
@@ -64,19 +66,20 @@ Once the images and checkpoints are ready, start the comparison:
 make benchmark DOCKER_CONTEXT=<name>
 ```
 
-Results are created exclusively under `benchmark/<UTC-timestamp>-<12-character-sha>/`.
-The timestamp includes microseconds; existing comparisons are never replaced.
-New runs are ignored as scratch data until reviewed for publication. Each run
-directory contains:
+The shared operation retains each run under its dated `tmp` record. The report
+is in `<run>/benchmark/`; captured inputs and operation-owned worker logs remain
+beside it for recovery. New runs are not written into the published experiment
+directory. The report contains:
 
-- `manifest.json`: full source SHA, input/image/checkpoint/corpus identities,
+- `manifest.json`: captured source revision, immutable image/checkpoint/corpus identities,
   hardware, driver, resource settings, activity snapshots, and per-run status.
 - `cases.json`: the exact synthetic runner inputs used in the comparison.
 - `measurements.jsonl` and `outputs.jsonl`: consolidated measurements and candidates.
-- `logs/`: flushed worker events and complete stderr, including upstream notices
-  and tracebacks. Raw events survive interruption even before consolidation.
+- `logs/`: worker events and complete stderr, including upstream notices and
+  tracebacks. The operation also retains worker logs if interrupted before the
+  benchmark report is consolidated.
 - `summary.json` and `comparison.md`: derived results, including incomplete runs.
-- `error.log` when orchestration fails.
+- operation-owned failure evidence when orchestration fails.
 
 Host provenance includes CPU inventory, OS version, kernel release/architecture,
 kernel-reported RAM and swap totals, Docker server version, and observation time.
@@ -85,21 +88,23 @@ environment variables, account/network configuration or system serial numbers.
 Earlier runs may lack these fields; disclose missing provenance instead of
 filling historical fields with current observations.
 
-For a result used to support a shared claim, commit the entire reviewed run:
-inputs, manifest, raw logs and derived outputs, plus a methods README describing
-the machine, protocol, results and limitations. Add a precise exception under
-`/benchmark/*` in `.gitignore`; preserve the timestamp/source directory name.
-Review for sensitive material before publication, and disclose any redactions.
-After finalizing that directory's contents, create its checksum inventory:
+For a result used to support a shared claim, copy the reviewed `<run>/benchmark/`
+report into a new `benchmark/<timestamp>-<source-revision>/` directory. Commit
+the report, raw logs and derived outputs with a methods README describing the
+machine, protocol, results and limitations. Add a precise exception under
+`/benchmark/*` in `.gitignore`; preserve the source-revision suffix. Review for
+sensitive material before publication, and disclose any redactions. After
+finalizing that directory's contents, create its checksum inventory:
 
 ```bash
-cd benchmark/<timestamp>-<sha>
+cd benchmark/<timestamp>-<source-revision>
 sha256sum README.md cases.json manifest.json logs/* measurements.jsonl outputs.jsonl summary.json comparison.md > SHA256SUMS
 ```
 
 Include any additional evidence files in that command (such as the historical
 experiment's separately dated `machine-observation.json`). From the repository
-root, run `make benchmark/verify RUN=benchmark/<timestamp>-<sha>` before committing.
+root, run `make benchmark/verify RUN=benchmark/<timestamp>-<source-revision>`
+before committing.
 Do not publish a prose summary whose supporting observations exist only in an
 ignored directory or temporary logs. Preserve published runs; corrections and
 new measurements must explain their provenance.
@@ -166,15 +171,15 @@ a lane.
 ## Image and container authority
 
 Builds use allowlisted committed source and pinned upstream closures; secrets,
-weights, local deployment state, and benchmark results are excluded. Networked
-builds fetch pinned dependency artifacts. `make benchmark/lock DOCKER_CONTEXT=<name>` uses the same
-explicit network-route selection and retains a new hash-locked candidate at
-`tmp/<UTC-date-and-time>_lock/candidate.lock` for review. The committed lock is
-replaced only through the existing manual review workflow.
+weights, local deployment state, and benchmark results are excluded. The common
+package owner resolves and acquires the selected complete environment before
+the offline build. Review a candidate produced by `make packages/lock
+PROFILE=benchmark`; do not edit generated lock data by hand.
 
 CPU runner and CUDA benchmark builds select and verify their locked wheels from
-the shared wheelhouse, then install them without network access. Their system
-packages may still use the selected network route.
+the shared wheelhouse, then install them without network access. Declared OS
+packages are acquired by the shared owner and supplied to the build as verified
+offline inputs.
 CPU and CUDA wheels and different package versions are not interchangeable.
 
 The common image pins PyTorch 2.10.0 with CUDA 12.8 for Ada and Blackwell support.

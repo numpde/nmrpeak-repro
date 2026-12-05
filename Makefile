@@ -4,10 +4,18 @@ PYTHON ?= python3
 include make/bootstrap/acquisition/tools/provider.mk
 
 .DEFAULT_GOAL := help
-.PHONY: help check/source weights/check benchmark/devices benchmark/verify
+.PHONY: help check/source weights/check benchmark benchmark/devices benchmark/verify
 .PHONY: test/scientific-service
-.PHONY: benchmark/image/build release/write release/check release/install
+.PHONY: release/write release/check release/install
 .PHONY: checkpoint/import checkpoint/recover upstream-contracts/check upstream-contracts/write
+
+export NMRPEAK_BENCHMARK_MODELS := $(MODELS)
+export NMRPEAK_BENCHMARK_DEVICES := $(DEVICES)
+export NMRPEAK_BENCHMARK_CASES := $(CASES)
+export NMRPEAK_BENCHMARK_THREADS := $(THREADS)
+export NMRPEAK_BENCHMARK_WARMUPS := $(WARMUPS)
+export NMRPEAK_BENCHMARK_REPETITIONS := $(REPETITIONS)
+export NMRPEAK_BENCHMARK_TIMEOUT := $(TIMEOUT)
 
 help:
 	@printf '%s\n' \
@@ -22,6 +30,7 @@ help:
 		'Domain checks and archive operations:' \
 		'  make check/source' \
 		'  make weights/check' \
+		'  make benchmark [DEVICES=cpu|all|<GPU-UUID>...] [MODELS=hf chf]' \
 		'  make benchmark/devices' \
 		'  make benchmark/verify RUN=<completed-run>' \
 		'  make release/write|check|install RUNNER=<nmrpeak_hf_v1|nmrpeak_chf_v1> RELEASE=<name> ARCHIVE=<path>' \
@@ -36,12 +45,11 @@ weights/check:
 	@PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(REPOSITORY_ROOT)" \
 		$(PYTHON) -m repository_checks.nmrpeak_weights check "$(REPOSITORY_ROOT)"
 
-benchmark/image/build:
-	@$(MAKE) --no-print-directory build PROFILE=benchmark WHEELHOUSE='$(WHEELHOUSE)' \
-		NETWORK_INTERFACE='$(NETWORK_INTERFACE)' DOCKER_CONTEXT='$(DOCKER_CONTEXT)'
-
 benchmark/devices:
 	@$(PYTHON) -m benchmark_tools.host devices
+
+benchmark:
+	@bash "$(REPOSITORY_ROOT)/scripts/benchmark.sh"
 
 benchmark/verify:
 	@test -n '$(RUN)' || { printf '%s\n' 'Set RUN to one retained benchmark run.' >&2; exit 2; }
