@@ -2,27 +2,28 @@
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 from pathlib import Path
-import re
 from typing import Protocol, TypeVar
 
+from nmr_diagnostics import DiagnosticError, Sensitive, Sensitivity
 from provider_core.conversation import ToolRejected
 from provider_core.contribution_errors import ScientificRejection
 
 from nmrpeak_provider.interpreter_policy import MAX_INTERPRETER_ENDPOINTS
-from nmrpeak_provider.text_provenance import (
-    ModelGeneratedText,
-)
+from nmrpeak_provider.text_provenance import ModelGeneratedText
 
 
 Candidate = TypeVar("Candidate")
 MAX_INTERPRETER_CONFIGURATION_ID_BYTES = 128
 _MAX_PROMPT_BYTES = 64 * 1024
+
 _CONFIGURATION_ID = re.compile(
     rf"[a-z0-9][a-z0-9._-]{{0,{MAX_INTERPRETER_CONFIGURATION_ID_BYTES - 1}}}",
     re.ASCII,
 )
+
 _PROMPT_DIRECTORY = Path(__file__).with_name("prompts")
 _SYSTEM_PROMPT_PATH = _PROMPT_DIRECTORY / "interpreter.md"
 
@@ -32,6 +33,7 @@ class InterpreterProtocolError(ValueError):
 
     def __init__(self, reason: str) -> None:
         self.reason = reason
+
         super().__init__(self.reason)
 
 
@@ -52,9 +54,8 @@ class InterpreterUnavailableReason(StrEnum):
     ENDPOINTS_EXHAUSTED = "endpoints_exhausted"
 
 
-class InterpreterUnavailable(RuntimeError):
-    """Prompts were unavailable, the aggregate deadline expired,
-    or no endpoint produced a trustworthy answer."""
+class InterpreterUnavailable(DiagnosticError):
+    """Interpretation stopped before a validated scientific request was available."""
 
     def __init__(
         self,
@@ -63,10 +64,11 @@ class InterpreterUnavailable(RuntimeError):
     ) -> None:
         self.reason = reason
         self.attempted_configuration_ids = attempted_configuration_ids
-        attempted = ",".join(attempted_configuration_ids) or "none"
-        super().__init__(
-            f"{reason.value}; attempted interpreter endpoints: {attempted}"
-        )
+
+        condition = Sensitive(reason.value, Sensitivity.PUBLIC)
+        attempted_endpoints = Sensitive(attempted_configuration_ids, Sensitivity.OPERATOR)
+
+        super().__init__(t"Cannot complete NMRPeak input interpretation: {condition=}; {attempted_endpoints=}.")
 
 
 class ReportedInputProblem(ValueError):
@@ -79,6 +81,7 @@ class ReportedInputProblem(ValueError):
     ) -> None:
         self.message = message
         self.attempted_configuration_ids = _require_route(attempted_configuration_ids)
+
         # Model text may quote caller input. Keep it out of exception strings.
         super().__init__("reported_input_problem")
 
@@ -95,23 +98,27 @@ class _ScientificRejection(ToolRejected):
 
     def __init__(self, original: InterpreterProtocolError | ScientificRejection):
         self.original = original
+
         super().__init__(str(original))
 
 
 def require_interpreter_configuration_id(value: object, /) -> None:
     """Admit an identifier before it reaches fallback events or logs."""
 
-    if type(value) is not str or _CONFIGURATION_ID.fullmatch(value) is None:
+    if (type(value) is not str) or (_CONFIGURATION_ID.fullmatch(value) is None):
         raise TypeError("configuration_id must be a bounded safe identifier")
 
 
 def _require_route(value: object) -> tuple[str, ...]:
-    if type(value) is not tuple or len(value) > MAX_INTERPRETER_ENDPOINTS:
+    if (type(value) is not tuple) or (len(value) > MAX_INTERPRETER_ENDPOINTS):
         raise TypeError("interpreter route must be a bounded tuple")
+
     for configuration_id in value:
         require_interpreter_configuration_id(configuration_id)
+
     if len(set(value)) != len(value):
         raise ValueError("interpreter route IDs must be unique")
+
     return value
 
 
@@ -131,11 +138,15 @@ class InterpretationCapability(Protocol[Candidate]):
 def _read_prompt(path: Path) -> str:
     with path.open("rb") as prompt_file:
         raw = prompt_file.read(_MAX_PROMPT_BYTES + 1)
-    if not raw or len(raw) > _MAX_PROMPT_BYTES:
+
+    if (not raw) or (len(raw) > _MAX_PROMPT_BYTES):
         raise ValueError("prompt must be non-empty and bounded")
+
     prompt = raw.decode("utf-8", errors="strict")
+
     if not prompt.strip():
         raise ValueError("prompt must contain non-whitespace text")
+
     return prompt
 
 
@@ -150,8 +161,10 @@ def _dispatch(
             return capability.construct_interpretation(arguments["value"])
         case InterpreterTool.REPORT_INTERPRETATION_PROBLEM if set(arguments) == {"message"}:
             message = arguments["message"]
+
             if type(message) is not str:
                 raise InterpreterProtocolError("unexpected_tool_invocation")
+
             _validate_reported_problem(message)
             raise ReportedInputProblem(ModelGeneratedText(message))
         case _:
@@ -161,5 +174,5 @@ def _dispatch(
 def _validate_reported_problem(message: str) -> None:
     """Apply the public failure contract before accepting a model report."""
 
-    if not message.strip() or len(message.encode("utf-8", errors="replace")) > 8192:
+    if not message.strip() or (len(message.encode("utf-8", errors="replace")) > 8192):
         raise InterpreterProtocolError("invalid_reported_input_problem")

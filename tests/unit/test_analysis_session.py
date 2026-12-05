@@ -1,22 +1,22 @@
 """Qualify Attempt ownership and permission through installed SDK process hosting."""
 
-from provider_core.diagnostic_reporting import DiagnosticSettings, ReportingSettings
 import asyncio
+import json
+import time
+import unittest
+from dataclasses import replace
 from datetime import UTC, datetime
 from hashlib import sha256
-import json
 from types import SimpleNamespace
-import unittest
-import time
 from unittest.mock import AsyncMock, Mock, patch
 
 from nmr_diagnostics import Sensitivity, render, sensitivity
+from provider_core.adapters.nmr.v1.attempt_request import start_body
 from provider_core.analysis import AnalysisFailure, AnalysisOutcomeUnresolved, AnalysisSuccess, PreparedAnalysis
 from provider_core.attempt_record import MAX_EVIDENCE_BYTES, RecoveryScope, StartPending, acknowledge_start
-from provider_core.adapters.nmr.v1.attempt_request import start_body
 from provider_core.contribution_errors import ScientificRejection
+from provider_core.diagnostic_reporting import AttemptDiagnostic, DiagnosticSettings, ReportingSettings
 from provider_core.interpreter import ModelWindowExpired
-from provider_core.diagnostic_reporting import AttemptDiagnostic
 from provider_core.submission import Submission
 from provider_core.validation.upstream.nmr.v1.attempt_response import AttemptAdmission
 from provider_core.validation.upstream.nmr.v1.job_input import FeedInputFacts, VerifiedJobInput
@@ -26,9 +26,9 @@ from nmrpeak_provider.canonical_json import canonical_json_bytes
 from nmrpeak_provider.interpreter import InterpreterUnavailable, InterpreterUnavailableReason
 from nmrpeak_provider.interpreter_policy import InterpreterPolicy
 from nmrpeak_provider.product_result import RESULT_SCHEMA_ID, canonical_result_bytes
-from tests.fakes.scientific_service import scientific_lane
-from tests.fakes.interpreter_values import HF_VALUE, VALUE
 from tests.fakes.interpreter_settings import configured_interpreter
+from tests.fakes.interpreter_values import HF_VALUE, VALUE
+from tests.fakes.scientific_service import scientific_lane
 from tests.unit.test_shared_interpreter_adapter import Factory, reply
 
 ATTEMPT_REF = "execution_attempt:sha256:" + "2" * 64
@@ -48,12 +48,7 @@ async def wait_for_call(witness, phase):
 
 
 def admission(configured, raw, *, job_ref="job:selected", attempt_ref=ATTEMPT_REF):
-    identity = FeedInputFacts(
-        job_ref,
-        "nmr.job.specification.text.v1",
-        "sha256:" + sha256(raw).hexdigest(),
-        len(raw)
-    )
+    identity = FeedInputFacts(job_ref, "nmr.job.specification.text.v1", "sha256:" + sha256(raw).hexdigest(), len(raw))
 
     scope = RecoveryScope(
         "https://api.example.test",
@@ -88,7 +83,7 @@ def interpreter():
         reported_input_problems=(),
         validate_freeform_input_async=AsyncMock(),
         retire=AsyncMock(),
-        join=AsyncMock()
+        join=AsyncMock(),
     )
 
     configured.new_session = Mock(return_value=configured)
@@ -131,30 +126,42 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
         long_report = (head + " ").ljust(367, "x") + " api_key=" + credential + "; "
         long_report = long_report.ljust(2031, "x") + " api_key=" + credential + "; "
         long_report = long_report.ljust(8192 - len(tail), "x") + tail
+
         self.assertEqual(8192, len(long_report.encode()))
 
-        for lane, value in (("hf", HF_VALUE), ("chf", VALUE)):
+        for (lane, value) in (("hf", HF_VALUE), ("chf", VALUE)):
             for report in (head, long_report):
                 with self.subTest(lane=lane, long_report=(report == long_report)):
-                    configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane(lane))
+                    (configured, offering, witness, _) = await self.enterAsyncContext(scientific_lane(lane))
                     factory = Factory("model", reply("report_interpretation_problem", {"message": report}))
+
                     translator = configured_interpreter(
                         (factory,),
                         (SimpleNamespace(configuration_id="model", api_key="fixture-credential"),),
                         InterpreterPolicy(interpretation_timeout_seconds=30),
                     )
+
                     owner = session(configured, offering, translator)
-                    acknowledged, instructions = admission(configured, b"Interpret the supplied peaks faithfully.")
+                    (acknowledged, instructions) = admission(configured, b"Interpret the supplied peaks faithfully.")
 
                     try:
                         outcome = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+
                         self.assertIsInstance(outcome, AnalysisFailure)
                         self.assertEqual("interpretation_failed", outcome.code.value)
-                        self.assertEqual("Interpretation could not be completed. Generation did not start.", outcome.message)
+
+                        self.assertEqual(
+                            "Interpretation could not be completed. Generation did not start.",
+                            outcome.message
+                        )
+
                         bound = AttemptDiagnostic(
-                            acknowledged, outcome.error, reporting=owner.reporting,
+                            acknowledged,
+                            outcome.error,
+                            reporting=owner.reporting,
                             diagnostic_secrets=translator.diagnostic_secrets,
                         )
+
                         text = bound.job_text(acknowledged, outcome_summary=outcome.message, maximum_characters=768)
                         document = json.dumps(bound.job_diagnostic(acknowledged))
 
@@ -167,29 +174,45 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                             self.assertNotIn(tail, surface)
 
                         self.assertLessEqual(len(text), 768)
-                        retained = bound.operator_payload(
-                            acknowledged, outcome_summary=outcome.message, failure_code=outcome.code.value,
-                            maximum_bytes=MAX_EVIDENCE_BYTES,
-                        ).decode()
+
+                        retained = (
+                            bound
+                            .operator_payload(
+                                acknowledged,
+                                outcome_summary=outcome.message,
+                                failure_code=outcome.code.value,
+                                maximum_bytes=MAX_EVIDENCE_BYTES,
+                            )
+                            .decode()
+                        )
+
                         for surface in (text, document, retained):
                             self.assertNotIn(credential, surface)
                             self.assertNotIn(credential[:12], surface)
                             self.assertNotIn(credential[-12:], surface)
 
                         self.assertIn("unverified_model_reports", retained)
+
                         if report == head:
                             self.assertIn(report, retained)
+
                         self.assertEqual("InterpreterUnavailable", outcome.error.cause.error_type)
                         original = outcome.error.cause.cause
+
                         self.assertEqual("InterpretationFailed", original.error_type)
                         self.assertEqual("ModelReportedInterpretationProblem", original.children[0].error_type)
                         self.assertEqual("ReportedInputProblem", original.children[0].cause.error_type)
 
                         public = AttemptDiagnostic(
-                            acknowledged, outcome.error, reporting=ReportingSettings(
-                                diagnostic_categories=DiagnosticSettings(job_categories=frozenset({Sensitivity.PUBLIC})),
+                            acknowledged,
+                            outcome.error,
+                            reporting=ReportingSettings(
+                                diagnostic_categories=DiagnosticSettings(
+                                    job_categories=frozenset({Sensitivity.PUBLIC})
+                                ),
                             ),
                         )
+
                         self.assertNotIn(head, public.job_text(acknowledged, outcome_summary=outcome.message))
                         self.assertNotIn(head, json.dumps(public.job_diagnostic(acknowledged)))
                         self.assertEqual([], calls(witness, "prepared"))
@@ -204,13 +227,17 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(offering.available)
                     factory.answer = reply("submit_interpretation", {"value": value})
                     following = session(configured, offering, translator)
-                    next_ack, next_input = admission(
-                        configured, b"Interpret this independent following source.",
-                        job_ref="job:following", attempt_ref="execution_attempt:sha256:" + "4" * 64,
+
+                    (next_ack, next_input) = admission(
+                        configured,
+                        b"Interpret this independent following source.",
+                        job_ref="job:following",
+                        attempt_ref="execution_attempt:sha256:" + "4" * 64,
                     )
 
                     try:
                         prepared = await following.prepare(next_ack, next_input, report_condition=phase_reporter())
+
                         self.assertIsInstance(prepared, PreparedAnalysis)
                         self.assertEqual([], calls(witness, "generated"))
                         self.assertEqual((), following._interpretation.reported_input_problems)
@@ -219,36 +246,51 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_parallel_model_reports_remain_with_their_own_job(self) -> None:
         """Concurrent per-Job model owners cannot grant each other's input facts."""
-        configured, offering, witness, _ = await self.enterAsyncContext(scientific_lane("hf"))
+        (configured, offering, witness, _) = await self.enterAsyncContext(scientific_lane("hf"))
 
         async def prepare_one(tag: str, digit: str) -> tuple[str, tuple[str, str]]:
             factory = Factory("model", reply("report_interpretation_problem", {"message": tag}))
+
             translator = configured_interpreter(
-                (factory,), (SimpleNamespace(configuration_id="model", api_key="fixture-credential"),),
+                (factory,),
+                (SimpleNamespace(configuration_id="model", api_key="fixture-credential"),),
                 InterpreterPolicy(interpretation_timeout_seconds=30),
             )
+
             with sensitivity(Sensitivity.INPUT, independent=True):
                 owner = session(configured, offering, translator)
-                acknowledged, instructions = admission(
-                    configured, f"Interpret source {tag}.".encode(),
-                    job_ref=f"job:{tag}", attempt_ref="execution_attempt:sha256:" + digit * 64,
+
+                (acknowledged, instructions) = admission(
+                    configured,
+                    f"Interpret source {tag}.".encode(),
+                    job_ref=f"job:{tag}",
+                    attempt_ref="execution_attempt:sha256:" + digit * 64,
                 )
+
                 try:
                     outcome = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+
                     self.assertIsInstance(outcome, AnalysisFailure)
                     bound = AttemptDiagnostic(acknowledged, outcome.error, reporting=owner.reporting)
-                    return outcome.error.origin, (
-                        bound.job_text(acknowledged, outcome_summary=outcome.message),
-                        json.dumps(bound.job_diagnostic(acknowledged)),
+
+                    return (
+                        outcome.error.origin,
+                        (
+                            bound.job_text(acknowledged, outcome_summary=outcome.message),
+                            json.dumps(bound.job_diagnostic(acknowledged)),
+                        ),
                     )
                 finally:
                     await owner.retire()
 
-        first, second = await asyncio.gather(
-            prepare_one("ONLY_JOB_A_REPORT", "a"), prepare_one("ONLY_JOB_B_REPORT", "b"),
+        (first, second) = await asyncio.gather(
+            prepare_one("ONLY_JOB_A_REPORT", "a"),
+            prepare_one("ONLY_JOB_B_REPORT", "b"),
         )
+
         self.assertNotEqual(first[0], second[0])
-        for result, own, foreign in (
+
+        for (result, own, foreign) in (
             (first, "ONLY_JOB_A_REPORT", "ONLY_JOB_B_REPORT"),
             (second, "ONLY_JOB_B_REPORT", "ONLY_JOB_A_REPORT"),
         ):
@@ -525,14 +567,16 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(calls(witness, "generated"), [])
                 self.assertEqual(calls(witness, "loads"), ["loaded"])
 
-    async def test_unavailable_interpreter_returns_failure_without_scientific_fallback(self):
-        for reason in InterpreterUnavailableReason:
-            with self.subTest(reason=reason):
+    async def test_unavailable_interpreter_returns_failure_without_scientific_fallback(self) -> None:
+        """Job readers see the established condition without endpoint disclosure."""
+
+        for unavailability_reason in InterpreterUnavailableReason:
+            with self.subTest(reason=unavailability_reason):
                 (configured, offering, witness, _) = await self.enterAsyncContext(scientific_lane("hf"))
                 translator = interpreter()
                 translator.diagnostic_secrets = ("private-credential",)
                 cause = OSError(13, "Cannot read interpreter prompt: private-credential")
-                unavailable = InterpreterUnavailable(reason, ("fixture",))
+                unavailable = InterpreterUnavailable(unavailability_reason, ("operator-only-endpoint",))
                 unavailable.__cause__ = cause
 
                 unavailable.add_note("safe context, private-credential")
@@ -563,6 +607,42 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual("InterpreterUnavailable", outcome.error.cause.error_type)
                     self.assertEqual("PermissionError", outcome.error.cause.cause.error_type)
                     self.assertIs(cause, unavailable.__cause__)
+                    self.assertIs(unavailability_reason, unavailable.reason)
+                    self.assertEqual(("operator-only-endpoint",), unavailable.attempted_configuration_ids)
+
+                    default_categories = ReportingSettings().diagnostic_categories.job_categories
+
+                    for allowed_categories in (default_categories, default_categories | {Sensitivity.EXTERNAL}):
+                        bound = AttemptDiagnostic(
+                            acknowledged,
+                            outcome.error,
+                            reporting=replace(
+                                reporting,
+                                diagnostic_categories=replace(
+                                    reporting.diagnostic_categories,
+                                    job_categories=allowed_categories,
+                                ),
+                            ),
+                            diagnostic_secrets=translator.diagnostic_secrets,
+                        )
+
+                        text = bound.job_text(acknowledged, outcome_summary=outcome.message)
+                        document = json.dumps(bound.job_diagnostic(acknowledged))
+
+                        for surface in (text, document):
+                            self.assertIn("input_interpretation", surface)
+                            self.assertIn(unavailability_reason.value, surface)
+                            self.assertNotIn("operator-only-endpoint", surface)
+                            self.assertNotIn("private-credential", surface)
+
+                        self.assertIn("Generation did not start", text)
+
+                        if Sensitivity.EXTERNAL in allowed_categories:
+                            self.assertIn("Cannot read interpreter prompt", text)
+                        else:
+                            self.assertNotIn("Cannot read interpreter prompt", text)
+
+                        self.assertNotIn("Cannot read interpreter prompt", document)
 
                     diagnostic = render(
                         outcome.error,
@@ -570,6 +650,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                     )
 
                     self.assertIn("Cannot read interpreter prompt", diagnostic)
+                    self.assertIn("operator-only-endpoint", diagnostic)
                     self.assertNotIn("private-credential", diagnostic)
                     self.assertNotIn(b"private-credential", outcome.evidence.content)
                     translator.validate_freeform_input_async.assert_awaited_once()

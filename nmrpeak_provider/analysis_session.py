@@ -166,7 +166,6 @@ class NmrpeakAnalysisSession:
             return self._failure(
                 FailureKind.INTERPRETER_UNAVAILABLE,
                 cause=failure,
-                reason=failure.reason.value,
             )
 
         if type(validated) is AnalysisFailure:
@@ -614,34 +613,41 @@ class NmrpeakAnalysisSession:
             raise FailureContractError("preparation_failure_requires_local_recovery")
 
         self._phase = "finished"
+
         reports = ()
 
         if kind is FailureKind.INTERPRETER_UNAVAILABLE:
             redact = operator_redactor(secrets=self.diagnostic_secrets)
-            reports = tuple(
-                (visit, redact(report))
-                for visit, report in self._interpretation.reported_input_problems
-            )
+            reports = tuple((visit, redact(report)) for (visit, report) in self._interpretation.reported_input_problems)
 
         # The existing snapshot admits at most 2048 characters per scalar.
         # Redact each entire report before partitioning it, so split secrets
         # cannot survive. These complete ordered chunks remain OPERATOR facts.
         if reports:
             facts["unverified_model_reports"] = tuple(
-                (visit, tuple(report[start:start + 2048] for start in range(0, len(report), 2048)))
-                for visit, report in reports
+                (visit, tuple(
+                    report[start : start + 2048]
+                    for start in range(0, len(report), 2048)
+                ))
+                for (visit, report) in reports
             )
 
         model_report = (
             diagnostic_text(
-                "; ".join(report for _, report in reports),
+                "; ".join(
+                    report
+                    for (_, report) in reports
+                ),
                 secrets=self.diagnostic_secrets,
                 limit=384,
             )
-            if reports else None
+            if reports
+            else None
         )
+
         stage = "input_interpretation" if kind is FailureKind.INTERPRETER_UNAVAILABLE else "preparation_failure"
         error = self._failure_diagnostic(stage, model_report=model_report, kind=kind.value, **facts)
+
         return AnalysisFailure(
             code=ProviderFailureCode(published.failure_code),
             message=published.failure_message,
@@ -650,7 +656,14 @@ class NmrpeakAnalysisSession:
             diagnostic_secrets=self.diagnostic_secrets,
         )
 
-    def _failure_diagnostic(self, stage: str, *, cause=None, model_report: str | None = None, **facts) -> DiagnosticError:
+    def _failure_diagnostic(
+        self,
+        stage: str,
+        *,
+        cause=None,
+        model_report: str | None = None,
+        **facts
+    ) -> DiagnosticError:
         """Capture current scientific facts; SDK diagnostics own causal projection."""
 
         sources = Sensitive(
@@ -694,6 +707,7 @@ class NmrpeakAnalysisSession:
                 error = DiagnosticError(t"NMRPeak analysis {stage=}; {sources=}; {details=}.")
             else:
                 model_report = Sensitive(model_report, Sensitivity.INPUT)
+
                 error = DiagnosticError(
                     t"NMRPeak analysis {stage=}. Interpreter reported: {model_report}. {sources=}; {details=}."
                 )
