@@ -1,5 +1,0 @@
-# Compose the byte-exact issued API closure with this consumer's source and build backend.
--c dependencies/provider-core-source.txt
--r dependencies/provider-core-api.lock
-setuptools==79.0.1 \
-    --hash=sha256:e147c0549f27767ba362f9da434eab9c5dc0045d5304feb602a0af001089fc51
