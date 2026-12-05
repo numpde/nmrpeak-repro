@@ -51,6 +51,7 @@ services:
     command: [initialize]
   provider:
     image: ${PROVIDER_IMAGE_REF:?set exact qualified image}
+    command: [--config, /run/config/nmrpeak-provider/provider.toml]
     restart: "no"
     network_mode: service:fixture
     volumes:

@@ -3,8 +3,8 @@ services:
   provider:
     volumes:
       - type: bind
-        source: ./deployments/nmr-dapp32-com/provider.toml
-        target: /run/config/nmrpeak-provider/provider.toml
+        source: ./deployments/nmr-dapp32-com/config
+        target: /config
         read_only: true
         bind: {create_host_path: false}
       - type: bind

@@ -172,7 +172,9 @@ An endpoint may also specify `ca_file` and `reasoning_effort`. Key and CA
 references must be sibling filenames. The provider reads those installed files
 directly; deployment creates no endpoint snapshot. Migrate older files containing
 `id`, `base_url`, or an inline `api_key` to this format before updating the
-deployment. The `[interpreter]` section in `provider.toml` now sets the single
+deployment. Public policy lives in `deployments/<name>/config/provider.toml`,
+mounted through the read-only `/config` directory; credentials and API CA retain
+their separate grants. The `[interpreter]` section in `provider.toml` sets the single
 `interpretation_timeout_seconds`; remove the old request and turn timeouts.
 
 Runtime keys are installed once under

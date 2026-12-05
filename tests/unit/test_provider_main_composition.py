@@ -504,7 +504,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
 
         from nmrpeak_provider.provider_config import decode_provider_config
 
-        selected = decode_provider_config((root / "deployments/localhost/provider.toml").read_bytes())
+        selected = decode_provider_config((root / "deployments/localhost/config/provider.toml").read_bytes())
 
         self.assertEqual(
             ProcessPolicy(
@@ -527,8 +527,8 @@ class ProviderMainCompositionTests(unittest.TestCase):
         }
 
         for deployment_configuration in (
-            "deployments/localhost/provider.toml",
-            "deployments/nmr-dapp32-com/provider.toml",
+            "deployments/localhost/config/provider.toml",
+            "deployments/nmr-dapp32-com/config/provider.toml",
         ):
             with self.subTest(relative=deployment_configuration), TemporaryDirectory() as configuration_directory:
                 configuration_bytes = (repository / deployment_configuration).read_bytes()
@@ -581,7 +581,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
 
     def test_provider_config_decoder_requires_valid_reporting_tables(self):
         root = Path(__file__).resolve().parents[2]
-        selected = (root / "deployments/localhost/provider.toml").read_bytes()
+        selected = (root / "deployments/localhost/config/provider.toml").read_bytes()
 
         with self.assertRaises(ValueError):
             decode_provider_config(selected.replace(b"[diagnostics]\n", b"", 1))
@@ -742,7 +742,7 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
 
         with TemporaryDirectory() as directory:
             selected_path = Path(directory) / "provider.toml"
-            source_path = Path(__file__).resolve().parents[2] / "deployments/localhost/provider.toml"
+            source_path = Path(__file__).resolve().parents[2] / "deployments/localhost/config/provider.toml"
             original = source_path.read_bytes()
 
             changed = (
@@ -769,7 +769,10 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
                 )
 
                 offering.new_session()
-                selected_path.write_bytes(changed)
+                reporting_update_path = selected_path.with_name("provider.toml.next")
+
+                reporting_update_path.write_bytes(changed)
+                reporting_update_path.replace(selected_path)
                 offering.new_session()
 
         first_reporting = sessions.call_args_list[0].kwargs["reporting"]

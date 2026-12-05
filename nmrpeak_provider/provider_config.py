@@ -11,7 +11,7 @@ from provider_core.shared_grants import SharedGrants
 from .interpreter_policy import InterpreterPolicy
 from .native_policy import RETIREMENT_SECONDS
 
-CONFIG_PATH = Path("/run/config/nmrpeak-provider/provider.toml")
+CONFIG_PATH = Path("/config/provider.toml")
 API_CREDENTIAL_PATH = Path("/run/secrets/nmrpeak-provider/credential.json")
 INTERPRETER_CONFIG_DIRECTORY = Path("/run/interpreter/nmrpeak-provider")
 LIFETIME_ROOT = Path("/run/provider-lifetime")

@@ -54,16 +54,27 @@ class RuntimeImageAuthorityTests(unittest.TestCase):
 
             rendered = {
                 'services': {
-                    role: {'image': role, 'command': ['--config', '/provider.toml'], 'read_only': True}
+                    role: {'image': role, 'command': ['--config', '/config/provider.toml'], 'read_only': True}
                     for role in deployment.ROLES
                 },
                 'volumes': {'checkpoint': {'name': 'selected-checkpoint', 'external': True}},
             }
 
-            configuration = root / 'provider.toml'
-            configuration.write_text('[provider]\n')
-            rendered['configs'] = {'provider': {'file': str(configuration)}}
-            rendered['services']['provider']['configs'] = [{'source': 'provider', 'target': '/provider.toml'}]
+            configuration = root / 'config'
+
+            configuration.mkdir()
+            (configuration / 'provider.toml').write_text('[provider]\n')
+
+            rendered['services']['provider']['volumes'] = [
+                {
+                    'type': 'bind',
+                    'source': str(configuration),
+                    'target': '/config',
+                    'read_only': True,
+                    'bind': {'create_host_path': False},
+                },
+            ]
+
             for role in ('hf-runner', 'chf-runner'):
                 rendered['services'][role]['volumes'] = [
                     {'type': 'volume', 'source': 'checkpoint', 'target': '/checkpoint', 'read_only': True},
@@ -86,8 +97,13 @@ class RuntimeImageAuthorityTests(unittest.TestCase):
                 )
 
             self.assertEqual(
-                b'--config\0/provider.toml\0--check-config\0',
+                b'--config\0/config/provider.toml\0--check-config\0',
                 (run / 'inputs/provider.application').read_bytes()
+            )
+
+            self.assertIn(
+                f'type=bind,src={configuration},dst=/config,readonly'.encode(),
+                (run / 'inputs/provider.grants').read_bytes(),
             )
 
             for role in ('hf-runner', 'chf-runner'):
@@ -115,7 +131,6 @@ class RuntimeImageAuthorityTests(unittest.TestCase):
                 images[index]["labels"][label] = value
 
                 self.admit(images, RuntimeError)
-
 
         for (field, value) in (("os", "windows"), ("architecture", "arm64")):
             with self.subTest(field=field):
