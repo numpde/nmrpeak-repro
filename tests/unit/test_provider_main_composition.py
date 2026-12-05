@@ -21,9 +21,21 @@ from nmrpeak_provider.provider_config import ProcessPolicy, decode_provider_conf
 class ProviderMainCompositionTests(unittest.TestCase):
     def test_interpretation_refusal_is_handed_off_before_the_next_job_is_processed(self) -> None:
         """A signed TLS service accepts one durable refusal before the next START."""
+        self._run_two_job_failure_scenario("model_report")
+
+    def test_endpoint_exhaustion_is_durably_reported_before_the_next_job(self) -> None:
+        """Actual model-service refusals settle without consuming the next Job."""
+        self._run_two_job_failure_scenario("endpoints_exhausted")
+
+    def test_interpretation_deadline_is_durably_reported_before_the_next_job(self) -> None:
+        """Held TLS exchanges exhaust the real budget before any science starts."""
+        self._run_two_job_failure_scenario("model_deadline")
+
+    def _run_two_job_failure_scenario(self, failure_mode: str) -> None:
         import asyncio
         from base64 import b64encode
         from contextlib import AsyncExitStack
+        from dataclasses import replace
         from functools import partial
         import json
         from tempfile import TemporaryDirectory
@@ -38,6 +50,8 @@ class ProviderMainCompositionTests(unittest.TestCase):
         from provider_core.attempt_record import TerminalOperation
         from provider_core.delivery_client import DeliveryEndpoint
         from provider_core.delivery_store import DeliveryQueue, QueueLimits
+        from provider_core.chat_errors import ChatFailed
+        from provider_core.diagnostic_reporting import capture_diagnostic
         from provider_core.shared_delivery_client import SharedDeliveryClient
         from provider_core.shared_delivery_ipc import SharedDeliveryInbox, SharedDeliverySocket
         from provider_core.transport import HttpTransport
@@ -49,6 +63,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
         from tests.fakes.shared_api import SharedApi
         from tests.fakes.interpreter_values import HF_VALUE
         from tests.integration.test_interpreter_endpoint_fallback import _completion
+        from nmr_diagnostics import project
 
         async def scenario():
             lane = provider_main.HF_LIFECYCLE_LANE
@@ -117,7 +132,15 @@ class ProviderMainCompositionTests(unittest.TestCase):
                         response = api.response(wire)
 
                         if wire.url.path.endswith("/execution-attempts/start"):
-                            events.append(("start", json.loads(wire.content)["job_ref"]))
+                            started_job = json.loads(wire.content)["job_ref"]
+
+                            if started_job == "job:next":
+                                first_owner = created_sessions[0]._interpretation
+
+                                self.assertTrue(first_owner._shared.retirement_confirmed)
+                                self.assertTrue(first_owner._run_task.done())
+
+                            events.append(("start", started_job))
 
                         return reply(response, headers=(("cache-control", "no-store"), ("nmr-api-topology", "web")))
 
@@ -150,8 +173,8 @@ class ProviderMainCompositionTests(unittest.TestCase):
                     owners.callback(queue.close)
                     explanation = "The source may be incomplete."
 
-                    primary = LoopbackHTTP(
-                        [
+                    if failure_mode == "model_report":
+                        primary_script = [
                             reply(
                                 _completion(
                                     None,
@@ -160,10 +183,8 @@ class ProviderMainCompositionTests(unittest.TestCase):
                                 )
                             )
                         ]
-                    )
 
-                    successor = LoopbackHTTP(
-                        [
+                        successor_script = [
                             reply(
                                 _completion(
                                     None,
@@ -173,7 +194,19 @@ class ProviderMainCompositionTests(unittest.TestCase):
                             ),
                             reply(_completion(HF_VALUE)),
                         ]
-                    )
+                    elif failure_mode == "endpoints_exhausted":
+                        unavailable = reply({"error": {"message": "PRIVATE_ENDPOINT_BODY"}}, status=503)
+                        primary_script = [unavailable, unavailable]
+                        successor_script = [unavailable, unavailable]
+                    elif failure_mode == "model_deadline":
+                        held_reply = Reply(wait_for=asyncio.Event())
+                        primary_script = [held_reply]
+                        successor_script = [held_reply]
+                    else:
+                        self.fail(f"Unsupported failure scenario: {failure_mode}")
+
+                    primary = LoopbackHTTP(primary_script)
+                    successor = LoopbackHTTP(successor_script)
 
                     owners.push_async_callback(primary.close)
                     owners.push_async_callback(successor.close)
@@ -186,7 +219,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
                             ("primary", primary, "synthetic-primary-key"),
                             ("successor", successor, "synthetic-successor-key"),
                         ),
-                        timeout_seconds=5,
+                        timeout_seconds=1.5 if failure_mode == "model_deadline" else 5,
                     )
 
                     def accepted(item):
@@ -209,8 +242,15 @@ class ProviderMainCompositionTests(unittest.TestCase):
 
                             for surface in (message, canonical_json_bytes(diagnostic).decode()):
                                 self.assertIn("input_interpretation", surface)
-                                self.assertIn("Interpreter reported", surface)
-                                self.assertIn(explanation, surface)
+
+                                if failure_mode == "model_report":
+                                    self.assertIn("Interpreter reported", surface)
+                                    self.assertIn(explanation, surface)
+                                else:
+                                    self.assertIn("endpoints_exhausted", surface)
+                                    self.assertNotIn(explanation, surface)
+                                    self.assertNotIn("PRIVATE_ENDPOINT_BODY", surface)
+
                                 self.assertNotIn("synthetic-primary-key", surface)
                                 self.assertNotIn("synthetic-successor-key", surface)
                                 self.assertNotIn("Private fixture reasoning.", surface)
@@ -275,6 +315,21 @@ class ProviderMainCompositionTests(unittest.TestCase):
                         load_reporting=ReportingSettings,
                     )
 
+                    # Observe actual production Sessions without replacing their
+                    # preparation, results, or original retirement operations.
+                    created_sessions = []
+
+                    create_session = offering.new_session
+
+                    def observe_session() -> provider_main.NmrpeakAnalysisSession:
+                        session = create_session()
+
+                        created_sessions.append(session)
+
+                        return session
+
+                    offering = replace(offering, new_session=observe_session)
+
                     service = provider_main._new_job_service(
                         startup,
                         (offering,),
@@ -300,14 +355,47 @@ class ProviderMainCompositionTests(unittest.TestCase):
                     self.assertLess(events.index(("local_accept", "job:refusal")), events.index(("start", "job:next")))
 
                     self.assertEqual(2, len({item[1] for item in receipts}))
-                    self.assertEqual(1, len(primary.requests))
-                    self.assertEqual(2, len(successor.requests))
-                    initial_successor = json.loads(successor.requests[0].content)
-                    history_read = json.loads(successor.requests[1].content)
+                    self.assertEqual(2, len(created_sessions))
+                    first_interpretation = created_sessions[0]._interpretation
 
-                    self.assertNotIn(explanation, json.dumps(initial_successor))
-                    self.assertIn("unverified_interpretation_problem", json.dumps(initial_successor))
-                    self.assertIn(explanation, json.dumps(history_read))
+                    self.assertTrue(first_interpretation._shared.retirement_confirmed)
+                    self.assertTrue(first_interpretation._run_task.done())
+                    self.assertIsNone(created_sessions[1]._interpretation._shared)
+
+                    if failure_mode == "model_report":
+                        self.assertEqual(1, len(primary.requests))
+                        self.assertEqual(2, len(successor.requests))
+                        initial_successor = json.loads(successor.requests[0].content)
+                        history_read = json.loads(successor.requests[1].content)
+
+                        self.assertNotIn(explanation, json.dumps(initial_successor))
+                        self.assertIn("unverified_interpretation_problem", json.dumps(initial_successor))
+                        self.assertIn(explanation, json.dumps(history_read))
+                    elif failure_mode == "endpoints_exhausted":
+                        self.assertEqual(2, len(primary.requests))
+                        self.assertEqual(2, len(successor.requests))
+
+                        http_failures = [
+                            (visit, cause)
+                            for (visit, cause) in first_interpretation._shared.failures
+                            if isinstance(cause, ChatFailed) and (cause.response is not None)
+                        ]
+
+                        self.assertEqual({1, 2}, {visit for (visit, _cause) in http_failures})
+                        self.assertEqual({503}, {cause.response.status for (_visit, cause) in http_failures})
+                    else:
+                        self.assertTrue(primary.request_seen.is_set())
+                        self.assertTrue(successor.request_seen.is_set())
+
+                        retained = capture_diagnostic(
+                            first_interpretation._shared.last_failure,
+                            diagnostic_secrets=configured.diagnostic_secrets,
+                        )
+
+                        view = project(retained, allowed=frozenset({Sensitivity.PUBLIC}), origins=frozenset())
+
+                        self.assertIn("TimeoutError", {node["error_type"] for node in view["nodes"]})
+
                     self.assertEqual(2, len(api.started))
                     self.assertTrue(api_peer.requests)
 
@@ -367,12 +455,24 @@ class ProviderMainCompositionTests(unittest.TestCase):
 
                     for surface in (message, canonical_json_bytes(diagnostic).decode()):
                         self.assertIn("input_interpretation", surface)
-                        self.assertIn(explanation, surface)
+
+                        if failure_mode == "model_report":
+                            self.assertIn(explanation, surface)
+                        else:
+                            self.assertIn("endpoints_exhausted", surface)
+                            self.assertNotIn("PRIVATE_ENDPOINT_BODY", surface)
+
                         self.assertNotIn("synthetic-primary-key", surface)
                         self.assertNotIn("synthetic-successor-key", surface)
                         self.assertNotIn("BEGIN PRIVATE KEY", surface)
 
-                    self.assertIn("ModelReportedInterpretationProblem", canonical_json_bytes(diagnostic).decode())
+                    expected_cause = (
+                        "ModelReportedInterpretationProblem"
+                        if failure_mode == "model_report"
+                        else "InterpreterUnavailable"
+                    )
+
+                    self.assertIn(expected_cause, canonical_json_bytes(diagnostic).decode())
 
         asyncio.run(scenario())
 
