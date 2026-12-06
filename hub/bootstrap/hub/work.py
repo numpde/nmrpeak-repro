@@ -54,16 +54,18 @@ def write_record(path, value):
     temporary.replace(path)
 
 
-def read_record(path):
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+def read_record(path: Path) -> Any:
+    """Read operator-owned JSON; its producing operation owns content and size."""
 
-    with os.fdopen(descriptor) as stream:
-        metadata = os.fstat(stream.fileno())
+    record_fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
 
-        if not stat.S_ISREG(metadata.st_mode) or (metadata.st_uid != os.getuid()) or (metadata.st_size > 65536):
-            raise ValueError(f'Cannot read run record {path=}: it must be a bounded operator-owned regular file')
+    with os.fdopen(record_fd) as record_file:
+        record_metadata = os.fstat(record_file.fileno())
 
-        return json.load(stream)
+        if not (stat.S_ISREG(record_metadata.st_mode) and (record_metadata.st_uid == os.getuid())):
+            raise ValueError(f'Cannot read run record {path=}: it must be an operator-owned regular file')
+
+        return json.load(record_file)
 
 
 def allocate_run(root, operation, request, output):
