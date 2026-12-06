@@ -9,7 +9,7 @@ x-build: &build
   platforms: [linux/amd64]
   network: none
 
-services:
+x-build-targets: &build-targets
   provider:
     image: numpde/nmrpeak-provider:local
     build:
@@ -78,3 +78,6 @@ services:
       groups: [benchmark-cu128]
       os-packages: ../families/nmrpeak/os-packages.lock
       resolver: ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
+
+# Compose validates this same target map; the extension retains metadata in JSON.
+services: *build-targets

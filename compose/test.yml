@@ -38,7 +38,7 @@ x-test: &test
       bind: {create_host_path: false}
   entrypoint: [python, -P, /shared-test-suite.py]
 
-services:
+x-test-suites: &test-suites
   all:
     <<: *test
     command: [/workspace/tests, --top-level, /workspace, --pattern, "${TEST_PATTERN:-test*.py}", --workers, "${TEST_WORKERS:-4}"]
@@ -57,3 +57,6 @@ services:
   model-behavior-fixtures:
     <<: *test
     command: [/workspace/tests/model_behavior, --top-level, /workspace, --pattern, "${TEST_PATTERN:-test*.py}", --workers, "${TEST_WORKERS:-4}"]
+
+# Normalize runtime grants from the same suites while retaining their metadata.
+services: *test-suites
