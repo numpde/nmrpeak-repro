@@ -1,14 +1,5 @@
 containers/provider/Dockerfile
 containers/provider/Dockerfile.dockerignore
-dependencies/provider-core-api.lock
-dependencies/provider-core-source.txt
-make/bootstrap/acquisition/acquisition_tool/installer/requirements/installer-release.json
-make/bootstrap/acquisition/acquisition_tool/installer/tools/adapters/__init__.py
-make/bootstrap/acquisition/acquisition_tool/installer/tools/adapters/pip_install.py
-make/bootstrap/acquisition/acquisition_tool/installer/tools/container_guard.py
-make/bootstrap/acquisition/acquisition_tool/installer/tools/installer.py
-make/bootstrap/acquisition/acquisition_tool/installer/wheels/pip-26.2.2-py3-none-any.whl
-make/bootstrap/acquisition/type_requirements.py
 nmrpeak_provider/__init__.py
 nmrpeak_provider/analysis_session.py
 nmrpeak_provider/canonical_json.py
@@ -54,4 +45,3 @@ nmrpeak_provider/scientific_execution.py
 nmrpeak_provider/scientific_state.py
 nmrpeak_provider/text_provenance.py
 pyproject.toml
-requirements.lock

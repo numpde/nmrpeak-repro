@@ -7,8 +7,8 @@ from pathlib import Path
 import signal
 import time
 
-from make.bootstrap.acquisition.tools.deployment import service_probe
-from make.bootstrap.acquisition.tools.work import read_record, write_record
+from hub.deployment import service_probe
+from hub.work import read_record, write_record
 from repository_checks.checkpoint import checkpoint_volume_name
 from repository_checks.chf_checkpoint import CHF_CHECKPOINT_SPEC
 from repository_checks.hf_checkpoint import HF_CHECKPOINT_SPEC

@@ -13,7 +13,7 @@ import stat
 import sys
 import zipfile
 
-from make.bootstrap.acquisition.acquisition_tool.context import open_regular_file
+from acquisition_tool.context import open_regular_file
 
 from nmrpeak_provider.canonical_json import (
     CanonicalJsonError,

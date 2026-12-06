@@ -39,10 +39,7 @@ class NmrpeakWeightsTests(unittest.TestCase):
     def test_publisher_facts_reach_the_actual_shared_resumable_owner(self) -> None:
         artifact_pool = self.repository_root / 'pool'
 
-        with patch(
-            'make.bootstrap.acquisition.acquisition_tool.adapters.public_release.fetch_sized_artifact',
-            autospec=True
-        ) as transfer:
+        with patch('acquisition_tool.adapters.public_release.fetch_sized_artifact', autospec=True) as transfer:
             fetch_weights(self.repository_root, artifact_pool)
 
         transfer.assert_called_once_with(

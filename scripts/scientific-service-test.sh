@@ -3,8 +3,8 @@
 # clients, workers, captured logs and final retirement under caller cancellation.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-export PYTHONPATH=$root
-shared=$root/make/bootstrap/acquisition/tools
+export PYTHONPATH=$root:${HUB_RELEASE_ROOT:?Run through make}
+shared=${HUB_RELEASE_ROOT:?Run through make}/tools
 source "$shared/container_operation.sh"
 operation_begin --exclusive "$root" scientific-service scientific-service result.json
 run=$operation_record_run
@@ -19,7 +19,7 @@ science_deadline=$((SECONDS + 600))
 
 for role in provider hf-runner chf-runner; do
     operation_call --controller "select $role scientific build output" 30 stdio \
-        python3 -I -S -B "$shared/image_build.py" selected-image "$root" "$role" "$NMR_SELECTED_DOCKER_ENDPOINT" > "$run/inputs/$role.id"
+        python3 -I -S -B "$shared/../hub/image_build.py" selected-image "$root" "$role" "$NMR_SELECTED_DOCKER_ENDPOINT" > "$run/inputs/$role.id"
     read -r image < "$run/inputs/$role.id"
     operation_metadata "$run/inputs/$role.image.json" image inspect --format \
         '{"id":{{json .Id}},"user":{{json (index .Config "User")}},"labels":{{json (index .Config "Labels")}},"os":{{json .Os}},"architecture":{{json .Architecture}}}' "$image"

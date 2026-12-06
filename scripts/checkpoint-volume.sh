@@ -10,8 +10,8 @@ checkpoint_run() {
     local -a create_arguments=() worker_options=() worker_grants=() worker_application=()
     root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
     endpoint=${NMR_SELECTED_DOCKER_ENDPOINT:?Select the engine through Make}
-    export PYTHONPATH=$root
-    source "$root/make/bootstrap/acquisition/tools/container_operation.sh"
+    export PYTHONPATH=$root:${HUB_RELEASE_ROOT:?Run through make}
+    source "${HUB_RELEASE_ROOT:?Run through make}/tools/container_operation.sh"
     operation_begin "$root" "checkpoint-$checkpoint_action" "$selection" checkpoint.json
     run=$operation_record_run
     source "$operation_tools/test.sh"
@@ -87,14 +87,14 @@ checkpoint_run() {
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-    export PYTHONPATH=$root
+    export PYTHONPATH=$root:${HUB_RELEASE_ROOT:?Run through make}
     case ${1-} in
         import) [[ $# == 4 ]]; checkpoint_action=import; selection=$2; release_or_confirmation=$3; archive=$4 ;;
         recover) [[ $# == 3 ]]; checkpoint_action=recover; selection=$2; release_or_confirmation=$3; archive= ;;
         *) printf '%s\n' 'Use checkpoint import RUNNER RELEASE ARCHIVE or recover VOLUME CONFIRM.' >&2; exit 2 ;;
     esac
     volume_name=$(python3 -B -m make.checkpoint key "$checkpoint_action" "$root" "$selection" "$release_or_confirmation")
-    exec python3 -I -S -B "$root/make/bootstrap/acquisition/tools/work.py" resource-lease \
+    exec python3 -I -S -B "${HUB_RELEASE_ROOT:?Run through make}/hub/work.py" resource-lease \
         "${NMR_SELECTED_DOCKER_ENDPOINT:?Select the engine through Make}" "volume:$volume_name" -- \
         bash -c 'source "$1"; shift; checkpoint_run "$@"' bash "$root/scripts/checkpoint-volume.sh" \
         "$checkpoint_action" "$selection" "$release_or_confirmation" "$archive" "$volume_name"

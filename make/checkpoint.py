@@ -6,9 +6,9 @@ from pathlib import Path
 import secrets
 import sys
 
-from make.bootstrap.acquisition.acquisition_tool.context import materialize_git, read_regular_file
-from make.bootstrap.acquisition.tools.deployment import service_probe, write_argv
-from make.bootstrap.acquisition.tools.work import read_record, write_record
+from acquisition_tool.context import materialize_git, read_regular_file
+from hub.deployment import service_probe, write_argv
+from hub.work import read_record, write_record
 
 from repository_checks.checkpoint import (
     IMPORTER_SCRIPT,

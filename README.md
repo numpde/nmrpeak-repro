@@ -243,8 +243,10 @@ same new lifetime volume. It does not migrate, replay or delete old obligations.
 See note 035 for that deferred handoff.
 
 Host operation records, output suggestions and cleanup use the verified archive
-selected by [make/bootstrap/release.json](make/bootstrap/release.json). The existing
-daily cleanup timer invokes that archived owner; runtime SDK locks are separate.
+selected by [hub/release.json](hub/release.json). The existing
+daily cleanup timer follows that pin through the cold bootstrap. Run
+`make hub/setup` to install it and `make hub/verify` to verify it. Runtime SDK
+locks are separate.
 
 Interpreter startup uses the released SDK's endpoint reader and
 `InterpreterSettings.from_config`. It admits one to four filename-ordered TOML

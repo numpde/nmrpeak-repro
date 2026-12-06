@@ -24,7 +24,7 @@ x-test: &test
     GIT_CONFIG_VALUE_2: /workspace/unicore-upstream
     PROVIDER_CORE_IN_CONTAINER: "1"
     PYTHONHASHSEED: "0"
-    PYTHONPATH: /workspace
+    PYTHONPATH: /workspace:/bootstrap
     PYTHONSAFEPATH: "1"
     PYTHONDONTWRITEBYTECODE: "1"
     PYTHONUNBUFFERED: "1"
@@ -34,6 +34,16 @@ x-test: &test
     - type: bind
       source: ${TEST_CHECKOUT:?capture test source}
       target: /workspace
+      read_only: true
+      bind: {create_host_path: false}
+    - type: bind
+      source: ${TEST_HUB:?capture selected hub}/hub
+      target: /bootstrap/hub
+      read_only: true
+      bind: {create_host_path: false}
+    - type: bind
+      source: ${TEST_HUB:?capture selected hub}/acquisition_tool
+      target: /bootstrap/acquisition_tool
       read_only: true
       bind: {create_host_path: false}
   entrypoint: [python, -P, /shared-test-suite.py]

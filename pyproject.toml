@@ -20,6 +20,13 @@ include = ["nmrpeak_provider"]
 [tool.setuptools.package-data]
 nmrpeak_provider = ["prompts/*.md", "policies/*.toml"]
 
+[tool.wheelhouse]
+index = "https://pypi.org/simple"
+
+[tool.wheelhouse.sources.provider-core]
+wheel = "https://github.com/numpde/nmr-provider-tools/releases/download/v0.15.10/provider_core-0.15.10-py3-none-any.whl"
+sha256 = "c5522592ff24f450b713dbf787eb9b51c2c4b479631ec036e84eb921f019d847"
+
 [tool.wheelhouse.sources.nmr-diagnostics]
 wheel = "https://github.com/numpde/nmr-provider-tools/releases/download/nmr-diagnostics-v0.1.2/nmr_diagnostics-0.1.2-py3-none-any.whl"
 sha256 = "b8fb792ecc5f22f5324192a6ba30bacaeaa4ebdffbc27e777914ae3fe23035be"

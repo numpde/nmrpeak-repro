@@ -14,8 +14,8 @@ case $operation in
     *) printf '%s\n' 'Use release write, check, or install with its archive and declaration.' >&2; exit 2 ;;
 esac
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-export PYTHONPATH=$root
-source "$root/make/bootstrap/acquisition/tools/container_operation.sh"
+export PYTHONPATH=$root:${HUB_RELEASE_ROOT:?Run through make}
+source "${HUB_RELEASE_ROOT:?Run through make}/tools/container_operation.sh"
 lease=()
 if [[ $operation == install ]]; then lease=(--exclusive); fi
 operation_begin --host "${lease[@]}" "$root" "checkpoint-release-$operation" "$runner/$release" release.json

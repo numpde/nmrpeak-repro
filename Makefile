@@ -1,7 +1,7 @@
 REPOSITORY_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 PYTHON ?= python3
 
-include make/bootstrap/acquisition/tools/provider.mk
+include $(REPOSITORY_ROOT)/hub/bootstrap/tools/hub.mk
 
 override export REPRO_EXPLICIT_INPUTS := $(strip $(REPRO_EXPLICIT_INPUTS) $(foreach name,RUNNER RELEASE ARCHIVE DECLARATION VOLUME CONFIRM CAMPAIGN BASELINE,$(if $(filter command line,$(origin $(name))),$(name))))
 override export REPRO_RUNNER := $(value RUNNER)
@@ -32,7 +32,7 @@ help:
 	@printf '%s\n' \
 		'NMRPeak provider' \
 		'' \
-		'Shared package, build, test, deployment, retirement and cleanup commands are provided by provider.mk.' \
+		'Shared package, build, test, deployment, retirement and cleanup commands are provided by hub.mk.' \
 		'  make packages/prepare|lock|stage|apply|acquire|check PROFILE=<target> WHEELHOUSE=<path> DOCKER_CONTEXT=<name>' \
 		'  make build PROFILE=<provider|hf-runner|chf-runner|test-runner|benchmark> WHEELHOUSE=<path> DOCKER_CONTEXT=<name>' \
 		'  make test PROFILE=<target> TEST_SUITE=<service> DOCKER_CONTEXT=<name>' \
@@ -73,13 +73,13 @@ benchmark/verify:
 
 release/write release/check release/install:
 	@source "$(provider_tools)/operator.sh" "$(REPOSITORY_ROOT)"; \
-		runners=$$($(PYTHON) -I -S -B -m make.checkpoint runners); runner=$$(choose RUNNER "$$runners"); \
+		runners=$$($(PYTHON) -P -S -B -m make.checkpoint runners); runner=$$(choose RUNNER "$$runners"); \
 		release=$$(choose RELEASE); archive=$$(choose ARCHIVE); operation='$(@F)'; \
 		if [[ $$operation == check || $$operation == install ]]; then declaration=$$(choose DECLARATION); else declaration=; fi; \
 		exec bash "$(REPOSITORY_ROOT)/scripts/checkpoint-release.sh" "$$operation" "$$runner" "$$release" "$$archive" "$$declaration"
 
 checkpoint/import:
-	@$(provider_inputs); runners=$$($(PYTHON) -I -S -B -m make.checkpoint runners); \
+	@$(provider_inputs); runners=$$($(PYTHON) -P -S -B -m make.checkpoint runners); \
 		runner=$$(choose RUNNER "$$runners"); release=$$(choose RELEASE); archive=$$(choose ARCHIVE); \
 		exec bash "$(REPOSITORY_ROOT)/scripts/checkpoint-volume.sh" import "$$runner" "$$release" "$$archive"
 

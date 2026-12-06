@@ -10,7 +10,7 @@ import re
 from typing import Any
 import zipfile
 
-from make.bootstrap.acquisition.acquisition_tool.context import open_regular_file, read_regular_file
+from acquisition_tool.context import open_regular_file, read_regular_file
 from nmrpeak_provider.canonical_json import canonical_json_bytes
 
 from repository_checks.checkpoint_release import (

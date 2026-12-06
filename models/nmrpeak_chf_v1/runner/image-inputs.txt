@@ -1,21 +1,11 @@
-dependencies/provider-core-native.lock
-dependencies/provider-core-source.txt
 families/nmrpeak/bart-base/config.json
 families/nmrpeak/bart-base/source.json
 families/nmrpeak/checkpoint_file.py
 families/nmrpeak/runner_runtime.py
 families/nmrpeak/source-closure.paths
 families/nmrpeak/source-closure.sha256
-families/nmrpeak/targets/cpu-x86_64/requirements.lock
 families/nmrpeak/unicore-closure.paths
 families/nmrpeak/unicore-closure.sha256
-make/bootstrap/acquisition/acquisition_tool/installer/requirements/installer-release.json
-make/bootstrap/acquisition/acquisition_tool/installer/tools/adapters/__init__.py
-make/bootstrap/acquisition/acquisition_tool/installer/tools/adapters/pip_install.py
-make/bootstrap/acquisition/acquisition_tool/installer/tools/container_guard.py
-make/bootstrap/acquisition/acquisition_tool/installer/tools/installer.py
-make/bootstrap/acquisition/acquisition_tool/installer/wheels/pip-26.2.2-py3-none-any.whl
-make/bootstrap/acquisition/type_requirements.py
 models/nmrpeak_chf_v1/releases/nmrpeak-zenodo-19122815-chf.json
 models/nmrpeak_chf_v1/runner/Dockerfile.runner
 models/nmrpeak_chf_v1/runner/Dockerfile.runner.dockerignore
@@ -39,4 +29,3 @@ nmrpeak_provider/product_input.py
 nmrpeak_provider/product_result.py
 nmrpeak_provider/scientific_state.py
 repository_checks/nmrpeak_source.py
-requirements-native.lock

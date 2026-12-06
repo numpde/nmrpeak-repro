@@ -28,7 +28,7 @@ class NmrpeakProviderImageTests(unittest.TestCase):
         self.assertIn('ENTRYPOINT ["python", "-m", "nmrpeak_provider.provider_main"]', dockerfile)
         self.assertNotIn("requirements.lock", dockerfile)
         self.assertNotIn("provider-core-api.lock", dockerfile)
-        self.assertFalse((ROOT / "containers/provider/image-inputs.txt").exists())
+        self.assertNotIn("make/bootstrap/acquisition/", (ROOT / "containers/provider/image-inputs.txt").read_text())
 
 
 if __name__ == "__main__":

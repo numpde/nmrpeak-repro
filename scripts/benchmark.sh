@@ -3,9 +3,9 @@ set -euo pipefail
 umask 077
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-shared=$root/make/bootstrap/acquisition/tools
+shared=${HUB_RELEASE_ROOT:?Run through make}/tools
 source "$shared/container_operation.sh"
-benchmark_python=(env -i PATH=/usr/bin:/bin PYTHONPATH="$root" \
+benchmark_python=(env -i PATH=/usr/bin:/bin PYTHONPATH="$root:${HUB_RELEASE_ROOT:?Run through make}" \
     PYTHONDONTWRITEBYTECODE=1 python3 -B -m benchmark_tools.operation)
 
 read -r -a selected_lanes <<< "${NMRPEAK_BENCHMARK_MODELS:-hf chf}"
@@ -28,17 +28,17 @@ fi
 operation_begin --exclusive "$root" benchmark benchmark benchmark.json
 run=$operation_record_run
 endpoint=$NMR_SELECTED_DOCKER_ENDPOINT
-export PYTHONPATH=$root
+export PYTHONPATH=$root:${HUB_RELEASE_ROOT:?Run through make}
 
 operation_call --controller 'capture benchmark source' untimed stdio \
-    python3 -I -S -B "$shared/image_build.py" source \
+    python3 -I -S -B "$shared/../hub/image_build.py" source \
     "$root" "$run" benchmark_tools
 
 for profile in hf-runner chf-runner benchmark; do
     id_file=$run/inputs/$profile.image-id
     facts_file=$run/inputs/$profile.image.json
     operation_call --controller "select $profile image" untimed stdio \
-        python3 -I -S -B "$shared/image_build.py" selected-image \
+        python3 -I -S -B "$shared/../hub/image_build.py" selected-image \
         "$root" "$profile" "$endpoint" > "$id_file"
     image_id=$(< "$id_file")
     if [[ ! $image_id =~ ^sha256:[0-9a-f]{64}$ ]]; then

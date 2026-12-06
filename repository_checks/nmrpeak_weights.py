@@ -9,7 +9,7 @@ import re
 import sys
 from urllib.parse import parse_qs, urlsplit
 
-from make.bootstrap.acquisition.acquisition_tool.context import (
+from acquisition_tool.context import (
     open_regular_file,
     read_regular_file,
     resolve_context_path,
@@ -142,7 +142,7 @@ def check_weights(repository_root: Path) -> None:
 
 def fetch_weights(repository_root: Path, artifact_pool: Path) -> None:
     """Pass the actual publisher facts directly to the single shared byte owner."""
-    from make.bootstrap.acquisition.acquisition_tool.adapters.public_release import fetch_sized_artifact
+    from acquisition_tool.adapters.public_release import fetch_sized_artifact
 
     declaration = read_declaration(repository_root)
 
