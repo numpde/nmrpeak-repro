@@ -51,6 +51,11 @@ def write_report(directory: Path, manifest: dict) -> dict:
                     continue
 
                 event.update(run_id=run["id"], lane=run["lane"], device=run["device"], image_id=run["image_id"])
+
+                # Published experiments retain this captured build identity in their derived events.
+                if "image_input_id" in run:
+                    event["image_input_id"] = run["image_input_id"]
+
                 events.append(event)
 
         run["worker_complete"] = bool(events and (events[-1]["type"] == "complete") and (not run["event_errors"]))
