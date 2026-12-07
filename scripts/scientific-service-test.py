@@ -607,7 +607,7 @@ def project(run: Path, role: str) -> None:
     """Retain the declared role grants; the fixed Bash recipe supplies its peer namespace."""
     rendered = read_record(run / 'compose.json')
     anchor = read_record(run / 'inputs/volume-anchor.json')
-    aliases = {mount['Destination']: mount['Name'] for mount in anchor['Mounts']}
+    aliases = {mount['Destination']: mount['Name'] for mount in anchor['Mounts'] if mount['Type'] == 'volume'}
 
     volume_paths = {
         'fixture-state': '/fixture-state',
