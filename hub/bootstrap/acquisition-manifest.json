@@ -18,8 +18,8 @@
     },
     "acquisition_tool/context.py": {
       "mode": 420,
-      "sha256": "2e8a3f55639fdd0fab04d3ca24ece0a5ca46836970b6f71a85866ec3d5907539",
-      "size": 26752
+      "sha256": "0824f4bf4c97bb64f1a2f3daab8ccf0b675f61a8d65b59777bb58fe4ae25da78",
+      "size": 28176
     },
     "acquisition_tool/dns.py": {
       "mode": 420,
@@ -142,6 +142,6 @@
       "size": 5494
     }
   },
-  "release_version": "0.17.3",
-  "source_revision": "0972bb13867638c7d0a10cfbd011fc271ed4d0fe"
+  "release_version": "0.17.5",
+  "source_revision": "37100431cbbe01a61204ab6c8dd7e388c13874fb"
 }

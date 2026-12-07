@@ -3,8 +3,6 @@ FROM environment AS provider
 
 LABEL io.numpde.nmrpeak.provider.contract-id="nmr.provider.http.v1"
 
-ENV PROVIDER_CORE_IN_CONTAINER=1
-
 COPY nmrpeak_provider/ /usr/local/lib/python3.14/site-packages/nmrpeak_provider/
 RUN --network=none python -P -c \
         'import cryptography; import provider_core.controller; import nmrpeak_provider.provider_main' \
