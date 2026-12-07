@@ -1,0 +1,795 @@
+{
+  "inputs": {
+    "dependencies/provider-core-source.txt": "6c990e30a9b8b29b6938923ba9c3003c82d8f39267ceec194282b754cae07f0c",
+    "families/nmrpeak/targets/cpu-x86_64/pyproject.toml": "eaf037abfc27a8b8549c5b41112405b0343c1abb5fc503f20aa165ee22f104bd"
+  },
+  "metadata": {
+    "0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec": "8173da8700dd125e60c9caf7663d02ee3318851ee60d387b2b080f23a74a86a8",
+    "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3": "10898c620e8007c030e07fa5622b68358a43010025dfbd78a1cb797699de2bb4",
+    "2814a6e999d13464c4d679b788cc5d784eb5a4edfc638a31f10e9a11ab531ef8": "05975b1239f188bb418539f178ef68a693ea6824f20c30583a02eea94faf650a",
+    "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0": "8c384ba3e979480faae2859d3c5e6c1276dd2c3616e322e124d52c8cfc556f27",
+    "308f957cdeaf8abe4e5f2f124902ef405448af92c90f80e302a3b771c2e6116b": "878374d811bfa83c045c55eabbcaa09e646f426fd4777b5e7f716e4e2198fbc1",
+    "34276fd796040bf0993ab33a369aa572e6979c7aab225a88893667ad8eac8f7a": "89ce6362bb7be88558f4be99a98f5d1b4da93d19cd0323e5ee0bac05cf883dfb",
+    "387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7": "d139d2b2726f277fe22152598eb8ff622e31d723a5afe021308d50e6cbb62647",
+    "3c79630202e4152c6add678446984236efe4f57e84d8e892aab0637bab82e9fd": "e10ead93598aed51bdb28aa30ef64ee5d6ccc871e88741d220e504e979af4695",
+    "3dbbf9f6e4b592a2357b854608e980fe6390d131d7a82f011a377ef2ebef7aba": "c5fd6509906c5795fd6724d97bc1709d1f266b78aff92c0156d6cf5ad7c045e3",
+    "3ddfb1e8d0b540cb4ee9c53fc3dea3186f97711248fb94b4142a1b27178d8b4b": "f5004d54b5baea3cda2a03279cac670e196f6b05bab4d949a296af986269b8c7",
+    "3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8": "c3eb8984172bedc8e056655e1419351f4497374a91b7b709dbc4a1340f50e1e9",
+    "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274": "562042078c2752549f6d8a7c86dbc5dd708088a7be6d80672ec7b07100b72468",
+    "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8": "b05084ca1d50879865178d9fff9fabeab61bdfb1f361bfbde95421ffc8f9be46",
+    "48f0c8eac16145dfce371e9d2d7772854a4f591bcb56c9cf548accf531d54270": "4dc2b0a3fb27bcba8b091f98bccff4b94369d269c9768aeaecd0b99d970665d9",
+    "4f41d54107ff9a223dca80b53efe4fb654c67efaba7f47bada3ee9d50e05bd53": "e32294a35257e35245019c95891e1478d38e6c886acca42e0fcfa1e96033aecc",
+    "51b7eabb104f46c1c50b486520555715457ae833d5aee9ff6ae853d1130506ff": "ef1cc38a5ceceb768e2963515069bc1a6f539408fb0262443765caa8773e7123",
+    "525f6e28c485c769d1f07935b660c864de41c37fd716bfa64158ea646f7084bb": "0b9212a9deca8c02c7099d496f8263896afd607aeff37082e950bdb1466985ad",
+    "6f6aa07124b75a354ec22ec63a1c4667479aaf4e30cd930cb98e2afd191df76f": "832d7a1cfa5089e21c26989fb969c8ea2d57fba21f7f9b848a72e88a94c8af91",
+    "73191c47aaa79da394e8fee2dbc2ec827432cab56311122c9e47abf79e390f62": "5f23b0cfb71be0a44970eb5d3ad49ba3db52616d7a583d594697bd9ee1bf2065",
+    "7322ec6cc9fba9d49ab888bb82d67ac5625627aa168f0165139b17018df3fb8a": "fd895ec7522cd0bbab71ee4826442162f3f408a5f8d92e759f4ddf1be60dcf73",
+    "7be2662e9e826b9bba28afc0f843a123280d799a2ea44bb5d35ccec67905ae44": "bfaf7126025d4e55327f6d9497b754e469b5ce54224d46e6118150dd13598037",
+    "80aa065ffd378ff784822a6d7c3212f2d5f5e9c3589614b5c228b311fd3063ac": "bb843307a98b7bd2a7055f831cbfa2fe7c864716dea9d04c7a5c03e51f648b79",
+    "85cef7cff222d8644161529808465972e51340599459b8ac3ccbac5a854e0d30": "23289e19b76f1e01394227696e6af2b6cd1ce79e89731209bf9195148b18ed36",
+    "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67": "68c5548fb67c4132a13898d9b31ec50c6bea2abdd915d921f214355c3a6499c8",
+    "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f": "68f5a262767510638e9b1933b1493f2baadc9616fe1e696f62aedd59c8c0a37c",
+    "9656e4a53e54578ad10a434dc1f993330568cfee176dff07112b8785fb413106": "a301770d816e5ef5e2a262886115f1e6002637324f3bfe73f92378897dea8c63",
+    "9acb47f6afd73f60dc1df93bb801b472f05ff42fa6c84167d25cb206be1fbf4a": "3d0263bfe9ee4f23b244bdcaff73acbe7a1957ebf82743b6ae42693adc48d721",
+    "a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c": "44b66ea444b9c0d19ae94815d356bf047ae6b680c19268b5c265687cd6a81406",
+    "a8e9f292fcda89b324f2f5c91d13f1424a153e40fc2756f38ee23b15835ff300": "66767d76388ece15d49d50dafb655891ef5d868715e7128e7f7d737a70b353c4",
+    "b8fb792ecc5f22f5324192a6ba30bacaeaa4ebdffbc27e777914ae3fe23035be": "d67769c6119c766605659f67ee3c74bff8c7c01cc2dfc8f1a7a3fc46caa14249",
+    "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39": "7306933907768b0098784e56dfd678242f52383ff3e35c10a4c150539393d6ec",
+    "c458b6d084f9b935061bc36216e8a69a7e293a2f1e68bf956dcd9e6cbcd143f5": "03c3b415ed38d09faedc49360e930769b40c58f68585e6de00e2e4916a858d34",
+    "c5522592ff24f450b713dbf787eb9b51c2c4b479631ec036e84eb921f019d847": "35327c56031f0b6a95fd38778acdb76433e400e4f1930b2c50f835df4fbe8b25",
+    "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2": "24939b84ead30ff4581918c8d5a95aafd377f6a8afc61f30ea18358a8786bfa4",
+    "cd8b60b5641b45c67bbf73c64c843235fc2d8a480c87389f52f5dbee893b86be": "09b19e721560cd12246402d44e53c1ede5194b8398ef60822f02cab86ccf8d1f",
+    "d20fa53ee744502fa4c69818a720b05ca0d37abd055d4f6e66cae155114bc691": "b3c7f4b3f77d06f86a42aab7d0facef7b661ca3c22967bfcc396917d935dd335",
+    "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c": "70fdb89fc4d4a9a043bf7372b8972bcc883fddff34ab55e9cf80d73875384763",
+    "df28f3849665faba4af5106f0db4510323277c4bb595055340544f7e59d06458": "08f7874d9982cac2c0f81f176cecbd29f90eb1d2e5ef542b33cf667a17694993",
+    "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5": "b756c2fbfd5be05ac5bdb0ebca61f55618f30f633ed92d88a5687429313a7595",
+    "e19497936105dcd8dabc8d1bd5a310e2f4ab4780486e841fcf42e03c2e8cd509": "ca15c176ffc04cdf30aae4e004e9d79315fafa50a410d428e2d01911499c42be",
+    "e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0": "ffcf42a343af6ffc54ff9cc4c09cf9638cd73b131370f395abd11b630186c90c",
+    "e439ab450c93455feb0218532ded3e946ec7a9b5f459069f122cfa44b89229f6": "40450acd747b288a5db999c435e1e921ffee0a38c7884a80cd46934c8004568f",
+    "e658af3757f9e26a9d25dd2aff38335acd92bc9104f890a894b2c1ba28311b03": "4d20d16f6004b1d7f9b01a96f4d3eb462c0c2a8413d9aa878effe50a21535929",
+    "e91c2b1cbeae768c98752e67e717e283d68dae45717b41f2d91eaee648e37b7d": "dba7fdfe24e302f46bae562f55d66cc367c0618abae9894a1ebec93dc8f0e511",
+    "ece8c00a69cf01b45d0b1dedabb469c90d8caf996d4fda40f147627a122849a4": "f2ca34052d720622d300023472ef8ae94fe5b57d69acbb28a8667f6dd0e13497",
+    "ee67acbbf05014ea6c763beb097e03cd629961c8a632075eeb34247120abcb4b": "40ee953dc7ca155840b639a1881ff84578075187fce0ac20eeda55a7fa0d9a90",
+    "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0": "614985b278f601b8ef863f82783b991cc3ada4b89f592eb71c7c48c5f2ef2298",
+    "f1d62fb172db35c6478c9323da34ff37d1f3d37d7d44337a9d94ba8c583e5730": "bb1956097beb504f190f8ea20c859b5dfea567679a247ce252d7813dd73f361d",
+    "f201190ce528bf6e6ce564dae56bc235358df83099a55a9ec3f5f9c2e97d50d6": "c5d9f064b23557ccc5289aa36a0d3f1f0a668ab45eff54aeb6ce4b104ef96c6b",
+    "fd6f3f93c9a0a7cc2788ee63fb763353d4bd2e89b0751bc78fcf7dda00bea774": "645be7b8d55e91534f991d144dc9e279581ea8dbea1a8c5b0be14e529d01e345",
+    "fed5527c4cf10f16c6d0b6bee1f89958bccb0ad2522c8cadc2efd318bcd545f5": "635b660beb094f45197a19e805e4c619ac1bdb725d33e4b2b2685c300cc9615e"
+  },
+  "requested-groups": [],
+  "resolution": {
+    "created-by": "uv",
+    "lock-version": "1.0",
+    "packages": [
+      {
+        "index": "https://pypi.org/simple",
+        "name": "annotated-types",
+        "version": "0.8.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0"
+            },
+            "name": "annotated_types-0.8.0-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "certifi",
+        "version": "2026.10.18",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "73191c47aaa79da394e8fee2dbc2ec827432cab56311122c9e47abf79e390f62"
+            },
+            "name": "certifi-2026.10.18-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/08/ba/95dd616042484f7c83a06974388b37b837732740ee70bc5dc715b5fcd55a/certifi-2026.10.18-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "charset-normalizer",
+        "version": "3.5.2",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "34276fd796040bf0993ab33a369aa572e6979c7aab225a88893667ad8eac8f7a"
+            },
+            "name": "charset_normalizer-3.5.2-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/18/24/bad3ac4271589df29cf5ce2f5ae490518a5739358052bd0d61209e6fea54/charset_normalizer-3.5.2-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "cloudpickle",
+        "version": "3.1.2",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "9acb47f6afd73f60dc1df93bb801b472f05ff42fa6c84167d25cb206be1fbf4a"
+            },
+            "name": "cloudpickle-3.1.2-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/88/39/799be3f2f0f38cc727ee3b4f1445fe6d5e4133064ec2e4115069418a5bb6/cloudpickle-3.1.2-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "contourpy",
+        "version": "1.4.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "e439ab450c93455feb0218532ded3e946ec7a9b5f459069f122cfa44b89229f6"
+            },
+            "name": "contourpy-1.4.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/cf/8c/9677dad226e5aaac5b823d5b09d881ebc32ff1648af417597649841e516c/contourpy-1.4.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "cycler",
+        "version": "0.12.1",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "85cef7cff222d8644161529808465972e51340599459b8ac3ccbac5a854e0d30"
+            },
+            "name": "cycler-0.12.1-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/e7/05/c19819d5e3d95294a6f5947fb9b9629efb316b96de511b418c53d245aae6/cycler-0.12.1-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "filelock",
+        "version": "4.2.1",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "7be2662e9e826b9bba28afc0f843a123280d799a2ea44bb5d35ccec67905ae44"
+            },
+            "name": "filelock-4.2.1-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/28/00/db89d339bc4ecdc8087fa7b8607ba22ffc27bf96286f340c9620bea428b3/filelock-4.2.1-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "fonttools",
+        "version": "4.63.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "308f957cdeaf8abe4e5f2f124902ef405448af92c90f80e302a3b771c2e6116b"
+            },
+            "name": "fonttools-4.63.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/36/e1/a8933a72c45a87177fbde2696e0d0755c8c9062f8c077a961c6215fa27b1/fonttools-4.63.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "fsspec",
+        "version": "2026.9.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f"
+            },
+            "name": "fsspec-2026.9.0-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/6c/c0/a98505f18594f1bce828bb159cec0fcf9860562f1a2c85913409fc8f3d9e/fsspec-2026.9.0-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "marker": "platform_machine == \"aarch64\" or platform_machine == \"amd64\" or platform_machine == \"arm64\" or platform_machine == \"x86_64\"",
+        "name": "hf-xet",
+        "version": "1.7.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "2814a6e999d13464c4d679b788cc5d784eb5a4edfc638a31f10e9a11ab531ef8"
+            },
+            "name": "hf_xet-1.7.0-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/a3/4c/2bf3b66c215d409655f28de1622393dde04c9461280d48c7924bb3b2decd/hf_xet-1.7.0-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "huggingface-hub",
+        "version": "0.36.2",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "48f0c8eac16145dfce371e9d2d7772854a4f591bcb56c9cf548accf531d54270"
+            },
+            "name": "huggingface_hub-0.36.2-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/a8/af/48ac8483240de756d2438c380746e7130d1c6f75802ef22f3c6d49982787/huggingface_hub-0.36.2-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "idna",
+        "version": "3.21",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7"
+            },
+            "name": "idna-3.21-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/1a/b2/3b613e8a32f9de30d202ae40031f4946248eb716797a3ecb4fc9d9610ef5/idna-3.21-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "jinja2",
+        "version": "3.1.6",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67"
+            },
+            "name": "jinja2-3.1.6-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "joblib",
+        "version": "1.6.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "3dbbf9f6e4b592a2357b854608e980fe6390d131d7a82f011a377ef2ebef7aba"
+            },
+            "name": "joblib-1.6.0-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/18/53/84099323c2ec4be98d935f63c033ac4151ee83836ca1050ede3b3aadf155/joblib-1.6.0-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "kiwisolver",
+        "version": "1.5.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "80aa065ffd378ff784822a6d7c3212f2d5f5e9c3589614b5c228b311fd3063ac"
+            },
+            "name": "kiwisolver-1.5.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/e7/f9/b06c934a6aa8bc91f566bd2a214fd04c30506c2d9e2b6b171953216a65b6/kiwisolver-1.5.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "lmdb",
+        "version": "1.7.5",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "f201190ce528bf6e6ce564dae56bc235358df83099a55a9ec3f5f9c2e97d50d6"
+            },
+            "name": "lmdb-1.7.5-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/28/5a/ff0cb35519e991dd1737e45d50e16e356b49c4c6d5de3f8915644f9f667d/lmdb-1.7.5-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "markupsafe",
+        "version": "3.0.4",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "a8e9f292fcda89b324f2f5c91d13f1424a153e40fc2756f38ee23b15835ff300"
+            },
+            "name": "markupsafe-3.0.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/8f/db/d7282caf7ab03af44d5d6fdbaa019b35c7d7f1c90588b839c07cba640d6a/markupsafe-3.0.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "matplotlib",
+        "version": "3.10.5",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "525f6e28c485c769d1f07935b660c864de41c37fd716bfa64158ea646f7084bb"
+            },
+            "name": "matplotlib-3.10.5-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/e7/68/f258239e0cf34c2cbc816781c7ab6fca768452e6bf1119aedd2bd4a882a3/matplotlib-3.10.5-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "mpmath",
+        "version": "1.3.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c"
+            },
+            "name": "mpmath-1.3.0-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "networkx",
+        "version": "3.7",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0"
+            },
+            "name": "networkx-3.7-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/7e/cd/fe58041e9011f307c490e3e17dd48cc516448f7c698a3f2d9d9d65d7e6a8/networkx-3.7-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://github.com/numpde/nmr-provider-tools/releases/download/nmr-diagnostics-v0.1.2/nmr_diagnostics-0.1.2-py3-none-any.whl",
+        "name": "nmr-diagnostics",
+        "version": "0.1.2",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "b8fb792ecc5f22f5324192a6ba30bacaeaa4ebdffbc27e777914ae3fe23035be"
+            },
+            "name": "nmr_diagnostics-0.1.2-py3-none-any.whl",
+            "url": "https://github.com/numpde/nmr-provider-tools/releases/download/nmr-diagnostics-v0.1.2/nmr_diagnostics-0.1.2-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "numpy",
+        "version": "2.3.2",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "fed5527c4cf10f16c6d0b6bee1f89958bccb0ad2522c8cadc2efd318bcd545f5"
+            },
+            "name": "numpy-2.3.2-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/5d/f9/77c07d94bf110a916b17210fac38680ed8734c236bfed9982fd8524a7b47/numpy-2.3.2-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "packaging",
+        "version": "26.3",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"
+            },
+            "name": "packaging-26.3-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "pandas",
+        "version": "2.3.3",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "ee67acbbf05014ea6c763beb097e03cd629961c8a632075eeb34247120abcb4b"
+            },
+            "name": "pandas-2.3.3-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/15/b2/0e62f78c0c5ba7e3d2c5945a82456f4fac76c480940f805e0b97fcbc2f65/pandas-2.3.3-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "pillow",
+        "version": "13.0.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "e91c2b1cbeae768c98752e67e717e283d68dae45717b41f2d91eaee648e37b7d"
+            },
+            "name": "pillow-13.0.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/1d/f2/1371707ce438ba9a43f9d24089828494ec6f9396e28cd7903aa704dd6306/pillow-13.0.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://github.com/numpde/nmr-provider-tools/releases/download/v0.15.10/provider_core-0.15.10-py3-none-any.whl",
+        "name": "provider-core",
+        "version": "0.15.10",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "c5522592ff24f450b713dbf787eb9b51c2c4b479631ec036e84eb921f019d847"
+            },
+            "name": "provider_core-0.15.10-py3-none-any.whl",
+            "url": "https://github.com/numpde/nmr-provider-tools/releases/download/v0.15.10/provider_core-0.15.10-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "pydantic",
+        "version": "2.14.3",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8"
+            },
+            "name": "pydantic-2.14.3-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/72/b8/b864503789ef5c58597d2a7b4adbee62c26440ab1e682581fc6838df8947/pydantic-2.14.3-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "pydantic-core",
+        "version": "2.50.4",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "f1d62fb172db35c6478c9323da34ff37d1f3d37d7d44337a9d94ba8c583e5730"
+            },
+            "name": "pydantic_core-2.50.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/56/9c/621ad8f88590a92a086b1168dce09369d9c5e079e2e635e6646d248af55b/pydantic_core-2.50.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "pyparsing",
+        "version": "3.3.3",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "ece8c00a69cf01b45d0b1dedabb469c90d8caf996d4fda40f147627a122849a4"
+            },
+            "name": "pyparsing-3.3.3-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/38/bb/d215ee7c73b61497b28a5503f9f53523f294fcc936762b7caf90e0c1c2b5/pyparsing-3.3.3-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "python-dateutil",
+        "version": "3.0.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "3c79630202e4152c6add678446984236efe4f57e84d8e892aab0637bab82e9fd"
+            },
+            "name": "python_dateutil-3.0.0-py2.py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/5a/17/cebee01d1c0c1441174cf0456ddc91b280d79acb65340c05e41d77866ee8/python_dateutil-3.0.0-py2.py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "pytz",
+        "version": "2026.5",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "e658af3757f9e26a9d25dd2aff38335acd92bc9104f890a894b2c1ba28311b03"
+            },
+            "name": "pytz-2026.5-py2.py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/4f/ef/c66110d46fb800dda0bf33164182dfadabe26a90e4476844d502a23dca8e/pytz-2026.5-py2.py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "pyyaml",
+        "version": "6.0.3",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "c458b6d084f9b935061bc36216e8a69a7e293a2f1e68bf956dcd9e6cbcd143f5"
+            },
+            "name": "pyyaml-6.0.3-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/88/f9/16491d7ed2a919954993e48aa941b200f38040928474c9e85ea9e64222c3/pyyaml-6.0.3-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "rdkit",
+        "version": "2025.3.4",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "6f6aa07124b75a354ec22ec63a1c4667479aaf4e30cd930cb98e2afd191df76f"
+            },
+            "name": "rdkit-2025.3.4-cp314-cp314-manylinux_2_28_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/9c/a8/dcdca368cdf91d6659501ef9b1e89702dbd0a1e9e3a9117ba98fcf5bd341/rdkit-2025.3.4-cp314-cp314-manylinux_2_28_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "regex",
+        "version": "2026.7.19",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "7322ec6cc9fba9d49ab888bb82d67ac5625627aa168f0165139b17018df3fb8a"
+            },
+            "name": "regex-2026.7.19-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/14/71/986ceea9aa3da548bf1357cad89b63915ec6d21ec957c8113b29ece567df/regex-2026.7.19-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "requests",
+        "version": "2.34.2",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0"
+            },
+            "name": "requests-2.34.2-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "safetensors",
+        "version": "0.8.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "fd6f3f93c9a0a7cc2788ee63fb763353d4bd2e89b0751bc78fcf7dda00bea774"
+            },
+            "name": "safetensors-0.8.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/28/50/f203ff3a3ddfe19308efc83c5a3a29ed02bf786732ec35e68bf9162f3365/safetensors-0.8.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "scikit-learn",
+        "version": "1.7.2",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "9656e4a53e54578ad10a434dc1f993330568cfee176dff07112b8785fb413106"
+            },
+            "name": "scikit_learn-1.7.2-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/60/18/4a52c635c71b536879f4b971c2cedf32c35ee78f48367885ed8025d1f7ee/scikit_learn-1.7.2-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "scipy",
+        "version": "1.16.1",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "3ddfb1e8d0b540cb4ee9c53fc3dea3186f97711248fb94b4142a1b27178d8b4b"
+            },
+            "name": "scipy-1.16.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/0e/87/8db3aa10dde6e3e8e7eb0133f24baa011377d543f5b19c71469cf2648026/scipy-1.16.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "setuptools",
+        "version": "84.2.1",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2"
+            },
+            "name": "setuptools-84.2.1-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "six",
+        "version": "1.17.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274"
+            },
+            "name": "six-1.17.0-py2.py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "smirk",
+        "version": "0.2.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "e19497936105dcd8dabc8d1bd5a310e2f4ab4780486e841fcf42e03c2e8cd509"
+            },
+            "name": "smirk-0.2.0-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/fc/20/84c00b3eaee9f22e4e4e68e8f75df19ca7090511861cc992f8b24e38f618/smirk-0.2.0-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "sympy",
+        "version": "1.14.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5"
+            },
+            "name": "sympy-1.14.0-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "threadpoolctl",
+        "version": "3.7.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "cd8b60b5641b45c67bbf73c64c843235fc2d8a480c87389f52f5dbee893b86be"
+            },
+            "name": "threadpoolctl-3.7.0-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/43/3f/f88a53f60a472b46f4023f56d204dd7de33d34c5d2acbfa0d70a674e639e/threadpoolctl-3.7.0-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "tokenizers",
+        "version": "0.21.4",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "51b7eabb104f46c1c50b486520555715457ae833d5aee9ff6ae853d1130506ff"
+            },
+            "name": "tokenizers-0.21.4-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+            "url": "https://files.pythonhosted.org/packages/f2/90/273b6c7ec78af547694eddeea9e05de771278bd20476525ab930cecaf7d8/tokenizers-0.21.4-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://download-r2.pytorch.org/whl/cpu/torch-2.13.0%2Bcpu-cp314-cp314-manylinux_2_28_x86_64.whl",
+        "name": "torch",
+        "version": "2.13.0+cpu",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "d20fa53ee744502fa4c69818a720b05ca0d37abd055d4f6e66cae155114bc691"
+            },
+            "name": "torch-2.13.0+cpu-cp314-cp314-manylinux_2_28_x86_64.whl",
+            "url": "https://download-r2.pytorch.org/whl/cpu/torch-2.13.0%2Bcpu-cp314-cp314-manylinux_2_28_x86_64.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "tqdm",
+        "version": "4.66.3",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "4f41d54107ff9a223dca80b53efe4fb654c67efaba7f47bada3ee9d50e05bd53"
+            },
+            "name": "tqdm-4.66.3-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/d1/ad/7d47bbf2cae78ff79f29db0bed5016ec9c56b212a93fca624bb88b551a7c/tqdm-4.66.3-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "transformers",
+        "version": "4.55.4",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "df28f3849665faba4af5106f0db4510323277c4bb595055340544f7e59d06458"
+            },
+            "name": "transformers-4.55.4-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/fa/0a/8791a6ee0529c45f669566969e99b75e2ab20eb0bfee8794ce295c18bdad/transformers-4.55.4-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "typing-extensions",
+        "version": "4.16.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+            },
+            "name": "typing_extensions-4.16.0-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "typing-inspection",
+        "version": "0.4.5",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39"
+            },
+            "name": "typing_inspection-0.4.5-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/de/0c/ea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019/typing_inspection-0.4.5-py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "tzdata",
+        "version": "2026.6",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec"
+            },
+            "name": "tzdata-2026.6-py2.py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl"
+          }
+        ]
+      },
+      {
+        "index": "https://pypi.org/simple",
+        "name": "urllib3",
+        "version": "2.8.0",
+        "wheels": [
+          {
+            "hashes": {
+              "sha256": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3"
+            },
+            "name": "urllib3-2.8.0-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl"
+          }
+        ]
+      }
+    ],
+    "requires-python": ">=3.14.10"
+  },
+  "target": {
+    "abi": "cpython-314-x86_64-linux-gnu",
+    "implementation_name": "cpython",
+    "implementation_version": "3.14.10",
+    "os_name": "posix",
+    "platform_machine": "x86_64",
+    "platform_python_implementation": "CPython",
+    "platform_system": "Linux",
+    "python_full_version": "3.14.10",
+    "python_version": "3.14",
+    "sys_platform": "linux"
+  },
+  "wheelhouse-lock": 1
+}

@@ -18,13 +18,14 @@ declare -A service_ids=()
 science_deadline=$((SECONDS + 600))
 
 for role in provider hf-runner chf-runner; do
-    operation_call --controller "select $role scientific build output" 30 stdio \
-        python3 -I -S -B "$shared/../hub/image_build.py" selected-image "$root" "$role" "$NMR_SELECTED_DOCKER_ENDPOINT" > "$run/inputs/$role.id"
+    image_current_inputs "$role"
+    operation_call "select $role scientific build output" 30 stdio \
+        python3 -I -S -B "$shared/../hub/image_build.py" current-image "$root" "$run" "$role" "$NMR_SELECTED_DOCKER_ENDPOINT" > "$run/inputs/$role.id"
     read -r image < "$run/inputs/$role.id"
     operation_metadata "$run/inputs/$role.image.json" image inspect --format \
         '{"id":{{json .Id}},"user":{{json (index .Config "User")}},"labels":{{json (index .Config "Labels")}},"os":{{json .Os}},"architecture":{{json .Architecture}}}' "$image"
 done
-operation_call --controller 'bind scientific campaign and references' 30 stdio "${science_python[@]}" plan --run "$run" "$@"
+operation_call 'bind scientific campaign and references' 30 stdio "${science_python[@]}" plan --run "$run" "$@"
 while IFS= read -r -d '' assignment; do export "$assignment"; done < "$run/inputs/campaign.env"
 read -r campaign_kind < "$run/inputs/campaign-kind"
 read -r fault_family < "$run/inputs/campaign-family"
@@ -52,14 +53,14 @@ operation_run 30 --network none --read-only --user 65532:65532 --cap-drop ALL \
 cp -- "$run/logs/worker-${#operation_worker_results[@]}/stdout.log" "$run/inputs/engine-memory.json"
 operation_remove "$operation_container"
 science_python_admission=("${science_python[@]}" admit "$run")
-operation_call --controller 'admit installed scientific roles and engine headroom' 30 stdio "${science_python_admission[@]}" installed
+operation_call 'admit installed scientific roles and engine headroom' 30 stdio "${science_python_admission[@]}" installed
 
 for lane in hf chf; do
     if [[ $lane == hf ]]; then volume=$HF_CHECKPOINT_VOLUME; else volume=$CHF_CHECKPOINT_VOLUME; fi
     operation_metadata "$run/inputs/$lane.checkpoint-volume" volume inspect --format '{{.Name}}' "$volume"
     [[ $(< "$run/inputs/$lane.checkpoint-volume") == "$volume" ]]
 done
-operation_call --controller 'render fixed scientific topology' 30 stdio \
+operation_call 'render fixed scientific topology' 30 stdio \
     "${engine[@]}" compose --env-file /dev/null -p "$owner" -f "$source_root/compose/provider.yaml" \
     -f "$source_root/compose/scientific-service-test.yml" -f "$run/fault-compose.json" config --format json > "$run/compose.json"
 
@@ -84,7 +85,7 @@ operation_call 'capture exact anonymous fixture volumes' 30 stdio "${engine[@]}"
 create_role() {
     local role=$1 image network=none
     local -a options=() grants=() application=()
-    operation_call --controller "project $role scientific grants" 30 stdio "${science_python[@]}" project "$run" "$role"
+    operation_call "project $role scientific grants" 30 stdio "${science_python[@]}" project "$run" "$role"
     mapfile -d '' -t options < "$run/inputs/$role.options"
     mapfile -d '' -t grants < "$run/inputs/$role.grants"
     mapfile -d '' -t application < "$run/inputs/$role.application"
@@ -119,13 +120,13 @@ sample() {
     fi
 }
 
-science_admit() { operation_call --controller "admit scientific $1" 30 stdio "${science_python[@]}" admit "$run" "$1"; }
+science_admit() { operation_call "admit scientific $1" 30 stdio "${science_python[@]}" admit "$run" "$1"; }
 science_wait() {
     local stage=$1 budget=$2 status deadline=$((SECONDS + $2))
     while :; do
         sample
         status=0
-        operation_call --controller "check scientific $stage" 30 stdio "${science_python[@]}" pending "$run" "$stage" || status=$?
+        operation_call "check scientific $stage" 30 stdio "${science_python[@]}" pending "$run" "$stage" || status=$?
         if [[ $status == 0 ]]; then return 0; fi
         [[ $status == 3 ]] || return "$status"
         if (( SECONDS >= deadline || SECONDS >= science_deadline )); then
@@ -159,7 +160,7 @@ record_containers() {
     for role in provider hf-runner chf-runner fixture; do
         operation_call "retain $role exact scientific state" 30 stdio "${engine[@]}" inspect --format '{{json .}}' "${service_ids[$role]}" > "$run/inputs/$role.container.json"
     done
-    operation_call --controller 'assemble scientific container observations' 30 stdio \
+    operation_call 'assemble scientific container observations' 30 stdio \
         "${science_python[@]}" collect "$run" "$output"
 }
 
@@ -178,7 +179,7 @@ operation_call 'start actual scientific provider' 30 stdio "${engine[@]}" start 
 record_containers started.json
 science_wait service 240
 if [[ $campaign_kind == startup ]]; then science_wait injected 10; science_admit injected; fi
-operation_call --controller 'admit scientific startup timing' 30 stdio "${science_python[@]}" clock "$run" ready
+operation_call 'admit scientific startup timing' 30 stdio "${science_python[@]}" clock "$run" ready
 runtime_snapshot before
 if [[ $campaign_kind == idle ]]; then
     science_wait idle 30
@@ -192,7 +193,7 @@ case $campaign_kind in
     handoff)
         science_wait captured 120
         science_admit captured
-        operation_call --controller 'select captured original scientific worker' 30 stdio "${science_python[@]}" original "$run" "$fault_family"
+        operation_call 'select captured original scientific worker' 30 stdio "${science_python[@]}" original "$run" "$fault_family"
         arm_fault kill
         operation_call 'release original captured handoff' 30 stdio "${engine[@]}" exec "${service_ids[provider]}" python -P -B "$observer" release-fault "$handoff_root"
         ;;

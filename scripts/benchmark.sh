@@ -5,6 +5,7 @@ umask 077
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 shared=${HUB_RELEASE_ROOT:?Run through make}/tools
 source "$shared/container_operation.sh"
+source "$shared/image_build.sh"
 benchmark_python=(env -i PATH=/usr/bin:/bin PYTHONPATH="$root:${HUB_RELEASE_ROOT:?Run through make}" \
     PYTHONDONTWRITEBYTECODE=1 python3 -B -m benchmark_tools.operation)
 
@@ -37,9 +38,10 @@ operation_call --controller 'capture benchmark source' untimed stdio \
 for profile in hf-runner chf-runner benchmark; do
     id_file=$run/inputs/$profile.image-id
     facts_file=$run/inputs/$profile.image.json
+    image_current_inputs "$profile"
     operation_call --controller "select $profile image" untimed stdio \
-        python3 -I -S -B "$shared/../hub/image_build.py" selected-image \
-        "$root" "$profile" "$endpoint" > "$id_file"
+        python3 -I -S -B "$shared/../hub/image_build.py" current-image \
+        "$root" "$run" "$profile" "$endpoint" > "$id_file"
     image_id=$(< "$id_file")
     if [[ ! $image_id =~ ^sha256:[0-9a-f]{64}$ ]]; then
         printf 'Cannot select benchmark image for profile %s: shared build output is not a complete image ID.\n' "$profile" >&2

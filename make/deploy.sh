@@ -11,11 +11,7 @@ deployment_compose_argv() {
 deployment_admit() {
     local root=$1 rendered=$2 run=$3 endpoint=$4 revision=$5
     local -a images
-    deployment_plan docker --host "$endpoint" compose --env-file /dev/null \
-        --project-directory "$root" -f "$root/compose/images.yaml" \
-        config --no-path-resolution --format json > "$run/inputs/image-declarations.json"
-    deployment_plan python3 -B -m make.deployment select \
-        "$root" "$rendered" "$run/inputs/image-declarations.json" "$endpoint" "$run/inputs"
+    deployment_plan python3 -B -m make.deployment images "$rendered" "$run/inputs"
     mapfile -d '' -t images < "$run/inputs/images.argv"
     deployment_images "$run/inputs/images.jsonl" "${images[@]}"
     deployment_plan python3 -B -m make.deployment probes \

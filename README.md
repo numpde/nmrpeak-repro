@@ -38,7 +38,7 @@ A later startup failure retains its actual state; no rollback or orphan removal
 is inferred. Shared proxy/outbox services must already be running.
 
 Build with `make build`: choose `PROFILE=provider`,
-`PROFILE=nmrpeak_hf_v1-cpu-x86_64` or `PROFILE=nmrpeak_chf_v1-cpu-x86_64`.
+`PROFILE=hf-runner` or `PROFILE=chf-runner`.
 Omitting PROFILE opens the shared menu, ordered by recent successful outputs.
 WHEELHOUSE remains explicit. The shared builder selects the declared target
 and complete environment. Each fixed `:local` alias must resolve to the exact
@@ -210,10 +210,13 @@ unprotected records after thirty days. It keeps the latest successful output per
 operation, engine and profile, unfinished operations and their dependencies.
 `make tmp/timer/install` installs this checkout's daily user cleanup timer.
 Runner and benchmark lock staging also retain dated records with the actual
-candidate and its digest. Review a staged runner candidate, then use
-`make runner/lock/apply TARGET=cpu-x86_64 DOCKER_CONTEXT=<name>` with the same
-engine to apply its exact bytes after validation against current dependency
-intent. Applying a candidate retains its source record as a dependency.
+candidate and its digest. Use `make packages/stage PROFILE=hf-runner` with the
+selected `WHEELHOUSE`, `DOCKER_CONTEXT` and `NETWORK_INTERFACE`, review the
+printed dated run, then use `make packages/apply PROFILE=hf-runner STAGE=<run>`
+with the same wheelhouse and engine. Apply verifies current dependency intent
+and retains a copy of the reviewed inputs in its own dated run. HF and CHF
+share the CPU environment; `PROFILE=benchmark` selects the separate Python 3.12
+CUDA environment.
 Image retirement checks current engine operations, retained deployments and
 container references. Completed build records do not permanently pin obsolete
 images. Scientific and SDK worker retirement remain with their existing owners.

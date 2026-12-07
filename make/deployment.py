@@ -1,4 +1,4 @@
-"""Select built Peak images and admit their installed science contracts."""
+"""Admit Peak science contracts on images selected by the shared deployment owner."""
 
 import argparse
 import json
@@ -7,7 +7,6 @@ import re
 from typing import Any
 
 from hub.deployment import service_probe, write_argv
-from hub.work import latest_output
 
 
 RUNNER_CONTRACTS = {
@@ -46,62 +45,31 @@ def selected_services(rendered: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {name: services[name] for name in ('provider', *provider.get('depends_on', {}))}
 
 
-def select_images(
-    root: Path,
-    rendered: dict[str, Any],
-    declarations: dict[str, Any],
-    endpoint: str,
-    inputs: Path
-) -> None:
-    """Bind every actual runtime tag to the exact successful build record."""
-
-    profile_by_image = {
-        item['image']: profile
-        for (profile, item) in declarations['services'].items()
-        if 'x-package' in item
-    }
-
-    expected_ids = {}
-    services = selected_services(rendered)
-
-    for (name, service) in services.items():
-        try:
-            profile = profile_by_image[service['image']]
-        except KeyError as cause:
-            raise ValueError(f'Cannot deploy {name}: its image is not a declared package target') from cause
-
-        (_, record) = latest_output(root, 'build', endpoint, profile)
-        images = record['images']
-
-        if len(images) != 1:
-            raise ValueError(f'Cannot deploy {name}: {profile=} must publish exactly one image')
-
-        expected_ids[name] = images[0]['id']
-
-    (inputs / 'provider-image-id').write_text(expected_ids['provider'] + '\n')
-    (inputs / 'selected-images.json').write_text(json.dumps(expected_ids, sort_keys=True) + '\n')
-    write_argv(inputs / 'images.argv', [service['image'] for service in services.values()])
+def probe_images(rendered: dict[str, Any], inputs: Path) -> None:
+    """Request inspection of the provider and its actual native dependencies."""
+    write_argv(inputs / 'images.argv', [service['image'] for service in selected_services(rendered).values()])
 
 
 def prepare_probes(rendered: dict[str, Any], inspected: list[dict[str, Any]], inputs: Path) -> None:
-    """Require exact build outputs and run the existing offline role probes."""
-    expected_ids = json.loads((inputs / 'selected-images.json').read_text())
+    """Keep domain probes bound to the shared owner's admitted image set."""
+    admitted_services = json.loads((inputs / 'image-selection/deployment.json').read_text())['services']
     services = selected_services(rendered)
 
-    if len(inspected) != len(expected_ids):
-        raise ValueError('Cannot deploy Peak: the inspected image set differs from selected build outputs')
+    if (set(admitted_services) != set(services)) or (len(inspected) != len(services)):
+        raise ValueError('Cannot deploy Peak: admitted images do not cover exactly the provider and its runtime dependencies')
 
-    for (name, image) in zip(expected_ids, inspected, strict=True):
-        if image['id'] != expected_ids[name]:
-            raise ValueError(f'Cannot deploy {name}: inspected image is not the selected published build output')
+    for (name, image) in zip(services, inspected, strict=True):
+        if image['id'] != admitted_services[name]['image']:
+            raise ValueError(f'Cannot deploy {name}: inspected image differs from this run\'s admitted image')
 
         if (image['os'] != 'linux') or (image['architecture'] != 'amd64'):
             raise ValueError(f'Cannot deploy {name}: selected image is not a Linux amd64 image')
 
         service = services[name]
+        labels = image['labels'] or {}
 
         if name == 'provider':
-            if image['labels'].get('io.numpde.nmrpeak.provider.contract-id') != 'nmr.provider.http.v1':
+            if labels.get('io.numpde.nmrpeak.provider.contract-id') != 'nmr.provider.http.v1':
                 raise ValueError('Cannot deploy provider: selected image lacks the NMRPeak HTTP product contract')
 
             mounts = [binding for binding in service.get('volumes', []) if binding['type'] == 'bind']
@@ -116,14 +84,14 @@ def prepare_probes(rendered: dict[str, Any], inspected: list[dict[str, Any]], in
                 environment_overrides={'NMRPEAK_IMAGE_ID': image['id']},
             )
 
+            (inputs / 'provider-image-id').write_text(image['id'] + '\n')
+
             continue
 
         try:
             (runner_ref, contract_id) = RUNNER_CONTRACTS[name]
         except KeyError as cause:
             raise ValueError(f'Cannot deploy {name}: no NMRPeak runner contract is declared') from cause
-
-        labels = image['labels']
 
         if (
             (labels.get('io.numpde.nmrpeak.runner.ref') != runner_ref) or
@@ -161,13 +129,10 @@ def main() -> None:
     compose.add_argument('root', type=Path)
     compose.add_argument('deployment')
     compose.add_argument('output', type=Path)
-    select = subcommands.add_parser('select')
+    images = subcommands.add_parser('images')
 
-    select.add_argument('root', type=Path)
-    select.add_argument('rendered', type=Path)
-    select.add_argument('declarations', type=Path)
-    select.add_argument('endpoint')
-    select.add_argument('inputs', type=Path)
+    images.add_argument('rendered', type=Path)
+    images.add_argument('inputs', type=Path)
     probes = subcommands.add_parser('probes')
 
     probes.add_argument('rendered', type=Path)
@@ -177,14 +142,8 @@ def main() -> None:
 
     if arguments.phase == 'compose':
         write_argv(arguments.output, compose_argv(arguments.root, arguments.deployment))
-    elif arguments.phase == 'select':
-        select_images(
-            arguments.root,
-            json.loads(arguments.rendered.read_text()),
-            json.loads(arguments.declarations.read_text()),
-            arguments.endpoint,
-            arguments.inputs,
-        )
+    elif arguments.phase == 'images':
+        probe_images(json.loads(arguments.rendered.read_text()), arguments.inputs)
     else:
         images = [json.loads(line) for line in arguments.images.read_text().splitlines()]
 

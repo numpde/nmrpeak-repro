@@ -29,10 +29,9 @@ x-build-targets: &build-targets
       dockerfile: models/nmrpeak_hf_v1/runner/Dockerfile.runner
       args: *python314
     x-package:
-      project: ../families/nmrpeak/pyproject.toml
+      project: ../families/nmrpeak/targets/cpu-x86_64/pyproject.toml
       lock: ../families/nmrpeak/targets/cpu-x86_64/wheelhouse.lock
       base: *python314-image
-      groups: [cpu-x86_64]
       constraints: ../dependencies/provider-core-source.txt
       os-packages: ../families/nmrpeak/os-packages.lock
       resolver: ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
@@ -44,10 +43,9 @@ x-build-targets: &build-targets
       dockerfile: models/nmrpeak_chf_v1/runner/Dockerfile.runner
       args: *python314
     x-package:
-      project: ../families/nmrpeak/pyproject.toml
+      project: ../families/nmrpeak/targets/cpu-x86_64/pyproject.toml
       lock: ../families/nmrpeak/targets/cpu-x86_64/wheelhouse.lock
       base: *python314-image
-      groups: [cpu-x86_64]
       constraints: ../dependencies/provider-core-source.txt
       os-packages: ../families/nmrpeak/os-packages.lock
       resolver: ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
@@ -72,10 +70,9 @@ x-build-targets: &build-targets
       dockerfile: containers/benchmark/Dockerfile
       args: *python312
     x-package:
-      project: ../families/nmrpeak/pyproject.toml
-      lock: ../containers/benchmark/wheelhouse.lock
+      project: ../families/nmrpeak/targets/benchmark-cu128/pyproject.toml
+      lock: ../families/nmrpeak/targets/benchmark-cu128/wheelhouse.lock
       base: *python312-image
-      groups: [benchmark-cu128]
       os-packages: ../families/nmrpeak/os-packages.lock
       resolver: ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
 

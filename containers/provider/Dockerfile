@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 FROM environment AS provider
 
+LABEL io.numpde.nmrpeak.provider.contract-id="nmr.provider.http.v1"
+
 WORKDIR /opt/provider
 COPY pyproject.toml ./
 COPY nmrpeak_provider/ nmrpeak_provider/

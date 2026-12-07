@@ -1,0 +1,38 @@
+[project]
+name = "nmrpeak-family-cpu-runtime"
+version = "0"
+requires-python = "==3.14.10"
+dependencies = [
+    "tqdm==4.66.3",
+    "transformers==4.55.4",
+    "provider-core[native]",
+    # Fixed transitive versions for the CPU candidate.
+    "certifi==2026.10.18",
+    "filelock==4.2.1",
+    "pillow==13.0.0",
+    "urllib3==2.8.0",
+    "lmdb==1.7.5",
+    "matplotlib==3.10.5",
+    "numpy==2.3.2",
+    "pandas==2.3.3",
+    "rdkit==2025.3.4",
+    "scikit-learn==1.7.2",
+    "scipy==1.16.1",
+    "smirk==0.2.0",
+    "torch==2.13.0+cpu",
+]
+
+[tool.wheelhouse]
+index = "https://pypi.org/simple"
+
+[tool.wheelhouse.sources.torch]
+wheel = "https://download-r2.pytorch.org/whl/cpu/torch-2.13.0%2Bcpu-cp314-cp314-manylinux_2_28_x86_64.whl"
+sha256 = "d20fa53ee744502fa4c69818a720b05ca0d37abd055d4f6e66cae155114bc691"
+
+[tool.wheelhouse.sources.provider-core]
+wheel = "https://github.com/numpde/nmr-provider-tools/releases/download/v0.15.10/provider_core-0.15.10-py3-none-any.whl"
+sha256 = "c5522592ff24f450b713dbf787eb9b51c2c4b479631ec036e84eb921f019d847"
+
+[tool.wheelhouse.sources.nmr-diagnostics]
+wheel = "https://github.com/numpde/nmr-provider-tools/releases/download/nmr-diagnostics-v0.1.2/nmr_diagnostics-0.1.2-py3-none-any.whl"
+sha256 = "b8fb792ecc5f22f5324192a6ba30bacaeaa4ebdffbc27e777914ae3fe23035be"

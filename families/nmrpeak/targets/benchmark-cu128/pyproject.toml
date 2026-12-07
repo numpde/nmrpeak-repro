@@ -1,0 +1,24 @@
+[project]
+name = "nmrpeak-family-benchmark-runtime"
+version = "0"
+requires-python = "==3.12.16"
+dependencies = [
+    "tqdm==4.66.3",
+    "transformers==4.55.4",
+    "lmdb==1.5.1",
+    "matplotlib==3.8.4",
+    "numpy==1.26.4",
+    "pandas==2.1.4",
+    "rdkit==2024.9.6",
+    "scikit-learn==1.5.0",
+    "scipy==1.11.4",
+    "smirk==0.1.0",
+    "torch==2.10.0+cu128",
+]
+
+[tool.wheelhouse]
+index = "https://pypi.org/simple"
+
+[tool.wheelhouse.sources.torch]
+wheel = "https://download.pytorch.org/whl/cu128/torch-2.10.0%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl"
+sha256 = "628e89bd5110ced7debee2a57c69959725b7fbc64eab81a39dd70e46c7e28ba5"
