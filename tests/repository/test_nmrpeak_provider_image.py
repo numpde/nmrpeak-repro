@@ -23,6 +23,7 @@ class NmrpeakProviderImageTests(unittest.TestCase):
         dockerfile = (ROOT / "containers/provider/Dockerfile").read_text()
 
         self.assertIn("FROM environment AS provider", dockerfile)
+        self.assertIn("ENV PROVIDER_CORE_IN_CONTAINER=1", dockerfile)
         self.assertIn("COPY nmrpeak_provider/ /usr/local/lib/python3.14/site-packages/nmrpeak_provider/", dockerfile)
         self.assertNotIn("pip install", dockerfile)
         self.assertIn("nmrpeak_provider.provider_main", dockerfile)
