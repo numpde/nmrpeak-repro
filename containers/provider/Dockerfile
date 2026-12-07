@@ -3,11 +3,8 @@ FROM environment AS provider
 
 LABEL io.numpde.nmrpeak.provider.contract-id="nmr.provider.http.v1"
 
-WORKDIR /opt/provider
-COPY pyproject.toml ./
-COPY nmrpeak_provider/ nmrpeak_provider/
-RUN --network=none python -m pip install --no-deps --no-build-isolation . \
-    && python -P -c \
+COPY nmrpeak_provider/ /usr/local/lib/python3.14/site-packages/nmrpeak_provider/
+RUN --network=none python -P -c \
         'import cryptography; import provider_core.controller; import nmrpeak_provider.provider_main' \
     && install -d -m 0700 -o 65532 -g 65532 /run/provider-lifetime
 
