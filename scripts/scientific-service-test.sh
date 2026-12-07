@@ -74,7 +74,7 @@ for directory in fixture-state fixture-config fixture-interpreter fixture-ipc li
     anchor_grants+=(--mount "type=volume,dst=/$directory")
 done
 for directory in hf-session chf-session; do
-    anchor_grants+=(--mount "type=volume,dst=/$directory,volume-driver=local,volume-opt=type=tmpfs,volume-opt=device=tmpfs,volume-opt=o=size=1m")
+    anchor_grants+=(--mount "type=volume,dst=/$directory,volume-driver=local,volume-opt=type=tmpfs,volume-opt=device=tmpfs,\"volume-opt=o=size=1m,uid=65532,gid=65532,mode=0700\"")
 done
 operation_create "${anchor_grants[@]}" "$fixture_image" -P -B "$observer" initialize
 anchor=$operation_container
