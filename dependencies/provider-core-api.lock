@@ -17,8 +17,11 @@ httpcore==1.0.9 \
 httpx==0.28.1 \
     --hash=sha256:d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad
 idna==3.21 \
-    --hash=sha256:13c8b14853c5c336eaab526f3390817e9c8fcd8fa175abdd1a7480a5c94f99cb \
     --hash=sha256:387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7
+nmr-diagnostics==0.1.2 \
+    --hash=sha256:b8fb792ecc5f22f5324192a6ba30bacaeaa4ebdffbc27e777914ae3fe23035be
+provider-core==0.17.8 \
+    --hash=sha256:1fdf86b6242f02afe310c1e092c9a480c60f594efeddf76c0f527eaa88e33e1d
 pycparser==3.12 \
     --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
 pydantic==2.14.3 \
@@ -31,13 +34,3 @@ typing-extensions==4.16.0 \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
 typing-inspection==0.4.5 \
     --hash=sha256:bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39
-
-# The following packages were excluded from the output:
-# nmr-diagnostics
-
-# First-party pins use the verified public artifact identities below.
-
-nmr-diagnostics==0.1.2 \
-    --hash=sha256:b8fb792ecc5f22f5324192a6ba30bacaeaa4ebdffbc27e777914ae3fe23035be
-provider-core==0.15.10 \
-    --hash=sha256:c5522592ff24f450b713dbf787eb9b51c2c4b479631ec036e84eb921f019d847
