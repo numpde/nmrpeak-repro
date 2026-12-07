@@ -195,8 +195,6 @@ def main() -> None:
                 'fixture-interpreter',
                 'fixture-ipc',
                 'lifetime',
-                'hf-session',
-                'chf-session',
             ):
                 fixture_directory = Path('/') / name
 
