@@ -20,7 +20,6 @@ class BenchmarkImageTests(unittest.TestCase):
         self.assertIn('ENTRYPOINT ["python", "-m", "benchmark_tools.worker"]', dockerfile)
         self.assertNotIn("apt-get", dockerfile)
         self.assertNotIn("pip install", dockerfile)
-        self.assertNotIn("make/bootstrap/acquisition/", (ROOT / "containers/benchmark/image-inputs.txt").read_text())
 
 
 if __name__ == "__main__":

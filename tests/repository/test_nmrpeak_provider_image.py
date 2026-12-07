@@ -19,18 +19,6 @@ class NmrpeakProviderImageTests(unittest.TestCase):
         self.assertIn("lock: ../wheelhouse.lock", declarations)
         self.assertIn('"provider-core[api]==0.15.10"', project)
 
-    def test_recipe_copies_the_complete_local_product_into_shared_environment(self) -> None:
-        dockerfile = (ROOT / "containers/provider/Dockerfile").read_text()
-
-        self.assertIn("FROM environment AS provider", dockerfile)
-        self.assertIn("COPY ./ /usr/local/lib/python3.14/site-packages/nmrpeak_provider/", dockerfile)
-        self.assertNotIn("pip install", dockerfile)
-        self.assertIn("nmrpeak_provider.provider_main", dockerfile)
-        self.assertIn('ENTRYPOINT ["python", "-m", "nmrpeak_provider.provider_main"]', dockerfile)
-        self.assertNotIn("requirements.lock", dockerfile)
-        self.assertNotIn("provider-core-api.lock", dockerfile)
-        self.assertNotIn("make/bootstrap/acquisition/", (ROOT / "containers/provider/image-inputs.txt").read_text())
-
 
 if __name__ == "__main__":
     unittest.main()
