@@ -603,6 +603,8 @@ chf = "qualification-chf"
             'mapped',
             '--authority',
             urlsplit(api.origin).netloc,
+            '--authority',
+            urlsplit(model_server.base_url).netloc,
             '--address',
             'localhost=127.0.0.1',
             '--socket',
