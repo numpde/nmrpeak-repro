@@ -198,10 +198,10 @@ def main() -> None:
                 'hf-session',
                 'chf-session',
             ):
-                directory = Path('/') / name
+                fixture_directory = Path('/') / name
 
-                directory.chmod(0o700)
-                os.chown(directory, 65532, 65532)
+                fixture_directory.chmod(0o700)
+                os.chown(fixture_directory, 65532, 65532)
         case ['runtime']:
             runtime()
         case ['peer']:
