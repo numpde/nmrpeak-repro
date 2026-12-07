@@ -28,6 +28,9 @@ x-build-targets: &build-targets
       <<: *build
       dockerfile: models/nmrpeak_hf_v1/runner/Dockerfile.runner
       args: *python314
+      additional_contexts: &family-source-contexts
+        nmrpeak-upstream: ./nmrpeak-upstream
+        unicore-upstream: ./unicore-upstream
     x-package:
       project: ../families/nmrpeak/targets/cpu-x86_64/pyproject.toml
       lock: ../families/nmrpeak/targets/cpu-x86_64/wheelhouse.lock
@@ -42,6 +45,7 @@ x-build-targets: &build-targets
       <<: *build
       dockerfile: models/nmrpeak_chf_v1/runner/Dockerfile.runner
       args: *python314
+      additional_contexts: *family-source-contexts
     x-package:
       project: ../families/nmrpeak/targets/cpu-x86_64/pyproject.toml
       lock: ../families/nmrpeak/targets/cpu-x86_64/wheelhouse.lock
@@ -69,6 +73,7 @@ x-build-targets: &build-targets
       <<: *build
       dockerfile: containers/benchmark/Dockerfile
       args: *python312
+      additional_contexts: *family-source-contexts
     x-package:
       project: ../families/nmrpeak/targets/benchmark-cu128/pyproject.toml
       lock: ../families/nmrpeak/targets/benchmark-cu128/wheelhouse.lock

@@ -15,13 +15,6 @@
 !models/nmrpeak_hf_v1/
 !models/nmrpeak_hf_v1/runner/
 !models/nmrpeak_hf_v1/runner/runtime.py
-!nmrpeak-upstream/
-!nmrpeak-upstream/LICENSE
-!nmrpeak-upstream/requirements.txt
-!nmrpeak-upstream/dict/
-!nmrpeak-upstream/dict/**
-!nmrpeak-upstream/nmrpeak/
-!nmrpeak-upstream/nmrpeak/**
 !nmrpeak_provider/
 !nmrpeak_provider/__init__.py
 !nmrpeak_provider/canonical_json.py
@@ -43,10 +36,6 @@
 !nmrpeak_provider/scientific_state.py
 !repository_checks/
 !repository_checks/nmrpeak_source.py
-!unicore-upstream/
-!unicore-upstream/LICENSE
-!unicore-upstream/unicore/
-!unicore-upstream/unicore/**
 
 !models/nmrpeak_hf_v1/releases/
 !models/nmrpeak_hf_v1/releases/nmrpeak-zenodo-19122815-hf.json

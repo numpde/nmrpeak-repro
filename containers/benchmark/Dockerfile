@@ -2,11 +2,11 @@
 FROM environment AS benchmark
 
 WORKDIR /opt/nmrpeak
-COPY --chown=0:0 nmrpeak-upstream/LICENSE nmrpeak-upstream/requirements.txt ./
-COPY --chown=0:0 nmrpeak-upstream/dict/ dict/
-COPY --chown=0:0 nmrpeak-upstream/nmrpeak/ nmrpeak/
-COPY --chown=0:0 unicore-upstream/LICENSE /opt/unicore/LICENSE
-COPY --chown=0:0 unicore-upstream/unicore/ /opt/unicore/unicore/
+COPY --from=nmrpeak-upstream --chown=0:0 LICENSE requirements.txt ./
+COPY --from=nmrpeak-upstream --chown=0:0 dict/ dict/
+COPY --from=nmrpeak-upstream --chown=0:0 nmrpeak/ nmrpeak/
+COPY --from=unicore-upstream --chown=0:0 LICENSE /opt/unicore/LICENSE
+COPY --from=unicore-upstream --chown=0:0 unicore/ /opt/unicore/unicore/
 COPY --chown=0:0 families/nmrpeak/bart-base/config.json bart-base/config.json
 COPY --chown=0:0 families/nmrpeak/checkpoint_file.py \
     families/nmrpeak/runner_runtime.py \
