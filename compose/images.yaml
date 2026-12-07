@@ -14,7 +14,8 @@ x-build-targets: &build-targets
     image: numpde/nmrpeak-provider:local
     build:
       <<: *build
-      dockerfile: containers/provider/Dockerfile
+      context: nmrpeak_provider
+      dockerfile: ../containers/provider/Dockerfile
       args: *python314
     x-package:
       project: ../pyproject.toml
