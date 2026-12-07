@@ -139,18 +139,8 @@ for device in "${selected_devices[@]}"; do
             --env TORCH_HOME=/tmp/torch
             --env XDG_CACHE_HOME=/tmp/cache
             --entrypoint python
-            "$image_id"
-            -m benchmark_tools.worker
-            --lane "$lane"
-            --device "$compute_device"
-            --checkpoint "$checkpoint_sha256"
-            --corpus /harness/benchmark_tools/cases.json
-            --threads "$threads"
-            --warmups "$warmups"
-            --repetitions "$repetitions"
         )
 
-        if [[ $device == baseline-cpu ]]; then create_arguments+=(--baseline); fi
         if [[ $compute_device == cuda ]]; then
             if [[ ! $device =~ ^GPU-[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
                 printf 'Cannot benchmark: invalid GPU selector %s.\n' "$device" >&2
@@ -163,6 +153,18 @@ for device in "${selected_devices[@]}"; do
             create_arguments+=(--env CUDA_VISIBLE_DEVICES=
                 --env NVIDIA_VISIBLE_DEVICES=void)
         fi
+        create_arguments+=(
+            "$image_id"
+            -m benchmark_tools.worker
+            --lane "$lane"
+            --device "$compute_device"
+            --checkpoint "$checkpoint_sha256"
+            --corpus /harness/benchmark_tools/cases.json
+            --threads "$threads"
+            --warmups "$warmups"
+            --repetitions "$repetitions"
+        )
+        if [[ $device == baseline-cpu ]]; then create_arguments+=(--baseline); fi
         for case_id in "${selected_cases[@]}"; do create_arguments+=(--case "$case_id"); done
 
         worker_result_count_before=${#operation_worker_results[@]}
