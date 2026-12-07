@@ -84,8 +84,6 @@ def prepare_probes(rendered: dict[str, Any], inspected: list[dict[str, Any]], in
                 environment_overrides={'NMRPEAK_IMAGE_ID': image['id']},
             )
 
-            (inputs / 'provider-image-id').write_text(image['id'] + '\n')
-
             continue
 
         try:
@@ -117,6 +115,7 @@ def prepare_probes(rendered: dict[str, Any], inspected: list[dict[str, Any]], in
             ],
             mounts,
             entrypoint='python',
+            environment_overrides={'NMRPEAK_IMAGE_ID': image['id']},
         )
 
 

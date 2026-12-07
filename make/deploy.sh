@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-unset NMRPEAK_IMAGE_ID
+unset NMRPEAK_IMAGE_ID NMRPEAK_HF_IMAGE_ID NMRPEAK_CHF_IMAGE_ID
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 source "${HUB_RELEASE_ROOT:?Run through make}/tools/deployment.sh"
 
@@ -19,8 +19,10 @@ deployment_admit() {
     deployment_probe provider
     deployment_probe hf-runner
     deployment_probe chf-runner
-    read -r NMRPEAK_IMAGE_ID < "$run/inputs/provider-image-id"
-    export NMRPEAK_IMAGE_ID
+    read -r -d '' NMRPEAK_IMAGE_ID < "$run/inputs/provider.image"
+    read -r -d '' NMRPEAK_HF_IMAGE_ID < "$run/inputs/hf-runner.image"
+    read -r -d '' NMRPEAK_CHF_IMAGE_ID < "$run/inputs/chf-runner.image"
+    export NMRPEAK_IMAGE_ID NMRPEAK_HF_IMAGE_ID NMRPEAK_CHF_IMAGE_ID
 }
 
 deployment_run "$root" "$@"

@@ -57,6 +57,8 @@ services:
 
   hf-runner:
     image: numpde/nmrpeak-hf-runner:local
+    environment:
+      NMRPEAK_IMAGE_ID: ${NMRPEAK_HF_IMAGE_ID:-}
     pull_policy: never
     platform: linux/amd64
     restart: unless-stopped
@@ -92,6 +94,8 @@ services:
 
   chf-runner:
     image: numpde/nmrpeak-chf-runner:local
+    environment:
+      NMRPEAK_IMAGE_ID: ${NMRPEAK_CHF_IMAGE_ID:-}
     pull_policy: never
     platform: linux/amd64
     restart: unless-stopped

@@ -80,16 +80,15 @@ class DeploymentAdmissionTests(unittest.TestCase):
 
         deployment.probe_images(rendered, inputs)
         deployment.prepare_probes(rendered, images, inputs)
-        self.assertEqual(images[0]["id"] + "\n", (inputs / "provider-image-id").read_text())
         self.assertFalse((inputs / "selected-images.json").exists())
 
         for (role, image) in zip(rendered["services"], images, strict=True):
             self.assertEqual(image["id"].encode() + b"\0", (inputs / (role + ".image")).read_bytes())
             grants = (inputs / (role + ".grants")).read_bytes().decode().split("\0")
 
-            if role == "provider":
-                self.assertIn("NMRPEAK_IMAGE_ID=" + image["id"], grants)
-            else:
+            self.assertIn("NMRPEAK_IMAGE_ID=" + image["id"], grants)
+
+            if role != "provider":
                 family = role.removesuffix("-runner")
 
                 self.assertIn(
