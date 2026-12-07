@@ -683,7 +683,7 @@ def main():
         if args.provider_ref is None:
             parser.error('--provider-ref is required for serve mode')
 
-        asyncio.run(serve(json.loads(Path('/selection.json').read_text()), args.provider_ref))
+        asyncio.run(serve(json.loads(os.environ['SCIENTIFIC_TEST_SELECTION_JSON']), args.provider_ref))
 
 
 if __name__ == '__main__':

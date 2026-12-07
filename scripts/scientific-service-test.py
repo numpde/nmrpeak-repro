@@ -429,7 +429,6 @@ def plan(arguments) -> None:
         'SCIENTIFIC_TEST_OWNER': owner,
         'SCIENTIFIC_TEST_PROVIDER_REF': 'provider:' + owner,
         'SCIENTIFIC_TEST_SNAPSHOT': str(source),
-        'SCIENTIFIC_TEST_SELECTION': str(run / 'selection.json'),
         'NMRPEAK_TEST_IMAGE': (run / 'inputs/test-image.id').read_text().strip(),
         'IMAGE_PLATFORM': 'linux/amd64',
     }
@@ -592,6 +591,8 @@ def plan(arguments) -> None:
                 }
 
     write_record(run / 'selection.json', selection)
+    environment['SCIENTIFIC_TEST_SELECTION_JSON'] = json.dumps(selection)
+
     write_record(run / 'campaign.json', campaign)
     write_record(run / 'fault-compose.json', {'services': services})
 
@@ -657,7 +658,7 @@ def project(run: Path, role: str) -> None:
         role,
         image,
         run / ('inputs/' + role),
-        service.get('command', []),
+        None,
         service.get('volumes', []),
         include_devices=True,
         readonly_mounts=False,

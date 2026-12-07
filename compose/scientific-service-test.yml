@@ -19,17 +19,13 @@ x-fixture: &fixture
     PYTHONPATH: /workspace
     PYTHONDONTWRITEBYTECODE: "1"
     PYTHONUNBUFFERED: "1"
+    SCIENTIFIC_TEST_SELECTION_JSON: ${SCIENTIFIC_TEST_SELECTION_JSON:?set exact public selection}
   tmpfs:
     - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
   volumes:
     - type: bind
       source: ${SCIENTIFIC_TEST_SNAPSHOT:?set source snapshot}
       target: /workspace
-      read_only: true
-      bind: {create_host_path: false}
-    - type: bind
-      source: ${SCIENTIFIC_TEST_SELECTION:?set exact selection}
-      target: /selection.json
       read_only: true
       bind: {create_host_path: false}
     - fixture-state:/fixture-state
