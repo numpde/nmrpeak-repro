@@ -295,6 +295,9 @@ class ProviderMainCompositionTests(unittest.TestCase):
                     )
 
                     policy = SimpleNamespace(
+                        admission=decode_provider_config(
+                            (Path(__file__).parents[2] / "deployments/localhost/config/provider.toml").read_bytes()
+                        ).admission,
                         generations={lane.offering.implementation_ref: "fixture-generation"},
                         process=ProcessPolicy(
                             feed_seconds=0.01,
@@ -485,8 +488,8 @@ class ProviderMainCompositionTests(unittest.TestCase):
         policy = SimpleNamespace(api=object(), shared=grants, interpreter=object())
 
         with (
-            patch.object(provider_startup, 'read_startup_file', return_value=b'configuration'),
-            patch.object(provider_startup, 'decode_provider_config', return_value=policy),
+            patch.object(provider_startup.ConfigurationSnapshot, 'load', return_value=SimpleNamespace(document={})),
+            patch.object(provider_startup, 'provider_config_from_document', return_value=policy),
             patch.object(provider_startup.ProviderClients, 'from_config') as clients,
             patch.object(provider_startup.InputInterpreter, 'from_directory') as interpreter,
         ):
@@ -601,7 +604,8 @@ class ProviderMainCompositionTests(unittest.TestCase):
         )
 
         startup = SimpleNamespace(
-            policy=SimpleNamespace(process=process),
+            policy=SimpleNamespace(process=process, admission=decode_provider_config(
+                (Path(__file__).parents[2] / "deployments/localhost/config/provider.toml").read_bytes()).admission),
             clients=SimpleNamespace(
                 provider_ref="provider:nmrpeak-fixture",
                 new_api=lambda: None,

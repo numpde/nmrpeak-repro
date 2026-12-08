@@ -10,7 +10,7 @@ requires-python = ">=3.14"
 dependencies = [
     "cryptography==50.0.0",
     "httpx==0.28.1",
-    "provider-core[api]==0.17.8",
+    "provider-core[api]==0.17.9",
 ]
 
 [tool.setuptools.packages.find]
@@ -24,8 +24,8 @@ nmrpeak_provider = ["prompts/*.md", "policies/*.toml"]
 index = "https://pypi.org/simple"
 
 [tool.wheelhouse.sources.provider-core]
-wheel = "https://github.com/numpde/nmr-provider-tools/releases/download/v0.17.8/provider_core-0.17.8-py3-none-any.whl"
-sha256 = "1fdf86b6242f02afe310c1e092c9a480c60f594efeddf76c0f527eaa88e33e1d"
+wheel = "https://github.com/numpde/nmr-provider-tools/releases/download/v0.17.9/provider_core-0.17.9-py3-none-any.whl"
+sha256 = "b0dcad5548c581d03a91fee474f5357aa9326b4984edb9a0cf0dbd0a66609c36"
 
 [tool.wheelhouse.sources.nmr-diagnostics]
 wheel = "https://github.com/numpde/nmr-provider-tools/releases/download/nmr-diagnostics-v0.1.2/nmr_diagnostics-0.1.2-py3-none-any.whl"

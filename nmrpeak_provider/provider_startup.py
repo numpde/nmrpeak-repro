@@ -4,10 +4,10 @@ from dataclasses import dataclass
 from os import PathLike
 
 from provider_core.provider_clients import ProviderClients
-from provider_core.startup_file import read_startup_file
+from provider_core.configuration import ConfigurationSnapshot
 
 from .input_interpreter import InputInterpreter
-from .provider_config import CONFIG_PATH, INTERPRETER_CONFIG_DIRECTORY, ProviderPolicy, decode_provider_config
+from .provider_config import CONFIG_PATH, INTERPRETER_CONFIG_DIRECTORY, ProviderPolicy, provider_config_from_document
 
 
 @dataclass(frozen=True)
@@ -18,7 +18,8 @@ class ProviderStartup:
 
 
 def load_provider_startup(config_path: str | PathLike[str] = CONFIG_PATH) -> ProviderStartup:
-    policy = decode_provider_config(read_startup_file(config_path, maximum_bytes=65536))
+    captured = ConfigurationSnapshot.load(config_path)
+    policy = provider_config_from_document(captured.document)
 
     return ProviderStartup(
         policy=policy,

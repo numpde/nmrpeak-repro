@@ -2,8 +2,8 @@ annotated-types==0.8.0 \
     --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
 nmr-diagnostics==0.1.2 \
     --hash=sha256:b8fb792ecc5f22f5324192a6ba30bacaeaa4ebdffbc27e777914ae3fe23035be
-provider-core==0.17.8 \
-    --hash=sha256:1fdf86b6242f02afe310c1e092c9a480c60f594efeddf76c0f527eaa88e33e1d
+provider-core==0.17.9 \
+    --hash=sha256:b0dcad5548c581d03a91fee474f5357aa9326b4984edb9a0cf0dbd0a66609c36
 pydantic==2.14.3 \
     --hash=sha256:3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8
 pydantic-core==2.50.4 \

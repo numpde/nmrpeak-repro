@@ -23,7 +23,6 @@ from provider_core.job_service import (
     JobServicePolicy,
 )
 
-from provider_core.ownership import LiveAttemptLimits
 from provider_core.lifetime import ProviderLifetime
 from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 
@@ -142,12 +141,7 @@ def _new_job_service(startup, offerings, stopping, *, reporting):
             for offering in offerings
         ),
         host_failure_policy=HostFailurePolicy.WITHDRAW,
-        limits=LiveAttemptLimits(
-            maximum_attempts=2,
-            maximum_control_bytes=262144,
-            maximum_pending_terminal_bytes=262144,
-            maximum_input_bytes=65536,
-        ),
+        limits=policy.admission.limits,
         display_name=_DISPLAY_NAME,
         description=_DESCRIPTION,
         policy=service_policy,
@@ -176,7 +170,7 @@ def _new_job_service(startup, offerings, stopping, *, reporting):
         ),
         on_hello_accepted=None,
         pre_start_delay_seconds=None,
-        maximum_preparations=1,
+        maximum_preparations=policy.admission.maximum_preparations,
         diagnostic_secrets=startup.interpreter.diagnostic_secrets,
         reporting=reporting,
     )

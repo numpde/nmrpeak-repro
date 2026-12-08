@@ -3,8 +3,9 @@
 from dataclasses import dataclass
 import math
 from pathlib import Path
-import tomllib
 
+from provider_core.configuration import ConfigurationSnapshot
+from provider_core.service_admission import ServiceAdmissionSettings
 from provider_core.diagnostic_reporting import ReportingSettings
 from provider_core.shared_grants import SharedGrants
 
@@ -74,6 +75,7 @@ class RunnerDeadlines:
 @dataclass(frozen=True)
 class ProviderPolicy:
     api: dict
+    admission: ServiceAdmissionSettings
     shared: SharedGrants
     process: ProcessPolicy
     runner: RunnerDeadlines
@@ -82,11 +84,14 @@ class ProviderPolicy:
 
 
 def decode_provider_config(raw: bytes) -> ProviderPolicy:
-    document = tomllib.loads(raw.decode("utf-8"))
-    expected = {"api", "shared", "process", "runner", "interpreter", "generations", "logging", "diagnostics"}
+    return provider_config_from_document(ConfigurationSnapshot.from_toml(raw).document)
+
+
+def provider_config_from_document(document) -> ProviderPolicy:
+    expected = {"api", "shared", "service", "process", "runner", "interpreter", "generations", "logging", "diagnostics"}
 
     if not (set(document) == expected):
-        raise ProviderConfigurationRejected("Provider TOML requires exactly api, shared, process, runner, interpreter, generations, logging and diagnostics tables")
+        raise ProviderConfigurationRejected("Provider TOML requires exactly api, shared, service, process, runner, interpreter, generations, logging and diagnostics tables")
 
     try:
         ReportingSettings.from_config(document)
@@ -118,6 +123,7 @@ def decode_provider_config(raw: bytes) -> ProviderPolicy:
 
     return ProviderPolicy(
         api=document["api"],
+        admission=ServiceAdmissionSettings.from_config(document["service"]),
         shared=shared,
         process=ProcessPolicy(**document["process"]),
         runner=runner,

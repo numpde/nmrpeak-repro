@@ -17,7 +17,7 @@ class NmrpeakProviderImageTests(unittest.TestCase):
         self.assertIn("image: numpde/nmrpeak-provider:local", declarations)
         self.assertIn("project: ../pyproject.toml", declarations)
         self.assertIn("lock: ../wheelhouse.lock", declarations)
-        self.assertIn('"provider-core[api]==0.17.8"', project)
+        self.assertIn('"provider-core[api]==0.17.9"', project)
 
 
 if __name__ == "__main__":

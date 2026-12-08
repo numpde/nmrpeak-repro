@@ -24,6 +24,15 @@ retirement_seconds = 5
 project = "nmr-api-delivery"
 gid = 1000
 
+[service]
+maximum_preparations = 1
+
+[service.limits]
+maximum_attempts = 2
+maximum_control_bytes = 262144
+maximum_pending_terminal_bytes = 262144
+maximum_input_bytes = 65536
+
 [process]
 feed_seconds = 5
 hello_seconds = 3600
