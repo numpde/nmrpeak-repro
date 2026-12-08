@@ -138,15 +138,13 @@ science_wait() {
 }
 
 arm_fault() {
-    local action=$1 original=null
-    if [[ -f $run/inputs/original-worker.json ]]; then original=$(< "$run/inputs/original-worker.json"); fi
+    local action=$1 original
+    original=$(< "$run/inputs/original-worker.json")
     operation_call 'arm original scientific worker observer' 30 stdio "${engine[@]}" exec --detach \
         "${service_ids[$fault_family-runner]}" python -P -B "$observer" arm "$fault_root" "$action" "$original"
     science_wait armed 10
-    if [[ $campaign_kind != startup ]]; then
-        science_wait injected 10
-        science_admit injected
-    fi
+    science_wait injected 10
+    science_admit injected
 }
 
 runtime_snapshot() {
@@ -172,13 +170,11 @@ for role in hf-runner chf-runner; do
     create_role "$role"
     operation_call "start exact $role" 30 stdio "${engine[@]}" start "${service_ids[$role]}"
 done
-if [[ $campaign_kind == startup ]]; then arm_fault "$fault_action"; fi
 create_role provider
 operation_call 'record scientific provider startup intent' 30 stdio "${science_python[@]}" clock "$run" startup
 operation_call 'start actual scientific provider' 30 stdio "${engine[@]}" start "${service_ids[provider]}"
 record_containers started.json
 science_wait service 240
-if [[ $campaign_kind == startup ]]; then science_wait injected 10; science_admit injected; fi
 operation_call 'admit scientific startup timing' 30 stdio "${science_python[@]}" clock "$run" ready
 runtime_snapshot before
 if [[ $campaign_kind == idle ]]; then
@@ -224,7 +220,7 @@ case $campaign_kind in
         fi
         ;;
 esac
-if [[ $campaign_kind == startup || $campaign_kind == active || $campaign_kind == idle ]]; then
+if [[ $campaign_kind == active || $campaign_kind == idle ]]; then
     science_wait healthy 360
     science_admit healthy
 fi

@@ -260,7 +260,7 @@ def main() -> None:
                     sys.executable,
                     '-P',
                     '-B',
-                    '/run/qualification/startup_fault.py',
+                    '/run/qualification/worker_fault.py',
                     '--root',
                     str(root),
                     '--action',

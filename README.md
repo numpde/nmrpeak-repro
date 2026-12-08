@@ -271,13 +271,16 @@ The shared service must admit `api.openai.com:443` before activating this source
 The installed scientific-service campaign uses `make test/scientific-service
 CAMPAIGN=normal DOCKER_CONTEXT=<engine>`. Its dated run retains the actual six
 reference reports, two prose-model requests, grants and shutdown evidence. Run
-one explicit sibling fault with `CAMPAIGN=startup-hf-hold`, `startup-chf-kill`,
-`idle-hf`, `active-chf-hold` or `active-hf-cleanup` and `BASELINE=<normal-run>/result.json`.
-The corresponding HF/CHF startup, idle, active kill/hold and cleanup alternatives
+one explicit sibling fault with `CAMPAIGN=idle-hf`, `active-chf-hold` or
+`active-hf-cleanup` and `BASELINE=<normal-run>/result.json`.
+The corresponding HF/CHF idle, active kill/hold and cleanup alternatives
 are available through the command's selection. `CAMPAIGN=handoff-hf` or
 `delivery-chf` selects captured-result death or acknowledgement loss. Every
 campaign uses selected immutable shared build outputs and already installed
 checkpoint volumes. Bash owns the fixed topology through the shared operation;
-Python projects scientific inputs and validates retained evidence. Qualification
-of this source cutover is pending; source checks alone do not establish a live
-scientific result.
+Python projects scientific inputs and validates retained evidence. Startup
+overlap is outside this service: both original models must load before it can
+announce or accept jobs. Partial-startup failure and retirement remain covered
+by the scientific-execution unit tests and the SDK's native-owner checks.
+The installed campaigns use real scientific workers with isolated API and model
+peers; they do not establish delivery through a deployed API.

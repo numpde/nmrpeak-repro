@@ -97,10 +97,9 @@ upstream-contracts/check upstream-contracts/write:
 # This multi-role scientific topology has a fixed domain recipe; shared suite
 # targets still own ordinary single-service tests.
 test/scientific-service:
-	@$(provider_inputs); campaign=$$(choose CAMPAIGN "normal startup-hf-hold startup-chf-hold startup-hf-kill startup-chf-kill handoff-hf handoff-chf delivery-hf delivery-chf idle-hf idle-chf active-hf-kill active-chf-kill active-hf-hold active-chf-hold active-hf-cleanup active-chf-cleanup"); \
+	@$(provider_inputs); campaign=$$(choose CAMPAIGN "normal handoff-hf handoff-chf delivery-hf delivery-chf idle-hf idle-chf active-hf-kill active-chf-kill active-hf-hold active-chf-hold active-hf-cleanup active-chf-cleanup"); \
 		arguments=(); case "$$campaign" in \
 		 normal) ;; \
-		 startup-*) arguments+=(--startup-fault "$${campaign#startup-}" --baseline "$$(choose BASELINE)") ;; \
 		 handoff-*) arguments+=(--handoff-kill "$${campaign#handoff-}") ;; \
 		 delivery-*) arguments+=(--delivery-loss "$${campaign#delivery-}") ;; \
 		 idle-*) arguments+=(--idle-kill "$${campaign#idle-}" --baseline "$$(choose BASELINE)") ;; \

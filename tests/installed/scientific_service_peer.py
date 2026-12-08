@@ -164,7 +164,7 @@ async def serve(selection, provider_ref):
     announcements = []
     active_fault = selection.get('active_fault')
     idle_fault = selection.get('idle_fault')
-    fault = selection.get('startup_fault') or active_fault or idle_fault
+    fault = active_fault or idle_fault
 
     unavailable = (
         fault['family'] if (fault is not None) and ((fault['action'] == 'kill') or (active_fault is not None)) else None

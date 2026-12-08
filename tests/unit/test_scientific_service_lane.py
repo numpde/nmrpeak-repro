@@ -34,7 +34,6 @@ class ScientificEvidenceTests(unittest.TestCase):
                 "baseline_directory": "",
                 "kind": "normal",
                 "family": "",
-                "startup_fault": None,
                 "active_fault": None,
                 "idle_fault": None,
             },
@@ -177,6 +176,18 @@ class ScientificEvidenceTests(unittest.TestCase):
         evidence.verify_idle_history(healthy)
 
         self.assertEqual(healthy, scientific_lane.read_record(evidence.output / 'idle-history.json')['healthy'])
+
+    def test_worker_fault_requires_original_identity_before_arming(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'fault'
+        observer = Path(__file__).parents[1] / 'installed/worker_fault.py'
+        result = subprocess.run([sys.executable, '-B', str(observer), '--root', str(root), '--action', 'kill'],
+                                capture_output=True, text=True, check=False)
+
+        self.assertEqual(2, result.returncode)
+        self.assertIn('--worker-json', result.stderr)
+        self.assertIn('required', result.stderr)
+        self.assertNotIn('Traceback', result.stderr)
+        self.assertFalse(root.exists())
 
     def test_shutdown_admission_requires_provider_exit_and_released_scientific_workers_and_scratch(self) -> None:
         evidence = self.evidence()

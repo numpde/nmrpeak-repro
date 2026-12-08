@@ -85,7 +85,7 @@ class ScientificEvidence:
                 '/checkpoint',
                 '/run/nmrpeak',
                 '/run/qualification/observer.py',
-                '/run/qualification/startup_fault.py',
+                '/run/qualification/worker_fault.py',
             }
 
             if (self.active_fault is not None) and (role == self.active_fault['family']):
@@ -132,7 +132,7 @@ class ScientificEvidence:
 
     def verify_healthy_service(self, result, peer_ready, injected):
         self.require_comparable_clocks(peer_ready['clock_basis'], injected['clock_basis'])
-        fault = self.startup_fault or self.active_fault or self.idle_fault
+        fault = self.active_fault or self.idle_fault
         family = fault['family']
         healthy = 'chf' if family == 'hf' else 'hf'
         expected = {job for job in fault['baseline_route_seconds'] if job.startswith('job:' + healthy + '-')}
@@ -144,22 +144,10 @@ class ScientificEvidence:
         }
 
         if (set(result['reports']) != expected) or (started != expected):
-            raise AssertionError('Startup fault must allow only the healthy original three-job history')
+            raise AssertionError('Scientific fault must allow only the healthy original three-job history')
 
-        kinds = {peer_ready['analysis_kinds'][healthy]}
-
-        if (
-            (not result['announcements']) or
-            (
-                (self.active_fault is None) and
-                (self.idle_fault is None) and
-                any(
-                    (set(row['kinds']) != kinds)
-                    for row in result['announcements']
-                )
-            )
-        ):
-            raise AssertionError('Startup fault was not held before the unavailable offering could be announced')
+        if not result['announcements']:
+            raise AssertionError('Healthy scientific history lacks an accepted provider inventory')
 
         measurements = {}
 
@@ -184,7 +172,7 @@ class ScientificEvidence:
                 raise AssertionError('Healthy service exceeded its preselected control or fault-overhead budget')
 
             if report['started_at'] < injected['at']:
-                raise AssertionError('Healthy calculation began before startup injection was confirmed')
+                raise AssertionError('Healthy calculation began before scientific fault injection was confirmed')
 
             measurements[job] = {'control_gap_seconds': control_gap, 'fault_overhead_seconds': overhead}
 
@@ -204,7 +192,7 @@ class ScientificEvidence:
             return tuple(int(value) for value in rows[0][1:])
 
         if (first['boot_id'] != second['boot_id']) or (monotonic_offset(first) != monotonic_offset(second)):
-            raise AssertionError('Cannot compare startup events without a common kernel boot and clock offsets')
+            raise AssertionError('Cannot compare scientific events without a common kernel boot and clock offsets')
 
     def require_idle_publication(self, status, until):
         events = [row for row in status['idle_events'] if row['event'] == 'hello_ack']
@@ -422,7 +410,6 @@ def plan(arguments) -> None:
     faults = [
         (name, value)
         for (name, value) in (
-            ('startup', arguments.startup_fault),
             ('handoff', arguments.handoff_kill),
             ('delivery', arguments.delivery_loss),
             ('active', arguments.active_fault),
@@ -474,7 +461,6 @@ def plan(arguments) -> None:
     campaign = {
         'owner': owner,
         'environment': environment,
-        'startup_fault': None,
         'active_fault': None,
         'idle_fault': None,
         'handoff_family': None,
@@ -483,7 +469,7 @@ def plan(arguments) -> None:
         '_idle_death': None,
         '_active_event': None,
         'baseline_directory': '',
-        'fault_root': '/tmp/' + owner + '-startup-fault',
+        'fault_root': '/tmp/' + owner + '-worker-fault',
         'handoff_root': '/tmp/' + owner + '-handoff',
         'handoff_job': None,
         'kind': 'normal',
@@ -499,7 +485,7 @@ def plan(arguments) -> None:
 
         campaign.update(kind=kind, family=family, action=action)
 
-        if kind in ('startup', 'active', 'idle'):
+        if kind in ('active', 'idle'):
             if not arguments.baseline:
                 raise ValueError('Scientific sibling faults require an explicit qualified normal baseline result')
 
@@ -533,70 +519,69 @@ def plan(arguments) -> None:
             campaign['baseline_directory'] = str(baseline_path.parent)
             selection[kind + '_fault'] = fault
 
-        if kind != 'startup':
-            mode = {
-                'handoff': 'capture-kill',
-                'delivery': 'ack-loss',
-                'idle': 'idle',
-                'active': 'cleanup' if action == 'cleanup' else 'active',
-            }[kind]
+        mode = {
+            'handoff': 'capture-kill',
+            'delivery': 'ack-loss',
+            'idle': 'idle',
+            'active': 'cleanup' if action == 'cleanup' else 'active',
+        }[kind]
 
-            suffix = {
-                'capture-kill': '-2-small-prose',
-                'ack-loss': '-0-small-structured',
-                'active': '-1-medium-structured',
-                'cleanup': '-1-medium-structured',
-                'idle': '',
-            }[mode]
+        suffix = {
+            'capture-kill': '-2-small-prose',
+            'ack-loss': '-0-small-structured',
+            'active': '-1-medium-structured',
+            'cleanup': '-1-medium-structured',
+            'idle': '',
+        }[mode]
 
-            job = None if kind == 'idle' else 'job:' + family + suffix
-            campaign['handoff_job'] = job
+        job = None if kind == 'idle' else 'job:' + family + suffix
+        campaign['handoff_job'] = job
 
-            if kind in ('handoff', 'delivery'):
-                campaign[kind + '_family'] = family
+        if kind in ('handoff', 'delivery'):
+            campaign[kind + '_family'] = family
 
-            target = ['--family', family] if kind == 'idle' else ['--job', job]
+        target = ['--family', family] if kind == 'idle' else ['--job', job]
 
-            services['provider'] = {
-                'entrypoint': [
-                    'python',
-                    '-P',
-                    '-B',
-                    '/run/qualification/handoff_fault.py',
-                    '--root',
-                    campaign['handoff_root'],
-                    *target,
-                    '--mode',
-                    mode,
-                ],
+        services['provider'] = {
+            'entrypoint': [
+                'python',
+                '-P',
+                '-B',
+                '/run/qualification/handoff_fault.py',
+                '--root',
+                campaign['handoff_root'],
+                *target,
+                '--mode',
+                mode,
+            ],
+            'volumes': [
+                {
+                    'type': 'bind',
+                    'source': str(source / 'tests/installed/handoff_fault.py'),
+                    'target': '/run/qualification/handoff_fault.py',
+                    'read_only': True,
+                    'bind': {'create_host_path': False},
+                }
+            ],
+        }
+
+        if kind == 'delivery':
+            selection['delivery_loss_family'] = family
+
+        if kind == 'active':
+            constructor = 'pending_cleanup_fault.py' if action == 'cleanup' else 'active_science_fault.py'
+
+            services[family + '-runner'] = {
                 'volumes': [
                     {
                         'type': 'bind',
-                        'source': str(source / 'tests/installed/handoff_fault.py'),
-                        'target': '/run/qualification/handoff_fault.py',
+                        'source': str(source / 'tests/installed' / constructor),
+                        'target': '/opt/nmrpeak/nmrpeak_provider/qualification_fault.py',
                         'read_only': True,
                         'bind': {'create_host_path': False},
                     }
-                ],
+                ]
             }
-
-            if kind == 'delivery':
-                selection['delivery_loss_family'] = family
-
-            if kind == 'active':
-                constructor = 'pending_cleanup_fault.py' if action == 'cleanup' else 'active_science_fault.py'
-
-                services[family + '-runner'] = {
-                    'volumes': [
-                        {
-                            'type': 'bind',
-                            'source': str(source / 'tests/installed' / constructor),
-                            'target': '/opt/nmrpeak/nmrpeak_provider/qualification_fault.py',
-                            'read_only': True,
-                            'bind': {'create_host_path': False},
-                        }
-                    ]
-                }
 
     write_record(run / 'selection.json', selection)
     environment['SCIENTIFIC_TEST_SELECTION_JSON'] = json.dumps(selection)
@@ -638,7 +623,7 @@ def project(run: Path, role: str) -> None:
 
     for (helper_name, target) in (
         ('scientific_service_observer.py', 'observer.py'),
-        ('startup_fault.py', 'startup_fault.py'),
+        ('worker_fault.py', 'worker_fault.py'),
     ):
         (
             service
@@ -734,8 +719,7 @@ def admission(run: Path, stage: str) -> None:
             withdrawn_family = (
                 family
                 if (
-                    ((campaign['kind'] in ('handoff', 'idle', 'active')) and (stage == 'after')) or
-                    ((campaign['kind'] == 'startup') and (campaign['action'] == 'kill'))
+                    (campaign['kind'] in ('handoff', 'idle', 'active')) and (stage == 'after')
                 )
                 else None
             )
@@ -805,7 +789,6 @@ def admission(run: Path, stage: str) -> None:
 
         state[
             {
-                'startup': '_startup_injected',
                 'handoff': '_handoff_death',
                 'idle': '_idle_death',
                 'active': '_active_event',
@@ -977,7 +960,7 @@ def admission(run: Path, stage: str) -> None:
             'Unconfirmed delivery advanced science, Attempt or receipt',
         )
     elif stage == 'healthy':
-        injected = state.get('_startup_injected') or state.get('_active_event') or state.get('_idle_death')
+        injected = state.get('_active_event') or state.get('_idle_death')
 
         evidence.verify_healthy_service(peer['healthy-passed.json'], peer['ready.json'], injected)
     elif stage == 'finished':
@@ -1088,7 +1071,7 @@ def admission(run: Path, stage: str) -> None:
                 )
     elif stage == 'resumed':
         resumed = fault['resumed.json']
-        injected = state.get('_startup_injected') or state['_active_event']
+        injected = state['_active_event']
         healthy = peer['healthy-passed.json']
 
         require_condition(
@@ -1217,9 +1200,6 @@ def pending(run: Path, stage: str) -> None:
     if (stage == 'service') and conditions['service']:
         expected = set(ready['analysis_kinds'].values())
 
-        if kind == 'startup':
-            expected.discard(ready['analysis_kinds'][family])
-
         conditions['service'] = (set(peer['announcements.json'][-1]['kinds']) == expected)
 
     if not conditions[stage]:
@@ -1232,12 +1212,6 @@ def main() -> None:
     selection = subparsers.add_parser('plan')
 
     selection.add_argument('--run', type=Path, required=True)
-
-    selection.add_argument(
-        '--startup-fault',
-        choices=('none', 'hf-hold', 'chf-hold', 'hf-kill', 'chf-kill'),
-        default='none'
-    )
 
     selection.add_argument(
         '--active-fault',

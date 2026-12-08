@@ -29,17 +29,15 @@ def workers():
     return found
 
 
-def inject(root, action, worker=None):
+def inject(root, action, worker):
     if not root.is_dir() or root.is_symlink():
-        raise ValueError('Startup observer requires its exclusively provisioned private directory')
+        raise ValueError('Cannot arm scientific worker fault: the observer requires its exclusively provisioned private directory')
     probe = os.pidfd_open(os.getpid())
     try:
         signal.pidfd_send_signal(probe, 0)
     finally:
         os.close(probe)
-    if worker is None and workers():
-        raise RuntimeError('Cannot arm startup injection after a scientific worker already exists')
-    if worker is not None and workers() != [worker]:
+    if workers() != [worker]:
         raise RuntimeError('Existing-worker injection does not name the original scientific worker')
     time_namespace = os.readlink('/proc/self/ns/time')
     clock_basis = {'time_namespace': time_namespace,
@@ -48,21 +46,7 @@ def inject(root, action, worker=None):
     write(root, 'armed.json', {'at': time.monotonic(), 'observer_pid': os.getpid(), 'action': action,
                                'clock_basis': clock_basis})
     deadline = time.monotonic() + 660
-    while not (root / 'release').exists():
-        selected = workers()
-        if worker is not None and selected != [worker]:
-            raise RuntimeError('Selected scientific worker changed before its signal')
-        if len(selected) > 1:
-            raise RuntimeError('Startup injection requires exactly one original scientific worker')
-        if selected:
-            break
-        if time.monotonic() >= deadline:
-            raise TimeoutError('Original startup worker did not appear within the observer allowance')
-        time.sleep(0.001)
-    else:
-        write(root, 'cancelled.json', {'at': time.monotonic(), 'cancelled_before_worker': True})
-        return
-    original, = selected
+    original = worker
     descriptor = os.pidfd_open(original['pid'])
     poller = select.poll()
     poller.register(descriptor, select.POLLIN)
@@ -70,7 +54,7 @@ def inject(root, action, worker=None):
     last_stopped_at = None
     try:
         if workers() != [original] or poller.poll(0):
-            raise RuntimeError('Original scientific worker changed before its startup signal')
+            raise RuntimeError('Original scientific worker changed before its fault signal')
         write(root, 'selected.json', {'at': time.monotonic(), 'worker': original, 'action': action})
         stopped = action == 'hold'
         signal_at = time.monotonic()
@@ -91,11 +75,11 @@ def inject(root, action, worker=None):
                                       'observed_process_state': 'T', 'clock_basis': clock_basis})
         while not (root / 'release').exists():
             if poller.poll(0):
-                raise RuntimeError('Original worker died while its startup was deliberately held')
+                raise RuntimeError('Original scientific worker died while deliberately held')
             if time.monotonic() >= deadline:
-                raise TimeoutError('Startup hold outlived the original campaign and containment allowance')
+                raise TimeoutError('Scientific hold outlived the original campaign and containment allowance')
             if Path(f"/proc/{original['pid']}/stat").read_text().rsplit(')', 1)[1].split()[0] != 'T':
-                raise RuntimeError('Original startup worker left its stopped state without release')
+                raise RuntimeError('Original scientific worker left its stopped state without release')
             last_stopped_at = time.monotonic()
             time.sleep(0.005)
     finally:
@@ -116,10 +100,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--action', choices=('hold', 'kill'), required=True)
-    parser.add_argument('--worker-json', type=json.loads, default=None)
+    parser.add_argument('--worker-json', type=json.loads, required=True)
     args = parser.parse_args()
     def stop(_number, _frame):
-        raise InterruptedError('Startup observer received deliberate stopping')
+        raise InterruptedError('Scientific worker observer received deliberate stopping')
     signal.signal(signal.SIGTERM, stop)
     try:
         inject(args.root, args.action, args.worker_json)
