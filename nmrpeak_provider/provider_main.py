@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 from collections.abc import Callable
+from dataclasses import replace
 from functools import partial
 import json
 import logging
@@ -105,6 +106,7 @@ def _new_job_offering(
         consumer_id=consumer,
         generation=generation,
         new_session=new_session,
+        pre_start_delay_seconds=lambda: 0 if science.available else startup.policy.process.feed_seconds,
         input_pre_start_delay_seconds=startup.interpreter.prose_retry_seconds,
     )
 
@@ -121,13 +123,27 @@ def _new_job_service(startup, offerings, stopping, *, reporting):
         settle_seconds=process.settle_seconds,
     )
 
-    return JobService(
+    def admission_delay(offering):
+        if not offering.ready():
+            return process.feed_seconds
+
+        scope = service.scopes[offering.announcement.analysis_kind_ref]
+
+        for owner in service.claims.live_owners():
+            if owner.scope == scope:
+                return process.feed_seconds
+
+        return 0
+
+    service = JobService(
         provider_ref=clients.provider_ref,
-        offerings=tuple(offerings),
+        offerings=tuple(
+            replace(offering, pre_start_delay_seconds=partial(admission_delay, offering))
+            for offering in offerings
+        ),
         host_failure_policy=HostFailurePolicy.WITHDRAW,
-        # 0.7.4 awaited each run_job; 0.12.3 retains joined jobs concurrently.
         limits=LiveAttemptLimits(
-            maximum_attempts=1,
+            maximum_attempts=2,
             maximum_control_bytes=262144,
             maximum_pending_terminal_bytes=262144,
             maximum_input_bytes=65536,
@@ -164,6 +180,8 @@ def _new_job_service(startup, offerings, stopping, *, reporting):
         diagnostic_secrets=startup.interpreter.diagnostic_secrets,
         reporting=reporting,
     )
+
+    return service
 
 
 async def _serve(startup, *, reporting: ReportingSettings, load_reporting: Callable[[], ReportingSettings]) -> None:

@@ -63,15 +63,19 @@ external identity-lock and journal volumes remain untouched and are not mounted
 by the new service. Before activation, retire the legacy provider and resolve
 its retained work with the old image under its original ownership. The new SDK
 lock does not interoperate with the old `provider.lock`, and new startup does
-not inspect, replay or block on legacy records. `down` preserves named volumes. The
-SDK serializes jobs across both models and requires both models at startup;
+not inspect, replay or block on legacy records. `down` preserves named volumes.
+NMRPeak permits at most two jobs in progress, one on HF and one on CHF. Each
+model's place stays occupied until the SDK releases that job's claim, including
+delivery and cleanup. Input preparation remains limited to one job at a time,
+and the shared byte budgets still apply. Both models must load before the
+provider announces availability.
+
 Each `[generations]` ID names an operator-selected logical run; change it deliberately
 for a new run. It does not attest model artifacts or authorize replay of an
-existing Attempt. Old parallel/partial-start behavior and other unsupported responsibilities are
-explicitly listed in [note 035](notes/035_scientific_sdk_migration_status.txt).
-Tests remain deferred. Local CPU image builds and startup observations are
-recorded in [note 035](notes/035_scientific_sdk_migration_status.txt). Container
-startup alone proves neither API publication nor scientific correctness.
+existing Attempt. [Note 035](notes/035_scientific_sdk_migration_status.txt)
+records the earlier migration state. The installed scientific-service campaigns
+below check the current behavior; container startup alone proves neither API
+publication nor scientific correctness.
 
 ## Prepare deployment inputs
 

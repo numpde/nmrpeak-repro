@@ -9,7 +9,8 @@ from unittest.mock import Mock, patch
 from nmr_diagnostics import Sensitivity
 from provider_core.diagnostic_reporting import ReportingSettings
 from provider_core.execution import ConditionRecovery, ObservationRecovery
-from provider_core.job_service import JobServicePolicy
+from provider_core.job_service import JobOffering, JobServicePolicy
+from provider_core.attempt_record import RecoveryScope
 from nmrpeak_provider import provider_main
 from tests.fakes.interpreter_settings import configured_interpreter
 from nmrpeak_provider.input_interpreter import InputInterpreter
@@ -589,7 +590,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             decode_provider_config(selected.replace(b'job = ["public", "input"]', b'job = ["private"]', 1))
 
-    def test_job_service_keeps_serial_attempts_and_exact_recovery_policy(self):
+    def test_job_service_keeps_one_live_attempt_per_offering_and_exact_recovery_policy(self):
         process = ProcessPolicy(
             feed_seconds=5,
             hello_seconds=3600,
@@ -610,7 +611,20 @@ class ProviderMainCompositionTests(unittest.TestCase):
         )
 
         stopping = object()
-        offerings = (object(),)
+        offerings = tuple(
+            JobOffering(
+                announcement=provider_main.AnalysisOffering(kind, 'NMRPeak fixture'),
+                host=object(),
+                consumer_id=consumer,
+                generation='generation',
+                new_session=Mock(),
+                input_pre_start_delay_seconds=Mock(return_value=0),
+            )
+            for kind, consumer in (
+                ('mol_from_1h_peaks', 'lane:nmrpeak-hf'),
+                ('mol_from_1h_13c_formula', 'lane:nmrpeak-chf'),
+            )
+        )
         reporting = ReportingSettings()
 
         with patch("nmrpeak_provider.provider_main.JobService") as service_factory:
@@ -631,10 +645,36 @@ class ProviderMainCompositionTests(unittest.TestCase):
             arguments["policy"],
         )
 
-        self.assertEqual(1, arguments["limits"].maximum_attempts)
+        self.assertEqual(2, arguments["limits"].maximum_attempts)
         self.assertEqual(65536, arguments["limits"].maximum_input_bytes)
         self.assertEqual(262144, arguments["limits"].maximum_control_bytes)
         self.assertEqual(262144, arguments["limits"].maximum_pending_terminal_bytes)
+
+        service = service_factory.return_value
+        service.scopes = {
+            offering.announcement.analysis_kind_ref:
+                RecoveryScope('https://api.example', 'provider:nmrpeak-fixture', offering.consumer_id, offering.generation)
+            for offering in offerings
+        }
+        service.claims.live_owners.return_value = ()
+        selected = arguments['offerings']
+        self.assertIs(offerings[0].new_session, selected[0].new_session)
+        self.assertIs(offerings[0].input_pre_start_delay_seconds, selected[0].input_pre_start_delay_seconds)
+        self.assertTrue(selected[0].ready())
+        self.assertTrue(selected[1].ready())
+
+        held = SimpleNamespace(scope=service.scopes['mol_from_1h_peaks'], shutdown_ready=True)
+        service.claims.live_owners.return_value = (held,)
+        self.assertFalse(selected[0].ready())
+        self.assertTrue(selected[1].ready())
+
+        service.claims.live_owners.return_value = (held, SimpleNamespace(scope=service.scopes['mol_from_1h_13c_formula']))
+        self.assertFalse(selected[0].ready())
+        self.assertFalse(selected[1].ready())
+
+        service.claims.live_owners.return_value = ()
+        self.assertTrue(selected[0].ready())
+        self.assertTrue(selected[1].ready())
         self.assertIs(arguments["stopping"], stopping)
         self.assertIs(arguments["execution_stopping"], stopping)
         self.assertEqual(frozenset({"open"}), arguments["allowed_job_states"])
@@ -703,7 +743,8 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
         )
 
         startup = SimpleNamespace(
-            policy=SimpleNamespace(generations={"hf": "hf-generation", "chf": "chf-generation"}),
+            policy=SimpleNamespace(generations={"hf": "hf-generation", "chf": "chf-generation"},
+                                   process=SimpleNamespace(feed_seconds=5)),
             clients=SimpleNamespace(
                 settings=SimpleNamespace(identity=SimpleNamespace(origin="https://api.example")),
                 provider_ref="provider:nmrpeak-fixture",
@@ -712,17 +753,24 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
         )
 
         lanes = (provider_main.HF_LIFECYCLE_LANE, provider_main.CHF_LIFECYCLE_LANE)
+        sciences = tuple(SimpleNamespace(host=object(), available=True) for _ in lanes)
 
         offerings = tuple(
             provider_main._new_job_offering(
                 lane,
-                SimpleNamespace(host=object()),
+                science,
                 startup,
                 report_failure=lambda *_args, **_kwargs: None,
                 load_reporting=ReportingSettings,
             )
-            for lane in lanes
+            for lane, science in zip(lanes, sciences, strict=True)
         )
+
+        self.assertTrue(offerings[0].ready())
+        self.assertTrue(offerings[1].ready())
+        sciences[0].available = False
+        self.assertFalse(offerings[0].ready())
+        self.assertTrue(offerings[1].ready())
 
         self.assertEqual(
             ["mol_from_1h_peaks", "mol_from_1h_13c_formula"],
