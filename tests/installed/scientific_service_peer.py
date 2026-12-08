@@ -352,7 +352,7 @@ hello_seconds = 1
 observation_seconds = 0.1
 recovery_seconds = 30
 retry_max_seconds = 30
-settle_seconds = 2
+settle_seconds = 10
 
 [runner]
 connect_seconds = 30

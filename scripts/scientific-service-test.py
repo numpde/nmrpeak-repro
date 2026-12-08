@@ -40,16 +40,21 @@ class ScientificEvidence:
     def write(self, name, value):
         write_record(self.output / name, value)
 
-    def peer_file(self, _peer, name):
+    def peer_file(self, name):
         return read_record(self.output / 'observed-peer.json').get(name)
 
-    def accepted_handoffs(self, _peer):
+    def accepted_handoffs(self):
         return read_record(self.output / 'observed-peer.json')['handoffs']
 
-    def handoff_status(self, _provider, *, root=None):
-        return read_record(
-            self.output / ('observed-idle-retirement.json' if root is not None else 'observed-handoff.json')
-        )
+    def handoff_status(self):
+        return read_record(self.output / 'observed-handoff.json')
+
+    def expected_exit_status(self, role):
+        if (role == 'provider') and (
+            (self.kind == 'idle') or ((self.kind == 'active') and (self.action == 'hold'))
+        ):
+            return 1
+        return 0
 
     def runtime_probe(self, container, *, scientific, expected_workers=1):
         role = container['Config']['Labels']['io.numpde.nmrpeak.scientific-role']
@@ -201,26 +206,26 @@ class ScientificEvidence:
         if (first['boot_id'] != second['boot_id']) or (monotonic_offset(first) != monotonic_offset(second)):
             raise AssertionError('Cannot compare startup events without a common kernel boot and clock offsets')
 
-    def require_idle_readiness(self, status, until):
-        events = [row for row in status['idle_events'] if row['event'] == 'readiness']
+    def require_idle_publication(self, status, until):
+        events = [row for row in status['idle_events'] if row['event'] == 'hello_ack']
         signal_at = self._idle_death['signal_at']
 
         if (
             not any(
-                    (row['ready'] and (row['at'] <= signal_at))
+                    (row['kinds'] and (row['at'] <= signal_at))
                     for row in events
             ) or
             any(
-                ((not row['ready']) and (signal_at <= row['at'] <= until))
+                ((not row['kinds']) and (signal_at <= row['at'] <= until))
                 for row in events
             )
         ):
-            raise AssertionError('Provider readiness did not survive the original idle worker loss')
+            raise AssertionError('Cannot confirm idle service availability: an accepted nonempty Hello must precede worker loss and remain published until deliberate shutdown')
 
-    def verify_idle_history(self, started, peer, healthy):
+    def verify_idle_history(self, healthy):
         family = self.idle_fault['family']
         sibling = 'chf' if family == 'hf' else 'hf'
-        status = self.handoff_status(started['provider'])
+        status = self.handoff_status()
 
         expected = {
             ('job:' + sibling + '-' + suffix)
@@ -229,7 +234,7 @@ class ScientificEvidence:
 
         calls = [row for row in status['idle_events'] if row['event'] == 'submission']
         generations = [row['job_ref'] for row in calls if row['generation']]
-        handoffs = self.accepted_handoffs(peer)
+        handoffs = self.accepted_handoffs()
 
         if (
             (set(healthy['started']) != expected) or
@@ -251,22 +256,22 @@ class ScientificEvidence:
         ):
             raise AssertionError('Idle exit created a target Attempt, replay or handoff, or preceded corrected Hello')
 
-        self.require_idle_readiness(status, time.monotonic())
+        self.require_idle_publication(status, time.monotonic())
         self.write('idle-history.json', {'events': status['idle_events'], 'healthy': healthy})
 
-    def verify_idle_retirement(self, runner):
-        status = self.handoff_status(runner, root='/run/nmrpeak/qualification-idle')
+    def verify_idle_retirement(self):
+        status = read_record(self.output / 'observed-idle-retirement.json')
 
-        self.require_idle_readiness(status, self._idle_stop_at)
+        self.require_idle_publication(status, self._idle_stop_at)
 
-        stopped_readiness = [
+        withdrawals = [
             row
             for row in status['idle_events']
-            if (row['event'] == 'readiness') and (not row['ready'])
+            if (row['event'] == 'hello_ack') and (not row['kinds'])
         ]
 
-        if (len(stopped_readiness) != 1) or (stopped_readiness[0]['at'] < self._idle_stop_at):
-            raise AssertionError('Readiness removal did not belong to deliberate provider shutdown')
+        if (len(withdrawals) != 1) or (withdrawals[0]['at'] < self._idle_stop_at):
+            raise AssertionError('Cannot confirm deliberate provider withdrawal: exactly one accepted empty Hello must follow the shutdown request')
 
         (retired,) = [row for row in status['idle_events'] if row['event'] == 'retired']
         allocation = self._idle_initial['allocations']['nmrpeak_' + self.idle_fault['family'] + '_v1']
@@ -284,20 +289,26 @@ class ScientificEvidence:
             (retired['returncode'] != (-signal.SIGKILL)) or
             (not retired['settled']) or
             (not retired['scratch_released']) or
+            not any((failure['phase'] == 'worker') for failure in retired['failures']) or
             ((retired['at'] - retired['requested_at']) > 31)
         ):
             raise AssertionError('Idle worker native retirement lost original evidence or exceeded cleanup allowance')
 
+        reports = [line for line in (self.output / 'provider.log').read_text().splitlines()
+                   if 'Provider failure: ' in line]
+        if (len(reports) != 1) or ('RemoteScienceError' not in reports[0]):
+            raise AssertionError('Cannot confirm idle shutdown: the settled worker failure lacks its provider report')
+
         self.write('idle-retirement.json', {'stop_intent_at': self._idle_stop_at, **status})
 
-    def verify_lost_ack(self, provider, peer):
-        client = self.handoff_status(provider)
+    def verify_lost_ack(self):
+        client = self.handoff_status()
         events = client['delivery_events']
         accepted = [event for event in events if event['event'] == 'accepted']
-        receipt = self.peer_file(peer, 'ack-dropped.json')['receipt']
-        rows = self.accepted_handoffs(peer)
+        receipt = self.peer_file('ack-dropped.json')['receipt']
+        rows = self.accepted_handoffs()
         target_rows = [row for row in rows if row['job_ref'] == self.handoff_job]
-        result = self.peer_file(peer, 'passed.json')
+        result = self.peer_file('passed.json')
 
         if (
             (len(accepted) != 1) or
@@ -336,7 +347,7 @@ class ScientificEvidence:
             {'client': client, 'receipt': receipt, 'target_handoffs': target_rows, 'queue_rows': result['queue_rows']},
         )
 
-    def verify_baseline_profile(self, rendered, peer):
+    def verify_baseline_profile(self, rendered):
         baseline = json.loads((self.baseline_directory / 'compose.json').read_text())
         fields = ('cpus', 'mem_limit', 'memswap_limit', 'pids_limit', 'environment', 'entrypoint', 'command')
 
@@ -393,7 +404,7 @@ class ScientificEvidence:
 
         for name in ('scientific-profile.json', 'selected-inputs.json', 'expected-references.json'):
             original = json.loads((self.baseline_directory / 'fixture-artifacts' / name).read_text())
-            current = self.peer_file(peer, name)
+            current = self.peer_file(name)
 
             if current != original:
                 raise AssertionError('Fault baseline scientific/observation profile or inputs differ: ' + name)
@@ -543,9 +554,6 @@ def plan(arguments) -> None:
 
             if kind in ('handoff', 'delivery'):
                 campaign[kind + '_family'] = family
-
-            if kind == 'idle':
-                campaign['handoff_root'] = '/run/nmrpeak-provider/' + family + '/qualification-idle'
 
             target = ['--family', family] if kind == 'idle' else ['--job', job]
 
@@ -717,7 +725,7 @@ def admission(run: Path, stage: str) -> None:
         )
     elif stage == 'baseline':
         if evidence.baseline_directory is not None:
-            evidence.verify_baseline_profile(read_record(run / 'compose.json'), None)
+            evidence.verify_baseline_profile(read_record(run / 'compose.json'))
     elif stage in ('before', 'after'):
         containers = read_record(run / 'started.json')
         observations = {}
@@ -846,10 +854,17 @@ def admission(run: Path, stage: str) -> None:
     elif stage == 'withdrawn':
         acknowledged = peer['announcements.json'][-1]
         sibling = 'chf' if family == 'hf' else 'hf'
+        expected_kinds = [peer['ready.json']['analysis_kinds'][sibling]]
 
         require_condition(
-            (acknowledged['kinds'] == [peer['ready.json']['analysis_kinds'][sibling]]) and
-            (time.monotonic() <= state['_fault_not_after']),
+            (acknowledged['kinds'] == expected_kinds) and
+            any(
+                (
+                    (row['kinds'] == expected_kinds) and
+                    ((state['_fault_not_after'] - 10) <= row['at'] <= state['_fault_not_after'])
+                )
+                for row in peer['announcements.json']
+            ),
             'Fault withdrawal missed its original ten-second offering budget',
         )
 
@@ -895,7 +910,7 @@ def admission(run: Path, stage: str) -> None:
             state['_idle_ack'] = ack
             evidence._idle_death = death
 
-            evidence.require_idle_readiness(handoff, ack['at'])
+            evidence.require_idle_publication(handoff, ack['at'])
     elif stage == 'cleanup-pending':
         proof = handoff['healthy-during-cleanup.json']
         requested = handoff['cleanup-requested.json']
@@ -971,9 +986,9 @@ def admission(run: Path, stage: str) -> None:
         write_record(run / 'result.json', result)
 
         if campaign['kind'] == 'delivery':
-            evidence.verify_lost_ack(None, None)
+            evidence.verify_lost_ack()
         elif campaign['kind'] == 'idle':
-            evidence.verify_idle_history(None, None, peer['healthy-passed.json'])
+            evidence.verify_idle_history(peer['healthy-passed.json'])
         elif campaign['kind'] in ('active', 'handoff'):
             retired = handoff['retirement.json']
             event = state.get('_active_event') or state['_handoff_death']
@@ -1007,7 +1022,10 @@ def admission(run: Path, stage: str) -> None:
                 require_condition(
                     (retired['attempt_ref'] == held['attempt_ref']) and
                     (retired['returncode'] == (-signal.SIGKILL)) and
-                    (retired['analysis_cleanup_failure']) and
+                    any(
+                        (row['phase'] == 'cleanup')
+                        for row in retired['failures']
+                    ) and
                     any(
                         (row['phase'] == 'worker')
                         for row in retired['failures']
@@ -1086,8 +1104,9 @@ def admission(run: Path, stage: str) -> None:
         stopped = read_record(run / 'stopped.json')
 
         require_condition(
-            (stopped['provider']['State']['ExitCode'] == 0) and (not stopped['provider']['State']['Running']),
-            'Scientific provider did not confirm ordinary shutdown',
+            (stopped['provider']['State']['ExitCode'] == evidence.expected_exit_status('provider')) and
+            (not stopped['provider']['State']['Running']),
+            'Scientific provider did not report its expected campaign shutdown status',
         )
 
         for role in ('hf-runner', 'chf-runner'):
@@ -1101,14 +1120,15 @@ def admission(run: Path, stage: str) -> None:
         if campaign['kind'] == 'idle':
             evidence._idle_stop_at = state['_idle_stop_at']
 
-            evidence.verify_idle_retirement(None)
+            evidence.verify_idle_retirement()
     elif stage == 'final':
         stopped = read_record(run / 'stopped.json')
 
         require_condition(
             all(
-                ((not container['State']['Running']) and (container['State']['ExitCode'] == 0))
-                for container in stopped.values()
+                ((not container['State']['Running']) and
+                 (container['State']['ExitCode'] == evidence.expected_exit_status(role)))
+                for role, container in stopped.items()
             ),
             'Scientific fixture role did not confirm ordinary shutdown',
         )
@@ -1186,7 +1206,13 @@ def pending(run: Path, stage: str) -> None:
 
     if stage == 'active':
         observation = read_record(run / 'observed-active.json')
-        conditions['active'] = bool(observation and (observation['process_state'] == 'T'))
+        job = evidence.campaign['handoff_job']
+        conditions['active'] = bool(
+            observation and
+            (observation['process_state'] == 'T') and
+            (job in peer.get('started-attempts.json', {})) and
+            any(row['job_ref'] == job for row in handoff.get('generation_submissions', []))
+        )
 
     if (stage == 'service') and conditions['service']:
         expected = set(ready['analysis_kinds'].values())

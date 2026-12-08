@@ -10,96 +10,90 @@ from pathlib import Path
 import time
 
 from provider_core.analysis import AnalysisSuccess
-from provider_core.api import ProviderAPI
 from provider_core.attempt_record import MAX_EVIDENCE_BYTES
 from provider_core.diagnostics import failure_evidence_json
 from provider_core.controller import AttemptController
 from provider_core.process_wire import decoded_error_evidence
 from provider_core.execution import AttemptExecutor
+from provider_core.job_service import JobOffering, JobService
 from provider_core.shared_delivery_client import SharedDeliveryClient
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.nmrpeak_science import NmrpeakContribution
-from nmrpeak_provider.provider_main import main
+from nmrpeak_provider import provider_main
 from nmrpeak_provider.scientific_execution import ScientificOffering
-from nmrpeak_provider.provider_process import ProviderProcess
-from nmrpeak_provider.provider_readiness import ProviderReadiness
 
 
 def install_idle_probe(root, family):
     root.mkdir(mode=0o700)
     basis = {'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
              'offsets': Path('/proc/self/timens_offsets').read_text()}
-    publish = ProviderAPI.publish_hello
-    withdraw = ScientificOffering.withdraw
+    new_service = provider_main._new_job_service
+    withdraw = JobService.withdraw_host
     retire = ScientificOffering.retire
     submit = NmrpeakAnalysisSession._submit
-    ready = ProviderReadiness.publish
-    unready = ProviderReadiness.withdraw
     target = 'nmrpeak_' + family + '_v1'
 
     def record(event, **facts):
+        observation = {'event': event, 'at': time.monotonic(), 'clock_basis': basis, **facts}
         with (root / 'idle-events.jsonl').open('a') as stream:
-            stream.write(json.dumps({'event': event, 'at': time.monotonic(),
-                                     'clock_basis': basis, **facts}) + '\n')
+            stream.write(json.dumps(observation) + '\n')
+        print(json.dumps({'nmrpeak_idle_event': observation}), flush=True)
 
-    async def acknowledge(self, **arguments):
-        receipt = await publish(self, **arguments)
-        allocations = {}
-        for lane in arguments['owner'].lanes:
-            if lane.available:
-                host = lane.offering.host
-                allocations[lane.generation.result_facts.identity.runner_ref] = {
-                    'operation': host.session.operation, 'generation': host.session.generation,
-                    'analysis_open': host.active_analysis is not None,
-                    'retirement_deadline': host.native.retirement_deadline}
-        record('hello_ack', kinds=[x.analysis_kind_ref for x in arguments['analysis_offerings']],
-               allocations=allocations)
-        return receipt
+    def observed_service(*arguments, **keywords):
+        service = new_service(*arguments, **keywords)
 
-    def observe_withdrawal(self, cause):
-        first = self.withdrawal_cause is None
-        withdraw(self, cause)
-        if first and self.result_facts.identity.runner_ref == target:
-            fact = self.host.session.original_exit
+        def accepted(_receipt):
+            kinds = [item.analysis_kind_ref for item in service.publisher._announced]
+            allocations = {}
+            for offering in service.offerings:
+                if offering.announcement.analysis_kind_ref in kinds:
+                    host = offering.host
+                    allocations[host.session.role] = {
+                        'operation': host.session.operation, 'generation': host.session.generation,
+                        'analysis_open': host.active_analysis is not None,
+                        'retirement_deadline': host.native.retirement_deadline}
+            record('hello_ack', kinds=kinds, allocations=allocations)
+
+        service.publisher.on_accepted = accepted
+        return service
+
+    def observe_withdrawal(self, host, cause):
+        first = host not in self.unavailable_hosts
+        withdraw(self, host, cause)
+        if first and host.session.role == target:
+            fact = host.session.original_exit
             record('withdrawn', original_exit=asdict(fact) if fact is not None else None,
-                   same_cause=cause is fact, operation=self.host.session.operation,
-                   generation=self.host.session.generation, analysis_open=self.host.active_analysis is not None,
-                   retirement_requested=self.retirement_requested,
-                   retirement_deadline=self.host.native.retirement_deadline)
+                   same_cause=cause is fact, operation=host.session.operation,
+                   generation=host.session.generation, analysis_open=host.active_analysis is not None,
+                   retirement_requested=host.retiring,
+                   retirement_deadline=host.native.retirement_deadline)
 
     async def observe_retirement(self):
         requested_at = time.monotonic()
-        await retire(self)
-        if self.result_facts.identity.runner_ref == target:
-            native = self.host.session.retirement
-            record('retired', requested_at=requested_at, operation=self.host.session.operation,
-                   original_exit=asdict(self.host.session.original_exit) if self.host.session.original_exit is not None else None,
-                   settled=self.retirement_observation.settled,
-                   scratch_released=native.scratch_released if native is not None else None,
-                   returncode=native.returncode if native is not None else None)
+        try:
+            await retire(self)
+        finally:
+            if self.host.session.role == target:
+                native = self.host.session.retirement
+                observed = self.retirement_observation
+                record('retired', requested_at=requested_at, operation=self.host.session.operation,
+                       original_exit=asdict(self.host.session.original_exit) if self.host.session.original_exit is not None else None,
+                       settled=observed.settled if observed is not None else False,
+                       failures=[{'phase': failure.phase, 'type': type(failure.cause).__name__}
+                                 for failure in observed.failures] if observed is not None else [],
+                       scratch_released=native.scratch_released if native is not None else None,
+                       returncode=native.returncode if native is not None else None)
 
     def observe_submission(self, method, *arguments, **keywords):
-        record('submission', runner_ref=self.offering.result_facts.identity.runner_ref,
+        record('submission', runner_ref=self.offering.host.session.role,
                job_ref=self._acknowledged.start.input.job_ref,
                generation=method is NmrpeakContribution.generate)
         return submit(self, method, *arguments, **keywords)
 
-    def publish_ready(self):
-        ready(self)
-        record('readiness', ready=True)
-
-    def withdraw_ready(self):
-        was_published = self._published_fd >= 0
-        unready(self)
-        if was_published:
-            record('readiness', ready=False)
-
-    ProviderAPI.publish_hello = acknowledge
-    ScientificOffering.withdraw = observe_withdrawal
+    provider_main._new_job_service = observed_service
+    JobService.withdraw_host = observe_withdrawal
     ScientificOffering.retire = observe_retirement
     NmrpeakAnalysisSession._submit = observe_submission
-    ProviderReadiness.publish = publish_ready
-    ProviderReadiness.withdraw = withdraw_ready
 
 
 def install_probe(root, job, mode):
@@ -112,7 +106,7 @@ def install_probe(root, job, mode):
     held_failure = AttemptController.require_held_failure
     allocation_retire = ScientificOffering.retire
     scientific_failure = NmrpeakAnalysisSession._scientific_failure
-    select = ProviderProcess._select
+    ready = JobOffering.ready
     family = job.split(':', 1)[1].split('-', 1)[0]
     healthy = 'chf' if family == 'hf' else 'hf'
     close_root = Path('/run/nmrpeak-provider') / family / 'qualification-close'
@@ -141,8 +135,8 @@ def install_probe(root, job, mode):
                 or self._delivery_outcome is not None or self._retirement_task is not None):
             raise AssertionError('Handoff gate did not reach captured success before retirement and delivery')
         held = {'job_ref': job, 'attempt_ref': self._acknowledged.admission.execution_attempt_ref,
-                'content_base64': b64encode(outcome.content).decode(),
-                'content_sha256': sha256(outcome.content).hexdigest(), 'schema_id': outcome.result_schema_id,
+                'content_base64': b64encode(outcome.result.content).decode(),
+                'content_sha256': sha256(outcome.result.content).hexdigest(), 'schema_id': outcome.result.format,
                 'at': time.monotonic()}
         write('held.json', json.dumps(held).encode())
         async with asyncio.timeout(30):
@@ -166,13 +160,12 @@ def install_probe(root, job, mode):
                     'settled': observed.settled if observed is not None else False,
                     'failures': [{'phase': failure.phase, 'cause': failure.cause}
                                  for failure in observed.failures] if observed is not None else [],
-                    'analysis_cleanup_failure': self.retirement_failure,
                     'returncode': native.returncode if native is not None else None,
                     'native_reason': native.reason if native is not None else None,
                     'original_exit': offering.host.session.original_exit.returncode
                         if offering.host.session.original_exit is not None else None,
                     'scratch_released': native.scratch_released if native is not None else False,
-                }, secrets=self.interpreter.diagnostic_secrets, maximum_bytes=MAX_EVIDENCE_BYTES))
+                }, secrets=self.diagnostic_secrets, maximum_bytes=MAX_EVIDENCE_BYTES, reporting=self.reporting))
 
     async def observe_delivery(self, item):
         if item.job_ref != job:
@@ -191,7 +184,7 @@ def install_probe(root, job, mode):
 
     async def start_active_probe(self):
         nonlocal cleanup_offering
-        if self.result_facts.identity.runner_ref == 'nmrpeak_' + family + '_v1':
+        if self.host.session.role == 'nmrpeak_' + family + '_v1':
             self.constructor = 'nmrpeak_provider.qualification_fault:construct_' + family
             cleanup_offering = self
         await start(self)
@@ -208,7 +201,7 @@ def install_probe(root, job, mode):
         return retained
 
     async def observe_cleanup(self):
-        if self.result_facts.identity.runner_ref == 'nmrpeak_' + family + '_v1' and not self.retirement_confirmed:
+        if self.host.session.role == 'nmrpeak_' + family + '_v1' and not self.retirement_confirmed:
             control = self.request_retirement()
             observed = await control.observe(after=None, wait_seconds=0)
             write('cleanup-requested.json', json.dumps({'operation': self.host.session.operation,
@@ -222,15 +215,15 @@ def install_probe(root, job, mode):
             write('private-channel-failure.json', json.dumps({
                 'job_ref': job, 'attempt_ref': self._acknowledged.admission.execution_attempt_ref,
                 'wire_message': decoded.message if decoded is not None else None,
-                'public_code': outcome.code, 'public_message': outcome.message, 'at': time.monotonic(),
+                'public_code': outcome.code.value, 'public_message': outcome.message, 'at': time.monotonic(),
             }).encode())
         return outcome
 
-    async def select_after_cleanup(self, lane):
-        if (lane.generation.result_facts.identity.runner_ref == 'nmrpeak_' + healthy + '_v1'
+    def ready_after_cleanup(self):
+        if (self.host.session.role == 'nmrpeak_' + healthy + '_v1'
                 and not (close_root / 'held.json').exists()):
-            return None
-        return await select(self, lane)
+            return False
+        return ready(self)
 
     async def release_after_healthy_receipt(self, item):
         receipt = await shared_submit(self, item)
@@ -247,7 +240,6 @@ def install_probe(root, job, mode):
                 'clock_basis': {'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
                                 'offsets': Path('/proc/self/timens_offsets').read_text()},
                 'at': time.monotonic()}).encode())
-            (close_root / 'release').touch()
         return receipt
 
     NmrpeakAnalysisSession._submit = count_submission
@@ -263,18 +255,18 @@ def install_probe(root, job, mode):
         if mode == 'cleanup':
             ScientificOffering.retire = observe_cleanup
             NmrpeakAnalysisSession._scientific_failure = record_scientific_failure
-            ProviderProcess._select = select_after_cleanup
+            JobOffering.ready = ready_after_cleanup
             SharedDeliveryClient.submit = release_after_healthy_receipt
 
 
-if __name__ == '__main__':
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument('--job')
     target.add_argument('--family', choices=('hf', 'chf'))
     parser.add_argument('--mode', choices=('capture-kill', 'ack-loss', 'active', 'cleanup', 'idle'), required=True)
-    arguments = parser.parse_args()
+    arguments, provider_arguments = parser.parse_known_args(argv)
     if arguments.mode == 'idle':
         if arguments.family is None:
             parser.error('Idle-exit observation requires --family')
@@ -283,4 +275,8 @@ if __name__ == '__main__':
         if arguments.job is None:
             parser.error('Attempt observation requires --job')
         install_probe(arguments.root, arguments.job, arguments.mode)
+    return provider_main.main(provider_arguments)
+
+
+if __name__ == '__main__':
     raise SystemExit(main())

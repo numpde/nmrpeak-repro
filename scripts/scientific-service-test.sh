@@ -115,9 +115,6 @@ sample() {
     if [[ -n $fault_family && -n ${service_ids[$fault_family-runner]-} ]]; then
         science_exec "$fault_family-runner" observed-fault.json fault "$fault_root"
     fi
-    if [[ $campaign_kind == active && $fault_action != cleanup ]]; then
-        science_exec "$fault_family-runner" observed-active.json active
-    fi
 }
 
 science_admit() { operation_call "admit scientific $1" 30 stdio "${science_python[@]}" admit "$run" "$1"; }
@@ -125,6 +122,9 @@ science_wait() {
     local stage=$1 budget=$2 status deadline=$((SECONDS + $2))
     while :; do
         sample
+        if [[ $stage == active ]]; then
+            science_exec "$fault_family-runner" observed-active.json active
+        fi
         status=0
         operation_call "check scientific $stage" 30 stdio "${science_python[@]}" pending "$run" "$stage" || status=$?
         if [[ $status == 0 ]]; then return 0; fi
@@ -211,13 +211,16 @@ case $campaign_kind in
         if [[ $fault_action == cleanup ]]; then
             science_wait cleanup 30
             science_admit cleanup-pending
+            operation_call 'release observed scientific close' 30 stdio "${engine[@]}" exec "${service_ids[$fault_family-runner]}" python -P -B "$observer" release-fault /run/nmrpeak/qualification-close
         else
             science_wait active 120
             science_admit active-held
             arm_fault "$fault_action"
             operation_call 'release healthy sibling scientific history' 30 stdio "${engine[@]}" exec "${service_ids[fixture]}" python -P -B "$observer" touch release-healthy
-            science_wait withdrawn 10
-            science_admit withdrawn
+            if [[ $fault_action == kill ]]; then
+                science_wait withdrawn 10
+                science_admit withdrawn
+            fi
         fi
         ;;
 esac
@@ -232,7 +235,7 @@ if [[ $fault_action == hold ]]; then
 fi
 science_wait passed 360
 if [[ $campaign_kind == active || $campaign_kind == handoff ]]; then science_wait retired 31; fi
-if [[ $campaign_kind == handoff ]]; then
+if [[ $campaign_kind == handoff || $fault_action == hold ]]; then
     science_wait withdrawn 10
     science_admit withdrawn
 fi
@@ -247,7 +250,10 @@ runtime_snapshot after
 science_admit stop-intent
 operation_call 'cooperatively stop scientific provider' 90 stdio "${engine[@]}" stop --timeout 60 "${service_ids[provider]}"
 for role in hf-runner chf-runner; do science_exec "$role" "observed-stop-$role.json" stop-proof; done
-if [[ $campaign_kind == idle ]]; then science_exec "$fault_family-runner" observed-idle-retirement.json handoff /run/nmrpeak/qualification-idle; fi
+if [[ $campaign_kind == idle ]]; then
+    operation_call 'retain stopped provider idle observations' 30 stdio "${engine[@]}" logs "${service_ids[provider]}" > "$run/provider.log" 2>&1
+    operation_call 'project stopped provider idle observations' 30 stdio python3 -B "$source_root/tests/installed/scientific_service_observer.py" idle-log "$run/provider.log" > "$run/observed-idle-retirement.json"
+fi
 record_containers stopped.json
 science_admit stop
 for role in hf-runner chf-runner fixture; do

@@ -216,6 +216,11 @@ def main() -> None:
             print(json.dumps(facts))
         case ['handoff', fault_root]:
             print(json.dumps(directory(Path(fault_root))))
+        case ['idle-log', log_path]:
+            events = [json.loads(line)['nmrpeak_idle_event']
+                      for line in Path(log_path).read_text().splitlines()
+                      if line.startswith('{"nmrpeak_idle_event":')]
+            print(json.dumps({'idle_events': events}))
         case ['fault', fault_root]:
             print(json.dumps(directory(Path(fault_root))))
         case ['active']:
