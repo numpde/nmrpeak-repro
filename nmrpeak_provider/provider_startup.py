@@ -1,13 +1,17 @@
 """Capture direct deployment inputs once, before entering resource lifetimes."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
-from os import PathLike
+from typing import TYPE_CHECKING
 
 from provider_core.provider_clients import ProviderClients
-from provider_core.configuration import ConfigurationSnapshot
+
+if TYPE_CHECKING:
+    from provider_core.configuration import ConfigurationSnapshot
 
 from .input_interpreter import InputInterpreter
-from .provider_config import CONFIG_PATH, INTERPRETER_CONFIG_DIRECTORY, ProviderPolicy, provider_config_from_document
+from .provider_config import INTERPRETER_CONFIG_DIRECTORY, ProviderPolicy, provider_config_from_document
 
 
 @dataclass(frozen=True)
@@ -17,9 +21,10 @@ class ProviderStartup:
     interpreter: InputInterpreter
 
 
-def load_provider_startup(config_path: str | PathLike[str] = CONFIG_PATH) -> ProviderStartup:
-    captured = ConfigurationSnapshot.load(config_path)
-    policy = provider_config_from_document(captured.document)
+def provider_startup_from_snapshot(configuration_snapshot: ConfigurationSnapshot) -> ProviderStartup:
+    """Compose startup resources from the root snapshot that admitted reporting."""
+
+    policy = provider_config_from_document(configuration_snapshot.document)
 
     return ProviderStartup(
         policy=policy,

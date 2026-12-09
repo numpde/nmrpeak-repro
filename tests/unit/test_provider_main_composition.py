@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from nmr_diagnostics import Sensitivity
+from provider_core.configuration import ConfigurationSnapshot
 from provider_core.diagnostic_reporting import ReportingSettings
 from provider_core.execution import ConditionRecovery, ObservationRecovery
 from provider_core.job_service import JobOffering, JobServicePolicy
@@ -488,12 +489,11 @@ class ProviderMainCompositionTests(unittest.TestCase):
         policy = SimpleNamespace(api=object(), shared=grants, interpreter=object())
 
         with (
-            patch.object(provider_startup.ConfigurationSnapshot, 'load', return_value=SimpleNamespace(document={})),
             patch.object(provider_startup, 'provider_config_from_document', return_value=policy),
             patch.object(provider_startup.ProviderClients, 'from_config') as clients,
             patch.object(provider_startup.InputInterpreter, 'from_directory') as interpreter,
         ):
-            provider_startup.load_provider_startup()
+            provider_startup.provider_startup_from_snapshot(ConfigurationSnapshot.from_toml(b''))
 
         clients.assert_called_once_with(policy.api, grants=grants)
 
@@ -563,24 +563,30 @@ class ProviderMainCompositionTests(unittest.TestCase):
 
                 self.assertEqual({"hf", "chf"}, set(provider_configuration.generations))
 
-    def test_bad_reporting_policy_uses_emergency_reporting_before_startup(self):
-        emergency = ReportingSettings.emergency()
-        failure = ValueError("invalid reporting policy")
+    def test_bad_reporting_policy_uses_emergency_reporting_before_startup(self) -> None:
+        """Reject the real policy file before composing startup with its invalid logging level."""
 
-        with (
-            patch.object(provider_main.ReportingSettings, "emergency", return_value=emergency),
-            patch.object(provider_main.ReportingSettings, "load", side_effect=failure),
-            patch.object(provider_main, "configure_process_logging") as configure,
-            patch.object(provider_main, "load_provider_startup") as startup,
-            patch.object(provider_main, "_report_failure") as report,
-        ):
-            result = provider_main.main(["--config", "/fixture/provider.toml"])
+        emergency = ReportingSettings.emergency()
+
+        with TemporaryDirectory() as configuration_directory:
+            configuration_path = Path(configuration_directory) / 'provider.toml'
+
+            configuration_path.write_text('[logging]\nlevel="INVALID_FIXTURE_LEVEL"\n')
+            configuration_path.chmod(0o600)
+
+            with (
+                patch.object(provider_main.ReportingSettings, "emergency", return_value=emergency),
+                patch.object(provider_main, "configure_process_logging") as configure,
+                patch.object(provider_main, "provider_startup_from_snapshot") as startup,
+                patch.object(provider_main, "_report_failure") as report,
+            ):
+                result = provider_main.main(["--config", str(configuration_path)])
 
         self.assertEqual(1, result)
         configure.assert_not_called()
         startup.assert_not_called()
         report.assert_called_once()
-        self.assertIs(failure, report.call_args.args[0])
+        self.assertIsInstance(report.call_args.args[0], ValueError)
         self.assertIs(emergency, report.call_args.kwargs["reporting"])
 
     def test_provider_config_decoder_requires_valid_reporting_tables(self):
