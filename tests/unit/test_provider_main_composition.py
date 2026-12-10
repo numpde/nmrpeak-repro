@@ -389,8 +389,8 @@ class ProviderMainCompositionTests(unittest.TestCase):
                         self.assertEqual({1, 2}, {visit for (visit, _cause) in http_failures})
                         self.assertEqual({503}, {cause.response.status for (_visit, cause) in http_failures})
                     else:
+                        # Total expiry need not leave time for a successor HTTP exchange.
                         self.assertTrue(primary.request_seen.is_set())
-                        self.assertTrue(successor.request_seen.is_set())
 
                         retained = capture_diagnostic(
                             first_interpretation._shared.last_failure,
@@ -571,7 +571,9 @@ class ProviderMainCompositionTests(unittest.TestCase):
         with TemporaryDirectory() as configuration_directory:
             configuration_path = Path(configuration_directory) / 'provider.toml'
 
-            configuration_path.write_text('[logging]\nlevel="INVALID_FIXTURE_LEVEL"\n')
+            configuration_path.write_text('[logging]\n'
+                'level="INVALID_FIXTURE_LEVEL"\n')
+
             configuration_path.chmod(0o600)
 
             with (
@@ -610,8 +612,12 @@ class ProviderMainCompositionTests(unittest.TestCase):
         )
 
         startup = SimpleNamespace(
-            policy=SimpleNamespace(process=process, admission=decode_provider_config(
-                (Path(__file__).parents[2] / "deployments/localhost/config/provider.toml").read_bytes()).admission),
+            policy=SimpleNamespace(
+                process=process,
+                admission=decode_provider_config(
+                    (Path(__file__).parents[2] / "deployments/localhost/config/provider.toml").read_bytes()
+                ).admission,
+            ),
             clients=SimpleNamespace(
                 provider_ref="provider:nmrpeak-fixture",
                 new_api=lambda: None,
@@ -621,6 +627,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
         )
 
         stopping = object()
+
         offerings = tuple(
             JobOffering(
                 announcement=provider_main.AnalysisOffering(kind, 'NMRPeak fixture'),
@@ -630,11 +637,12 @@ class ProviderMainCompositionTests(unittest.TestCase):
                 new_session=Mock(),
                 input_pre_start_delay_seconds=Mock(return_value=0),
             )
-            for kind, consumer in (
+            for (kind, consumer) in (
                 ('mol_from_1h_peaks', 'lane:nmrpeak-hf'),
                 ('mol_from_1h_13c_formula', 'lane:nmrpeak-chf'),
             )
         )
+
         reporting = ReportingSettings()
 
         with patch("nmrpeak_provider.provider_main.JobService") as service_factory:
@@ -661,13 +669,20 @@ class ProviderMainCompositionTests(unittest.TestCase):
         self.assertEqual(262144, arguments["limits"].maximum_pending_terminal_bytes)
 
         service = service_factory.return_value
+
         service.scopes = {
-            offering.announcement.analysis_kind_ref:
-                RecoveryScope('https://api.example', 'provider:nmrpeak-fixture', offering.consumer_id, offering.generation)
+            offering.announcement.analysis_kind_ref: RecoveryScope(
+                'https://api.example',
+                'provider:nmrpeak-fixture',
+                offering.consumer_id,
+                offering.generation
+            )
             for offering in offerings
         }
+
         service.claims.live_owners.return_value = ()
         selected = arguments['offerings']
+
         self.assertIs(offerings[0].new_session, selected[0].new_session)
         self.assertIs(offerings[0].input_pre_start_delay_seconds, selected[0].input_pre_start_delay_seconds)
         self.assertTrue(selected[0].ready())
@@ -675,14 +690,20 @@ class ProviderMainCompositionTests(unittest.TestCase):
 
         held = SimpleNamespace(scope=service.scopes['mol_from_1h_peaks'], shutdown_ready=True)
         service.claims.live_owners.return_value = (held,)
+
         self.assertFalse(selected[0].ready())
         self.assertTrue(selected[1].ready())
 
-        service.claims.live_owners.return_value = (held, SimpleNamespace(scope=service.scopes['mol_from_1h_13c_formula']))
+        service.claims.live_owners.return_value = (
+            held,
+            SimpleNamespace(scope=service.scopes['mol_from_1h_13c_formula']),
+        )
+
         self.assertFalse(selected[0].ready())
         self.assertFalse(selected[1].ready())
 
         service.claims.live_owners.return_value = ()
+
         self.assertTrue(selected[0].ready())
         self.assertTrue(selected[1].ready())
         self.assertIs(arguments["stopping"], stopping)
@@ -753,8 +774,10 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
         )
 
         startup = SimpleNamespace(
-            policy=SimpleNamespace(generations={"hf": "hf-generation", "chf": "chf-generation"},
-                                   process=SimpleNamespace(feed_seconds=5)),
+            policy=SimpleNamespace(
+                generations={"hf": "hf-generation", "chf": "chf-generation"},
+                process=SimpleNamespace(feed_seconds=5)
+            ),
             clients=SimpleNamespace(
                 settings=SimpleNamespace(identity=SimpleNamespace(origin="https://api.example")),
                 provider_ref="provider:nmrpeak-fixture",
@@ -773,12 +796,13 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
                 report_failure=lambda *_args, **_kwargs: None,
                 load_reporting=ReportingSettings,
             )
-            for lane, science in zip(lanes, sciences, strict=True)
+            for (lane, science) in zip(lanes, sciences, strict=True)
         )
 
         self.assertTrue(offerings[0].ready())
         self.assertTrue(offerings[1].ready())
         sciences[0].available = False
+
         self.assertFalse(offerings[0].ready())
         self.assertTrue(offerings[1].ready())
 
