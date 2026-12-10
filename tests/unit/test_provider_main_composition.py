@@ -735,17 +735,6 @@ class ProviderMainCompositionTests(unittest.TestCase):
         api.can_refresh_hello.assert_called_once_with(failure)
         self.assertEqual(("fixture-key",), arguments["diagnostic_secrets"])
 
-    def test_hello_retry_policy_raises_the_original_failure(self):
-        failure = RuntimeError("fixture Hello failure")
-        api = SimpleNamespace(can_refresh_hello=Mock(return_value=False))
-        retry = provider_main._new_hello_retry_policy(api, retry_seconds=30)
-
-        with self.assertRaises(RuntimeError) as caught:
-            retry(failure)
-
-        self.assertIs(caught.exception, failure)
-        api.can_refresh_hello.assert_called_once_with(failure)
-
 
 class ProviderMainReadinessCompositionTests(unittest.TestCase):
     def test_process_policy_delegates_application_namespaces_to_shared_logging(self):

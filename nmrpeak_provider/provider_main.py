@@ -17,6 +17,8 @@ from provider_core.diagnostic_reporting import ReportingSettings
 from provider_core.execution import ConditionRecovery, ObservationRecovery
 from provider_core.failure_collection import FailureCollector
 
+from provider_core.hello_publisher import fixed_hello_retry_policy
+
 from provider_core.job_service import (
     HostFailurePolicy,
     JobOffering,
@@ -60,18 +62,6 @@ def _report_failure(cause, *, secrets, reporting):
             )
         ),
     )
-
-
-def _new_hello_retry_policy(api, *, retry_seconds):
-    """Pace only SDK-authorized fresh announcements after settled failures."""
-
-    def retry(failure):
-        if api.can_refresh_hello(failure):
-            return retry_seconds
-
-        raise failure
-
-    return retry
 
 
 def _new_job_offering(
@@ -166,7 +156,7 @@ def _new_job_service(startup, offerings, stopping, *, reporting):
             on_recovered=JobService.recovery_notice,
         ),
         new_hello_retry_policy=partial(
-            _new_hello_retry_policy,
+            fixed_hello_retry_policy,
             retry_seconds=process.retry_max_seconds,
         ),
         on_hello_accepted=None,
