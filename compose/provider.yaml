@@ -2,6 +2,8 @@
 # Host orchestration supplies only exact named-deployment paths and identities.
 services:
   provider:
+    labels:
+      io.nmr-provider-tools.status: '{"provider":{"config":"/config/provider.toml"}}'
     image: numpde/nmrpeak-provider:local
     pull_policy: never
     platform: linux/amd64
@@ -56,6 +58,8 @@ services:
         max-size: 10m
 
   hf-runner:
+    labels:
+      io.nmr-provider-tools.status: '{"worker":{"path":"/tmp/nmrpeak-native-status/status.json","role":"nmrpeak_hf_v1"}}'
     image: numpde/nmrpeak-hf-runner:local
     environment:
       NMRPEAK_IMAGE_ID: ${NMRPEAK_HF_IMAGE_ID:-}
@@ -93,6 +97,8 @@ services:
         max-size: 10m
 
   chf-runner:
+    labels:
+      io.nmr-provider-tools.status: '{"worker":{"path":"/tmp/nmrpeak-native-status/status.json","role":"nmrpeak_chf_v1"}}'
     image: numpde/nmrpeak-chf-runner:local
     environment:
       NMRPEAK_IMAGE_ID: ${NMRPEAK_CHF_IMAGE_ID:-}

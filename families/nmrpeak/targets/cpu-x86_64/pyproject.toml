@@ -30,8 +30,7 @@ wheel = "https://download-r2.pytorch.org/whl/cpu/torch-2.13.0%2Bcpu-cp314-cp314-
 sha256 = "d20fa53ee744502fa4c69818a720b05ca0d37abd055d4f6e66cae155114bc691"
 
 [tool.wheelhouse.sources.provider-core]
-wheel = "https://github.com/numpde/nmr-provider-tools/releases/download/v0.17.22/provider_core-0.17.22-py3-none-any.whl"
-sha256 = "ca3abd63a7c611e14aeff05454954ac4d5095fedfd4e5a256a7fb33a3312e5fc"
+page = "https://raw.githubusercontent.com/numpde/nmr-provider-tools/0f9cf65a725710fe148f8e4192f355c45d99a4aa/simple/provider-core.html"
 
 [tool.wheelhouse.sources.nmr-diagnostics]
 wheel = "https://github.com/numpde/nmr-provider-tools/releases/download/nmr-diagnostics-v0.1.3/nmr_diagnostics-0.1.3-py3-none-any.whl"
