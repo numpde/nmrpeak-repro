@@ -295,10 +295,13 @@ class ProviderMainCompositionTests(unittest.TestCase):
                         ),
                     )
 
+                    provider_policy = decode_provider_config(
+                        (Path(__file__).parents[2] / "deployments/localhost/config/provider.toml").read_bytes()
+                    )
+
                     policy = SimpleNamespace(
-                        admission=decode_provider_config(
-                            (Path(__file__).parents[2] / "deployments/localhost/config/provider.toml").read_bytes()
-                        ).admission,
+                        admission=provider_policy.admission,
+                        service_policy=provider_policy.service_policy,
                         generations={lane.offering.implementation_ref: "fixture-generation"},
                         process=ProcessPolicy(
                             feed_seconds=0.01,
@@ -319,6 +322,8 @@ class ProviderMainCompositionTests(unittest.TestCase):
                         partial(provider_main._report_failure, secrets=configured.diagnostic_secrets),
                         load_reporting=ReportingSettings,
                     )
+
+                    self.assertEqual(131072, offering.maximum_terminal_bytes)
 
                     # Observe actual production Sessions without replacing their
                     # preparation, results, or original retirement operations.
@@ -522,6 +527,16 @@ class ProviderMainCompositionTests(unittest.TestCase):
             selected.process,
         )
 
+        self.assertEqual(
+            (90, 1, 50, 2.0),
+            (
+                selected.service_policy.start_window_seconds,
+                selected.service_policy.start_maximum_replays,
+                selected.service_policy.discovery_page_size,
+                selected.execution_host.control_exchange_seconds,
+            ),
+        )
+
     def test_selected_deployments_load_explicit_reporting_policy(self) -> None:
         repository = Path(__file__).resolve().parents[2]
 
@@ -611,12 +626,15 @@ class ProviderMainCompositionTests(unittest.TestCase):
             settle_seconds=10,
         )
 
+        configured = decode_provider_config(
+            (Path(__file__).parents[2] / "deployments/localhost/config/provider.toml").read_bytes()
+        )
+
         startup = SimpleNamespace(
             policy=SimpleNamespace(
                 process=process,
-                admission=decode_provider_config(
-                    (Path(__file__).parents[2] / "deployments/localhost/config/provider.toml").read_bytes()
-                ).admission,
+                admission=configured.admission,
+                service_policy=configured.service_policy,
             ),
             clients=SimpleNamespace(
                 provider_ref="provider:nmrpeak-fixture",
@@ -658,7 +676,10 @@ class ProviderMainCompositionTests(unittest.TestCase):
                 hello_seconds=3600,
                 observation_seconds=1,
                 drain_retry_seconds=30,
-                settle_seconds=10
+                settle_seconds=10,
+                start_window_seconds=90,
+                start_maximum_replays=1,
+                discovery_page_size=50,
             ),
             arguments["policy"],
         )
@@ -764,8 +785,11 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
 
         startup = SimpleNamespace(
             policy=SimpleNamespace(
+                admission=decode_provider_config(
+                    (Path(__file__).parents[2] / "deployments/localhost/config/provider.toml").read_bytes()
+                ).admission,
                 generations={"hf": "hf-generation", "chf": "chf-generation"},
-                process=SimpleNamespace(feed_seconds=5)
+                process=SimpleNamespace(feed_seconds=5),
             ),
             clients=SimpleNamespace(
                 settings=SimpleNamespace(identity=SimpleNamespace(origin="https://api.example")),
@@ -790,6 +814,8 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
 
         self.assertTrue(offerings[0].ready())
         self.assertTrue(offerings[1].ready())
+        self.assertEqual(131072, offerings[0].maximum_terminal_bytes)
+        self.assertEqual(131072, offerings[1].maximum_terminal_bytes)
         sciences[0].available = False
 
         self.assertFalse(offerings[0].ready())

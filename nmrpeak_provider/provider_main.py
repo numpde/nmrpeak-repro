@@ -23,7 +23,6 @@ from provider_core.job_service import (
     HostFailurePolicy,
     JobOffering,
     JobService,
-    JobServicePolicy,
 )
 
 from provider_core.lifetime import ProviderLifetime
@@ -98,6 +97,7 @@ def _new_job_offering(
         new_session=new_session,
         pre_start_delay_seconds=lambda: 0 if science.available else startup.policy.process.feed_seconds,
         input_pre_start_delay_seconds=startup.interpreter.prose_retry_seconds,
+        maximum_terminal_bytes=startup.policy.admission.maximum_terminal_bytes,
     )
 
 
@@ -105,13 +105,7 @@ def _new_job_service(startup, offerings, stopping, *, reporting):
     (policy, clients) = (startup.policy, startup.clients)
     process = policy.process
 
-    service_policy = JobServicePolicy(
-        feed_seconds=process.feed_seconds,
-        hello_seconds=process.hello_seconds,
-        observation_seconds=process.observation_seconds,
-        drain_retry_seconds=process.retry_max_seconds,
-        settle_seconds=process.settle_seconds,
-    )
+    service_policy = startup.policy.service_policy
 
     def admission_delay(offering):
         if not offering.ready():
@@ -191,7 +185,13 @@ async def _serve(startup, *, reporting: ReportingSettings, load_reporting: Calla
                 if stopping.is_set():
                     break
 
-                offering = await prepare_scientific_offering(socket, lane, policy.runner, reporting=reporting)
+                offering = await prepare_scientific_offering(
+                    socket,
+                    lane,
+                    policy.runner,
+                    reporting=reporting,
+                    control_exchange_seconds=policy.execution_host.control_exchange_seconds,
+                )
 
                 science.append(offering)
 

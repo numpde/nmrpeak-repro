@@ -26,6 +26,7 @@ gid = 1000
 
 [service]
 maximum_preparations = 1
+maximum_terminal_bytes = 131072
 
 [service.limits]
 maximum_attempts = 2
@@ -40,6 +41,14 @@ observation_seconds = 1
 recovery_seconds = 90
 retry_max_seconds = 30
 settle_seconds = 10
+
+[service.policy]
+start_window_seconds = 90
+start_maximum_replays = 1
+discovery_page_size = 50
+
+[execution.host]
+control_exchange_seconds = 2.0
 
 [runner]
 connect_seconds = 30

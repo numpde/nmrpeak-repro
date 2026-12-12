@@ -9,8 +9,11 @@ from typing import TYPE_CHECKING
 
 from provider_core.configuration import ConfigurationSnapshot
 from provider_core.diagnostic_reporting import ReportingSettings
+from provider_core.job_service import JobServicePolicy
+from provider_core.policy_defaults import policy_default
 from provider_core.service_admission import ServiceAdmissionSettings
 from provider_core.shared_grants import SharedGrants
+from provider_core.time_limits import require_positive_seconds
 
 from .interpreter_policy import InterpreterPolicy
 from .native_policy import RETIREMENT_SECONDS
@@ -86,6 +89,21 @@ class RunnerDeadlines:
                 raise ProviderConfigurationRejected("NMRPeak runner deadlines must be positive finite seconds")
 
 
+@dataclass(frozen=True, slots=True)
+class ProcessHostPolicy:
+    """Bound exchanges with the NMRPeak process host from the captured TOML."""
+
+    control_exchange_seconds: float = policy_default("process_host", "control_exchange_seconds")
+
+    def __post_init__(self) -> None:
+        try:
+            require_positive_seconds(self.control_exchange_seconds)
+        except (TypeError, ValueError) as cause:
+            raise ProviderConfigurationRejected(
+                "process host control exchange timeout must be positive finite seconds within native wait limits"
+            ) from cause
+
+
 @dataclass(frozen=True)
 class ProviderPolicy:
     """Keep the admitted table vocabulary at the startup composition boundary."""
@@ -94,6 +112,10 @@ class ProviderPolicy:
     admission: ServiceAdmissionSettings  # ruffer: ignore[generic-variable] -- Published policy field.
     shared: SharedGrants  # ruffer: ignore[generic-variable] -- Published policy field.
     process: ProcessPolicy  # ruffer: ignore[generic-variable] -- Published policy field.
+
+    service_policy: JobServicePolicy
+
+    execution_host: ProcessHostPolicy
     runner: RunnerDeadlines  # ruffer: ignore[generic-variable] -- Published policy field.
     interpreter: InterpreterPolicy
     generations: dict[str, str]
@@ -118,10 +140,22 @@ def provider_config_from_document(config_document: Mapping[str, Any]) -> Provide
         "generations",
         "logging",
         "diagnostics",
+        "execution",
     }
 
-    if not (set(config_document) == expected_tables):
-        raise ProviderConfigurationRejected("Provider TOML requires exactly api, shared, service, process, runner, interpreter, generations, logging and diagnostics tables")
+    if not ((set(config_document) - {"execution"}) == (expected_tables - {"execution"})):
+        raise ProviderConfigurationRejected("Provider TOML requires api, shared, service, process, runner, interpreter, generations, logging and diagnostics tables")
+
+    execution = config_document.get("execution", {})
+    host = execution.get("host", {}) if type(execution) is dict else None
+
+    if (
+        (type(execution) is not dict) or
+        (set(execution) - {"host"}) or
+        (type(host) is not dict) or
+        (set(host) - {"control_exchange_seconds"})
+    ):
+        raise ProviderConfigurationRejected("execution may configure only execution.host.control_exchange_seconds")
 
     try:
         ReportingSettings.from_config(config_document)
@@ -151,11 +185,25 @@ def provider_config_from_document(config_document: Mapping[str, Any]) -> Provide
     if not (shared_grants == SharedGrants("nmr-api-delivery", 1000)):
         raise ProviderConfigurationRejected("shared must match the checked-in nmr-api-delivery socket grants and group 1000")
 
+    process = ProcessPolicy(**config_document["process"])
+    service_policy_document = config_document["service"].get("policy", {})
+
+    service_policy = JobServicePolicy(
+        feed_seconds=process.feed_seconds,
+        hello_seconds=process.hello_seconds,
+        observation_seconds=process.observation_seconds,
+        drain_retry_seconds=process.retry_max_seconds,
+        settle_seconds=process.settle_seconds,
+        **service_policy_document,
+    )
+
     return ProviderPolicy(
         api=config_document["api"],
         admission=ServiceAdmissionSettings.from_config(config_document["service"]),
         shared=shared_grants,
-        process=ProcessPolicy(**config_document["process"]),
+        process=process,
+        service_policy=service_policy,
+        execution_host=ProcessHostPolicy(**host),
         runner=runner_deadlines,
         interpreter=InterpreterPolicy(**config_document["interpreter"]),
         generations=generations,

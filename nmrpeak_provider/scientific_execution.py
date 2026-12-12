@@ -7,6 +7,7 @@ import time
 
 from provider_core.hosting import OperationPolicy, settle_cleanup
 from provider_core.process_host import ProcessExecutionHost
+from provider_core.policy_defaults import policy_default
 from provider_core.runner import LOCK_NAME
 from provider_core.runner_session import RunnerSession
 
@@ -79,6 +80,7 @@ class ScientificOffering:
 
     def open_analysis(self, *, reporting):
         """Reserve this Attempt's reporting snapshot with its science scope."""
+
         if not self.available:
             raise RuntimeError("Cannot begin science: this offering is withdrawn or retiring")
 
@@ -118,7 +120,14 @@ class ScientificOffering:
             raise
 
 
-async def prepare_scientific_offering(socket_path, lane, deadlines, *, reporting):
+async def prepare_scientific_offering(
+    socket_path,
+    lane,
+    deadlines,
+    *,
+    reporting,
+    control_exchange_seconds=policy_default("process_host", "control_exchange_seconds"),
+):
     """Retain the SDK host before startup can acquire a scientific child."""
     role = "nmrpeak_" + lane.offering.implementation_ref + "_v1"
     native = await _native_session(socket_path, role, deadlines)
@@ -131,6 +140,7 @@ async def prepare_scientific_offering(socket_path, lane, deadlines, *, reporting
         progress_records=1,
         initialization_seconds=deadlines.ready_seconds,
         retirement_seconds=deadlines.close_seconds,
+        control_exchange_seconds=control_exchange_seconds,
         load_reporting=lambda: reporting,
     )
 
