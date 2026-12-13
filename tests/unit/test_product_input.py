@@ -8,6 +8,7 @@ import unittest
 
 from nmrpeak_provider.input_issue_message import render_source_issue
 from nmrpeak_provider.product import AnalysisOffering, NMRPEAK_PRODUCT
+
 from nmrpeak_provider.product_input import (
     CarbonPeak,
     HfModelInput,
@@ -19,7 +20,7 @@ from nmrpeak_provider.product_input import (
 )
 
 
-HF, CHF = NMRPEAK_PRODUCT.offerings
+(HF, CHF) = NMRPEAK_PRODUCT.offerings
 
 
 def document(
@@ -38,9 +39,12 @@ def document(
                 "j_hz": ["1.0", "7.1"],
             }
         ]
+
     spectra: dict[str, object] = {"1H": {"peaks": proton_peaks}}
+
     if carbon_peaks is not None:
         spectra["13C"] = {"peaks": carbon_peaks}
+
     return {
         "schema_id": "nmrpeak.structure_generation.request.v1",
         "model_input": {"formula": formula, "spectra": spectra},
@@ -56,6 +60,7 @@ class ProductInputTests(unittest.TestCase):
         for reason in InputRejectionReason:
             with self.subTest(reason=reason):
                 message = render_source_issue(InputIssue(reason), structured=True)
+
                 self.assertTrue(message.startswith("Input rejected"))
                 self.assertLessEqual(len(message), 1024)
 
@@ -66,12 +71,14 @@ class ProductInputTests(unittest.TestCase):
                 ("model_input", "formula"),
                 expected="private source scalar",
             )
+
         with self.assertRaisesRegex(ValueError, "product-owned"):
             InputIssue(
                 InputRejectionReason.INVALID_STRUCTURE,
                 ("model_input",),
                 expected="required fields private_source_scalar",
             )
+
         self.assertEqual(
             InputIssue(
                 InputRejectionReason.INVALID_STRUCTURE,
@@ -80,6 +87,7 @@ class ProductInputTests(unittest.TestCase):
             ).pointer,
             "/model_input",
         )
+
     def assert_rejected(
         self,
         raw: bytes,
@@ -89,6 +97,7 @@ class ProductInputTests(unittest.TestCase):
     ) -> None:
         with self.assertRaises(InputRejected) as raised:
             parse_job_input(raw, offering)
+
         self.assertEqual(reason, raised.exception.reason)
         self.assertEqual(reason.value, str(raised.exception))
 
@@ -166,12 +175,14 @@ class ProductInputTests(unittest.TestCase):
                 InputRejectionReason.INVALID_STRUCTURE,
             ),
         )
-        for raw, reason in malformed_cases:
+
+        for (raw, reason) in malformed_cases:
             with self.subTest(reason=reason, raw=raw[:30]):
                 self.assert_rejected(raw, reason)
 
     def test_deeply_nested_valid_array_is_rejected_as_product_structure(self) -> None:
         raw = ("[" * 10_000 + "]" * 10_000).encode("ascii")
+
         self.assert_rejected(raw, InputRejectionReason.INVALID_STRUCTURE)
 
     def test_invalid_utf8_retains_the_decoder_failure(self) -> None:
@@ -186,6 +197,7 @@ class ProductInputTests(unittest.TestCase):
             parse_job_input(b'{"schema_id": }', HF)
 
         issue = raised.exception.issue
+
         self.assertIs(issue.reason, InputRejectionReason.INVALID_JSON)
         self.assertEqual((issue.line, issue.column), (1, 15))
         self.assertEqual(issue.pointer, "")
@@ -194,32 +206,45 @@ class ProductInputTests(unittest.TestCase):
     def test_unsupported_label_points_to_original_peak_without_value(self) -> None:
         peaks = [
             {
-                "shift_lo": "1.20", "shift_hi": "1.30", "integral": "3",
-                "multiplicity": "secret-looking-token", "j_hz": [],
+                "shift_lo": "1.20",
+                "shift_hi": "1.30",
+                "integral": "3",
+                "multiplicity": "secret-looking-token",
+                "j_hz": [],
             },
             {
-                "shift_lo": "4.91", "shift_hi": "4.99", "integral": "2",
-                "multiplicity": "m", "j_hz": [],
+                "shift_lo": "4.91",
+                "shift_hi": "4.99",
+                "integral": "2",
+                "multiplicity": "m",
+                "j_hz": [],
             },
         ]
+
         with self.assertRaises(InputRejected) as raised:
             parse_job_input(encoded(document(proton_peaks=peaks)), HF)
 
         issue = raised.exception.issue
+
         self.assertIs(issue.reason, InputRejectionReason.UNSUPPORTED_MULTIPLICITY)
+
         self.assertEqual(
             issue.pointer,
             "/model_input/spectra/1H/peaks/0/multiplicity",
         )
+
         self.assertIn("secret-looking-token", repr(issue))
 
     def test_scalar_evidence_redacts_credentials_before_bounds(self) -> None:
         secret = 'configured-"diagnostic\\key'
         value = document()
         value["model_input"]["formula"] = "x" * 310 + secret + " Bearer hidden"
+
         with self.assertRaises(InputRejected) as raised:
             parse_job_input(encoded(value), HF, diagnostic_secrets=(secret,))
+
         message = render_source_issue(raised.exception.issue, structured=True)
+
         self.assertIn("invalid syntax", message)
         self.assertIn("[truncated]", message)
         self.assertNotIn("configured-", message)
@@ -228,20 +253,24 @@ class ProductInputTests(unittest.TestCase):
     def test_duplicate_name_is_retained_without_its_value(self) -> None:
         with self.assertRaises(InputRejected) as raised:
             parse_job_input(b'{"ordinary-field":1,"ordinary-field":2}', HF)
+
         self.assertIn("ordinary-field", raised.exception.issue.observed)
         self.assertNotIn(":1", raised.exception.issue.observed)
 
     def test_unknown_field_is_evidence_without_becoming_issue_path(self) -> None:
         value = document()
         value["secret-looking-field"] = "secret-looking-value"
+
         with self.assertRaises(InputRejected) as raised:
             parse_job_input(encoded(value), HF)
+
         self.assertEqual(raised.exception.issue.pointer, "")
         self.assertIn("secret-looking-field", repr(raised.exception.issue))
         self.assertNotIn("secret-looking-value", repr(raised.exception.issue))
 
     def test_only_the_product_owned_offering_objects_select_a_lane(self) -> None:
         forged_hf = AnalysisOffering("hf", "mol_from_1h_peaks")
+
         with self.assertRaisesRegex(AssertionError, "product-owned offering"):
             parse_job_input(encoded(document()), forged_hf)
 
@@ -250,14 +279,18 @@ class ProductInputTests(unittest.TestCase):
             encoded(document(carbon_peaks=[{"shift": "10.0"}])),
             InputRejectionReason.WRONG_SPECTRA,
         )
+
         self.assert_rejected(
             encoded(document()),
             InputRejectionReason.WRONG_SPECTRA,
             offering=CHF,
         )
+
         with self.assertRaises(InputRejected) as raised:
             parse_job_input(encoded(document()), CHF)
+
         message = render_source_issue(raised.exception.issue, structured=True)
+
         self.assertIn("exactly a 1H spectrum and a 13C spectrum", message)
 
     def test_formula_text_is_preserved_for_runner_tokenization(self) -> None:
@@ -274,6 +307,7 @@ class ProductInputTests(unittest.TestCase):
         ):
             with self.subTest(formula=formula):
                 parsed = parse_job_input(encoded(document(formula=formula)), HF)
+
                 self.assertEqual(parsed.formula, formula)
 
         for formula in ("13C2H6", "C2(H6)", "C2H6.O", ""):
@@ -305,10 +339,12 @@ class ProductInputTests(unittest.TestCase):
 
         self.assertEqual(parsed.formula, "C2H6O+")
         self.assertEqual(parsed.proton_peaks[0].centroid, Decimal("3.695"))
+
         self.assertEqual(
             parsed.proton_peaks[0].couplings_hz,
             (Decimal("300.25"), Decimal("1e1"), Decimal("0.0")),
         )
+
         self.assertEqual(
             parsed.carbon_peaks,
             (
@@ -325,6 +361,7 @@ class ProductInputTests(unittest.TestCase):
             "multiplicity": "s",
             "j_hz": [],
         }
+
         cases = (
             ({**base_peak, "shift_lo": 1}, InputRejectionReason.INVALID_STRUCTURE),
             ({**base_peak, "shift_lo": True}, InputRejectionReason.INVALID_STRUCTURE),
@@ -338,7 +375,8 @@ class ProductInputTests(unittest.TestCase):
             ),
             ({**base_peak, "integral": 1}, InputRejectionReason.INVALID_STRUCTURE),
         )
-        for peak, reason in cases:
+
+        for (peak, reason) in cases:
             with self.subTest(reason=reason):
                 self.assert_rejected(
                     encoded(document(proton_peaks=[peak])),
@@ -353,6 +391,7 @@ class ProductInputTests(unittest.TestCase):
             "multiplicity": "s",
             "j_hz": [],
         }
+
         cases = (
             ({**base_peak, "integral": "0"}, InputRejectionReason.INVALID_STRUCTURE),
             ({**base_peak, "integral": "51"}, InputRejectionReason.INVALID_STRUCTURE),
@@ -361,7 +400,8 @@ class ProductInputTests(unittest.TestCase):
                 InputRejectionReason.UNSUPPORTED_MULTIPLICITY,
             ),
         )
-        for peak, reason in cases:
+
+        for (peak, reason) in cases:
             with self.subTest(reason=reason):
                 self.assert_rejected(
                     encoded(document(proton_peaks=[peak])),
@@ -389,11 +429,13 @@ class ProductInputTests(unittest.TestCase):
             encoded(document(proton_peaks=[])),
             InputRejectionReason.INVALID_STRUCTURE,
         )
+
         self.assert_rejected(
             encoded(document(proton_peaks=[], carbon_peaks=[])),
             InputRejectionReason.INVALID_STRUCTURE,
             offering=CHF,
         )
+
         self.assert_rejected(
             encoded(document()) + b"{}",
             InputRejectionReason.INVALID_JSON,
@@ -406,11 +448,13 @@ class ProductInputTests(unittest.TestCase):
         self.assertEqual(InputRejectionReason.DOCUMENT_TOO_LARGE, refused.exception.reason)
         self.assertEqual(65536, refused.exception.issue.maximum_bytes)
         message = render_source_issue(refused.exception.issue, structured=True)
+
         self.assertIn('maximum_bytes=65536', message)
         self.assertNotIn('secret', message)
 
     def test_rejection_does_not_disclose_job_values(self) -> None:
         secret_formula = "C2H6Secret"
+
         with self.assertRaises(InputRejected) as raised:
             parse_job_input(encoded(document(formula=secret_formula)), HF)
 
