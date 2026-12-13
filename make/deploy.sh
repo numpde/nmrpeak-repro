@@ -13,9 +13,9 @@ deployment_admit() {
     local -a images
     deployment_plan python3 -B -m make.deployment images "$rendered" "$run/inputs"
     mapfile -d '' -t images < "$run/inputs/images.argv"
-    deployment_images "$run/inputs/images.jsonl" "${images[@]}"
+    deployment_images "$run/inputs/image-facts.json" "${images[@]}"
     deployment_plan python3 -B -m make.deployment probes \
-        "$rendered" "$run/inputs/images.jsonl" "$run/inputs"
+        "$rendered" "$run/inputs/image-facts.json" "$run/inputs"
     deployment_probe provider
     deployment_probe hf-runner
     deployment_probe chf-runner

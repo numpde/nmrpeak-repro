@@ -75,11 +75,25 @@ class DeploymentAdmissionTests(unittest.TestCase):
 
         return ({"services": services, "volumes": volumes}, images, inputs)
 
+    def prepare(self, rendered, images, inputs):
+        image_facts_path = inputs / 'image-facts.json'
+
+        image_facts_path.write_text(
+            json.dumps(
+                {
+                    service['image']: image
+                    for (service, image) in zip(rendered['services'].values(), images, strict=True)
+                }
+            )
+        )
+
+        deployment.prepare_probes(rendered, image_facts_path, inputs)
+
     def test_probes_use_admitted_ids_and_preserve_only_readonly_checkpoint_grants(self) -> None:
         (rendered, images, inputs) = self.fixture()
 
         deployment.probe_images(rendered, inputs)
-        deployment.prepare_probes(rendered, images, inputs)
+        self.prepare(rendered, images, inputs)
         self.assertFalse((inputs / "selected-images.json").exists())
 
         for (role, image) in zip(rendered["services"], images, strict=True):
@@ -98,14 +112,12 @@ class DeploymentAdmissionTests(unittest.TestCase):
 
                 self.assertFalse(any(("session-" in grant) for grant in grants))
 
-    def test_wrong_admitted_id_architecture_or_product_contract_refuses(self) -> None:
-        for change in ("image", "architecture", "provider-contract", "runner-contract", "writable-checkpoint"):
+    def test_wrong_architecture_or_product_contract_refuses(self) -> None:
+        for change in ("architecture", "provider-contract", "runner-contract", "writable-checkpoint"):
             with self.subTest(change=change):
                 (rendered, images, inputs) = self.fixture()
 
-                if change == "image":
-                    images[0]["id"] = "sha256:" + "d" * 64
-                elif change == "architecture":
+                if change == "architecture":
                     images[0]["architecture"] = "arm64"
                 elif change == "provider-contract":
                     images[0]["labels"] = None
@@ -115,7 +127,7 @@ class DeploymentAdmissionTests(unittest.TestCase):
                     rendered["services"]["hf-runner"]["volumes"][0]["read_only"] = False
 
                 with self.assertRaises(ValueError):
-                    deployment.prepare_probes(rendered, images, inputs)
+                    self.prepare(rendered, images, inputs)
 
     def test_missing_admitted_role_refuses_without_a_local_build_history(self) -> None:
         (rendered, images, inputs) = self.fixture()
@@ -126,4 +138,4 @@ class DeploymentAdmissionTests(unittest.TestCase):
         selection_path.write_text(json.dumps(admitted))
 
         with self.assertRaisesRegex(ValueError, "admitted images do not cover"):
-            deployment.prepare_probes(rendered, images, inputs)
+            self.prepare(rendered, images, inputs)

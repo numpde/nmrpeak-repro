@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from hub.deployment import service_probe, write_argv
+from hub.deployment import observed_service_images, service_probe, write_argv
 
 
 RUNNER_CONTRACTS = {
@@ -50,18 +50,17 @@ def probe_images(rendered: dict[str, Any], inputs: Path) -> None:
     write_argv(inputs / 'images.argv', [service['image'] for service in selected_services(rendered).values()])
 
 
-def prepare_probes(rendered: dict[str, Any], inspected: list[dict[str, Any]], inputs: Path) -> None:
+def prepare_probes(rendered: dict[str, Any], image_facts_path: Path, inputs: Path) -> None:
     """Keep domain probes bound to the shared owner's admitted image set."""
     admitted_services = json.loads((inputs / 'image-selection/deployment.json').read_text())['services']
     services = selected_services(rendered)
 
-    if (set(admitted_services) != set(services)) or (len(inspected) != len(services)):
+    if set(admitted_services) != set(services):
         raise ValueError('Cannot deploy Peak: admitted images do not cover exactly the provider and its runtime dependencies')
 
-    for (name, image) in zip(services, inspected, strict=True):
-        if image['id'] != admitted_services[name]['image']:
-            raise ValueError(f'Cannot deploy {name}: inspected image differs from this run\'s admitted image')
+    images = observed_service_images(rendered, services, image_facts_path=image_facts_path)
 
+    for (name, image) in images.items():
         if (image['os'] != 'linux') or (image['architecture'] != 'amd64'):
             raise ValueError(f'Cannot deploy {name}: selected image is not a Linux amd64 image')
 
@@ -144,9 +143,7 @@ def main() -> None:
     elif arguments.phase == 'images':
         probe_images(json.loads(arguments.rendered.read_text()), arguments.inputs)
     else:
-        images = [json.loads(line) for line in arguments.images.read_text().splitlines()]
-
-        prepare_probes(json.loads(arguments.rendered.read_text()), images, arguments.inputs)
+        prepare_probes(json.loads(arguments.rendered.read_text()), arguments.images, arguments.inputs)
 
 
 if __name__ == '__main__':
