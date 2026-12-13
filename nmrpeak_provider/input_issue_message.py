@@ -6,7 +6,7 @@ import re
 
 from .diagnostic_text import diagnostic_text
 from .failure_message import is_failure_message
-from .product_input import MAX_JOB_INPUT_BYTES, InputIssue, InputRejectionReason
+from .product_input import InputIssue, InputRejectionReason
 from .input_rejection import (
     MAXIMUM_TOKENIZED_INPUT_LENGTH,
     NmrpeakInputRejectionReason,
@@ -37,7 +37,13 @@ def _constraint_description(issue: InputIssue) -> str:
     if reason is InputRejectionReason.DUPLICATE_FIELD:
         return "the JSON document contains a duplicate field"
     if reason is InputRejectionReason.DOCUMENT_TOO_LARGE:
-        return f"the input exceeds this model's {MAX_JOB_INPUT_BYTES}-byte document limit"
+        maximum_bytes = issue.maximum_bytes
+
+        return (
+            f'the input exceeds its document byte limit ({maximum_bytes=})'
+            if maximum_bytes is not None
+            else 'the input exceeds its document byte limit'
+        )
     if reason is InputRejectionReason.INVALID_FORMULA:
         return "the molecular formula has invalid syntax"
     if reason is InputRejectionReason.UNSUPPORTED_MULTIPLICITY:

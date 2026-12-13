@@ -184,7 +184,6 @@ _OWNED_PATH_NAMES = frozenset({
     "shift_lo", "shift_hi", "integral", "multiplicity", "j_hz", "shift",
 })
 _EXPECTED_FIXED = frozenset({
-    f"at most {MAX_JOB_INPUT_BYTES} bytes",
     "the NMRPeak request schema identifier",
     "1H and 13C spectra", "1H spectrum",
     "JSON object", "JSON array", "a valid molecular formula",
@@ -219,8 +218,11 @@ class InputIssue:
     line: int | None = None
     column: int | None = None
     observed: str | None = None
+    maximum_bytes: int | None = None
 
     def __post_init__(self) -> None:
+        if self.maximum_bytes is not None and (type(self.maximum_bytes) is not int or self.maximum_bytes <= 0):
+            raise ValueError('input issue byte limit must be a positive integer')
         if self.observed is not None and type(self.observed) is not str:
             raise ValueError("input issue evidence must be text")
         if type(self.reason) is not InputRejectionReason:
@@ -369,7 +371,7 @@ def _parse_job_input(
     if len(raw) > MAX_JOB_INPUT_BYTES:
         _reject(
             InputRejectionReason.DOCUMENT_TOO_LARGE,
-            expected=f"at most {MAX_JOB_INPUT_BYTES} bytes",
+            maximum_bytes=MAX_JOB_INPUT_BYTES,
         )
 
     document = _decode_document(raw)
@@ -632,7 +634,8 @@ def _reject(
     expected: str | None = None,
     received_type: str | None = None,
     observed: str | None = None,
+    maximum_bytes: int | None = None,
 ) -> Never:
     raise InputRejected(InputIssue(
-        reason, path, expected=expected, received_type=received_type, observed=observed
+        reason, path, expected=expected, received_type=received_type, observed=observed, maximum_bytes=maximum_bytes
     ))

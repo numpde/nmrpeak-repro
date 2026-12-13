@@ -400,10 +400,14 @@ class ProductInputTests(unittest.TestCase):
         )
 
     def test_oversized_document_is_rejected_before_json_decoding(self) -> None:
-        self.assert_rejected(
-            b"secret" * 11_000,
-            InputRejectionReason.DOCUMENT_TOO_LARGE,
-        )
+        with self.assertRaises(InputRejected) as refused:
+            parse_job_input(b'secret' * 11_000, HF)
+
+        self.assertEqual(InputRejectionReason.DOCUMENT_TOO_LARGE, refused.exception.reason)
+        self.assertEqual(65536, refused.exception.issue.maximum_bytes)
+        message = render_source_issue(refused.exception.issue, structured=True)
+        self.assertIn('maximum_bytes=65536', message)
+        self.assertNotIn('secret', message)
 
     def test_rejection_does_not_disclose_job_values(self) -> None:
         secret_formula = "C2H6Secret"

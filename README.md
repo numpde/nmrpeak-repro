@@ -172,8 +172,12 @@ directly; deployment creates no endpoint snapshot. Migrate older files containin
 `id`, `base_url`, or an inline `api_key` to this format before updating the
 deployment. Public policy lives in `deployments/<name>/config/provider.toml`,
 mounted through the read-only `/config` directory; credentials and API CA retain
-their separate grants. The `[interpreter]` section in `provider.toml` sets the single
-`interpretation_timeout_seconds`; remove the old request and turn timeouts.
+their separate grants. `provider.toml` captures conversation budgets in
+`[interpreter.policy]` and HTTP bounds in `[interpreter.transport]`, using the same
+field names as the shared SDK. Set the overall deadline with
+`interpretation_budget_seconds` in the policy table.
+`interpreter.max_freeform_input_bytes` separately bounds source prose before a
+model visit and retains the default of 16384 bytes.
 
 Runtime keys are installed once under
 `~/.local/share/nmr/credentials/<API-hostname>/<profile>/<provider-id>/`.

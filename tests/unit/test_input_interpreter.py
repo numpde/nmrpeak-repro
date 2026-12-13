@@ -13,9 +13,9 @@ from nmrpeak_provider.canonical_json import canonical_json_bytes
 from nmrpeak_provider.product_input import InputRejected, InputRejectionReason, parse_job_input
 from nmrpeak_provider.interpretation_capability import _value_schema_for
 from nmrpeak_provider.interpreter import InterpreterUnavailable, InterpreterUnavailableReason
-from nmrpeak_provider.interpreter_policy import InterpreterPolicy
+from tests.fakes.interpreter_settings import interpreter_policy
 from nmrpeak_provider.lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE
-from nmrpeak_provider.input_issue_message import render_candidate_token_rejection
+from nmrpeak_provider.input_issue_message import render_candidate_token_rejection, render_source_issue
 from tests.fakes.interpreter_values import HF_VALUE, VALUE, SOURCE
 from tests.unit.test_shared_interpreter_adapter import Factory, reply
 
@@ -32,13 +32,46 @@ class ScriptedFactory(Factory):
 
 
 class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_configured_source_budget_controls_cooldown_and_rejects_before_model_use(self):
+        for limit in (1, 32768):
+            factory = Factory('model', None)
+            policy = interpreter_policy(interpretation_timeout_seconds=30)
+            policy['max_freeform_input_bytes'] = limit
+
+            configured = configured_interpreter(
+                (factory,),
+                (SimpleNamespace(configuration_id='model', api_key='fixture-key'),),
+                policy,
+            )
+
+            with patch.object(ProseService, 'retry_seconds', new_callable=PropertyMock, return_value=30):
+                self.assertEqual(30, configured.prose_retry_seconds(b'x' * limit))
+                self.assertEqual(0, configured.prose_retry_seconds(b'x' * (limit + 1)))
+
+            session = configured.new_session(reporting=ReportingSettings())
+            validate = AsyncMock()
+
+            with self.assertRaises(InputRejected) as refused:
+                await session.validate_freeform_input_async(
+                    source=b'x' * (limit + 1),
+                    lane=HF_LIFECYCLE_LANE,
+                    validate_input=validate,
+                    execution_attempt_ref='fixture-attempt',
+                )
+
+            self.assertEqual(limit, refused.exception.issue.maximum_bytes)
+            self.assertIn(f'maximum_bytes={limit}', render_source_issue(refused.exception.issue, structured=False))
+            validate.assert_not_awaited()
+            self.assertEqual([], factory.requests)
+            await session.retire()
+
     def test_cooldown_does_not_defer_structured_or_invalid_input(self):
         factory = Factory("model", None)
 
         configured = configured_interpreter(
             (factory,),
             (SimpleNamespace(configuration_id="model", api_key="credential"),),
-            InterpreterPolicy(interpretation_timeout_seconds=30),
+            interpreter_policy(interpretation_timeout_seconds=30),
         )
 
         # The SDK owns the delay; this test exercises Peak's routing decision.
@@ -66,7 +99,7 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
         configured = configured_interpreter(
             (factory,),
             (SimpleNamespace(configuration_id="model", api_key="credential"),),
-            InterpreterPolicy(interpretation_timeout_seconds=30),
+            interpreter_policy(interpretation_timeout_seconds=30),
         )
 
         with patch.object(ProseService, "retry_seconds", new_callable=PropertyMock, return_value=30):
@@ -103,7 +136,7 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
         session = configured_interpreter(
             factories,
             specs,
-            InterpreterPolicy(interpretation_timeout_seconds=30)
+            interpreter_policy(interpretation_timeout_seconds=30)
         ).new_session(reporting=ReportingSettings())
 
         try:
@@ -215,7 +248,7 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(configuration_id="first", api_key="key-first"),
                 SimpleNamespace(configuration_id="successor", api_key="key-successor"),
             ),
-            InterpreterPolicy(interpretation_timeout_seconds=30),
+            interpreter_policy(interpretation_timeout_seconds=30),
         )
 
         session = configured.new_session(reporting=ReportingSettings())
@@ -271,7 +304,7 @@ class InputInterpreterTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(configuration_id="first", api_key=configured_key),
                 SimpleNamespace(configuration_id="successor", api_key="key-successor"),
             ),
-            InterpreterPolicy(interpretation_timeout_seconds=30),
+            interpreter_policy(interpretation_timeout_seconds=30),
         )
 
         session = configured.new_session(reporting=ReportingSettings())

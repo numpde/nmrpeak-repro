@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -15,11 +16,9 @@ from provider_core.service_admission import ServiceAdmissionSettings
 from provider_core.shared_grants import SharedGrants
 from provider_core.time_limits import require_positive_seconds
 
-from .interpreter_policy import InterpreterPolicy
 from .native_policy import RETIREMENT_SECONDS
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
     from typing import Any
 
 CONFIG_PATH = Path("/config/provider.toml")
@@ -117,7 +116,7 @@ class ProviderPolicy:
 
     execution_host: ProcessHostPolicy
     runner: RunnerDeadlines  # ruffer: ignore[generic-variable] -- Published policy field.
-    interpreter: InterpreterPolicy
+    interpreter: Mapping[str, Any]
     generations: dict[str, str]
 
 
@@ -182,6 +181,16 @@ def provider_config_from_document(config_document: Mapping[str, Any]) -> Provide
 
     shared_grants = SharedGrants(**config_document["shared"])
 
+    interpreter = config_document['interpreter']
+
+    if (
+        not isinstance(interpreter, Mapping) or
+        (
+            set(interpreter) != {'policy', 'transport', 'max_freeform_input_bytes'}
+        )
+    ):
+        raise ProviderConfigurationRejected('interpreter must contain max_freeform_input_bytes and the policy and transport tables')
+
     if not (shared_grants == SharedGrants("nmr-api-delivery", 1000)):
         raise ProviderConfigurationRejected("shared must match the checked-in nmr-api-delivery socket grants and group 1000")
 
@@ -205,6 +214,6 @@ def provider_config_from_document(config_document: Mapping[str, Any]) -> Provide
         service_policy=service_policy,
         execution_host=ProcessHostPolicy(**host),
         runner=runner_deadlines,
-        interpreter=InterpreterPolicy(**config_document["interpreter"]),
+        interpreter=interpreter,
         generations=generations,
     )

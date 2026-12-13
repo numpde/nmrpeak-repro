@@ -27,6 +27,14 @@ def write_json(path, value):
     temporary.replace(path)
 
 
+def scientific_profile(policy):
+    return {
+        'runner': asdict(policy.runner),
+        'process': asdict(policy.process),
+        'interpreter': policy.interpreter,
+    }
+
+
 def initialize():
     """Give the fixture owner private writable roots before read-only service start."""
 
@@ -372,7 +380,23 @@ retire_seconds = 20
 close_seconds = 5
 
 [interpreter]
-interpretation_timeout_seconds = 30
+max_freeform_input_bytes = 16384
+
+[interpreter.policy]
+interpretation_budget_seconds = 30
+reject_combined_messages_and_tools_over_bytes = 1048576
+end_model_visit_after_turns = 12
+end_model_visit_after_rejections = 3
+total_http_attempts_per_turn = 2
+connection_timeout_seconds = 10
+retain_history_up_to_bytes = 1048576
+retain_history_up_to_records = 48
+
+[interpreter.transport]
+retirement_seconds = 5
+request_bytes = 1048576
+response_bytes = 262144
+error_response_bytes = 16384
 
 [generations]
 hf = "qualification-hf"
@@ -386,7 +410,7 @@ chf = "qualification-chf"
 
     write_json(
         ROOT / 'scientific-profile.json',
-        {'runner': asdict(policy.runner), 'process': asdict(policy.process), 'interpreter': asdict(policy.interpreter)},
+        scientific_profile(policy),
     )
 
     def accepted(item):

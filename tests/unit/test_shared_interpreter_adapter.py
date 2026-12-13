@@ -17,7 +17,7 @@ from provider_core.conversation import ConversationRetirementFailed
 from tests.fakes.interpreter_settings import configured_interpreter, tls_interpreter
 from nmrpeak_provider.input_interpreter import InputInterpreter, InterpretationSession
 from nmrpeak_provider.interpreter import InterpreterUnavailable
-from nmrpeak_provider.interpreter_policy import InterpreterPolicy
+from tests.fakes.interpreter_settings import interpreter_policy
 from nmrpeak_provider.lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE
 from nmrpeak_provider.product_input import SUPPORTED_MULTIPLICITIES, parse_job_input
 from tests.fakes.interpreter_values import HF_VALUE, VALUE
@@ -82,7 +82,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
                 configured = configured_interpreter(
                     (model,),
                     (SimpleNamespace(configuration_id="first", api_key="key-one"),),
-                    InterpreterPolicy(interpretation_timeout_seconds=30),
+                    interpreter_policy(interpretation_timeout_seconds=30),
                 )
 
                 session = configured.new_session(reporting=ReportingSettings())
@@ -134,7 +134,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
         configured = configured_interpreter(
             (model,),
             (SimpleNamespace(configuration_id="first", api_key="key-one"),),
-            InterpreterPolicy(interpretation_timeout_seconds=30),
+            interpreter_policy(interpretation_timeout_seconds=30),
         )
 
         self.assertEqual([], model.requests)
@@ -177,7 +177,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(configuration_id="first", api_key="key-one"),
                 SimpleNamespace(configuration_id="second", api_key="key-two"),
             ),
-            InterpreterPolicy(interpretation_timeout_seconds=30),
+            interpreter_policy(interpretation_timeout_seconds=30),
         )
 
         session = configured.new_session(reporting=ReportingSettings())
@@ -273,7 +273,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(configuration_id="first", api_key="key-one"),
                 SimpleNamespace(configuration_id="second", api_key="key-two"),
             ),
-            InterpreterPolicy(interpretation_timeout_seconds=30),
+            interpreter_policy(interpretation_timeout_seconds=30),
         )
 
         session = configured.new_session(reporting=ReportingSettings())
@@ -317,7 +317,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
         configured = configured_interpreter(
             (model,),
             (SimpleNamespace(configuration_id="first", api_key="key-one"),),
-            InterpreterPolicy(interpretation_timeout_seconds=30),
+            interpreter_policy(interpretation_timeout_seconds=30),
         )
 
         session = configured.new_session(reporting=ReportingSettings())
@@ -366,7 +366,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
         configured = configured_interpreter(
             (model,),
             (SimpleNamespace(configuration_id="first", api_key="key-one"),),
-            InterpreterPolicy(interpretation_timeout_seconds=30),
+            interpreter_policy(interpretation_timeout_seconds=30),
         )
 
         session = configured.new_session(reporting=ReportingSettings())
@@ -415,7 +415,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(ApiConfigurationRejected):
                     InputInterpreter.from_directory(
                         root,
-                        InterpreterPolicy(interpretation_timeout_seconds=30),
+                        interpreter_policy(interpretation_timeout_seconds=30),
                         proxy_socket=None
                     )
 
@@ -432,7 +432,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
                 SimpleNamespace(configuration_id="first", api_key="key-one"),
                 SimpleNamespace(configuration_id="second", api_key="key-two"),
             ),
-            InterpreterPolicy(interpretation_timeout_seconds=30),
+            interpreter_policy(interpretation_timeout_seconds=30),
         )
 
         session = configured.new_session(reporting=ReportingSettings())
@@ -466,7 +466,7 @@ class SharedInterpreterAdapterTests(unittest.IsolatedAsyncioTestCase):
         configured = configured_interpreter(
             (model,),
             (SimpleNamespace(configuration_id="first", api_key="key-one"),),
-            InterpreterPolicy(interpretation_timeout_seconds=0.05),
+            interpreter_policy(interpretation_timeout_seconds=0.05),
         )
 
         session = configured.new_session(reporting=ReportingSettings())

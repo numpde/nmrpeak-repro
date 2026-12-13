@@ -23,7 +23,7 @@ from nmrpeak_provider.interpreter import (
     InterpreterUnavailableReason,
 )
 
-from nmrpeak_provider.interpreter_policy import InterpreterPolicy
+from tests.fakes.interpreter_settings import interpreter_policy
 from nmrpeak_provider.lifecycle_lane import CHF_LIFECYCLE_LANE, HF_LIFECYCLE_LANE
 from tests.fakes.interpreter_settings import tls_interpreter
 

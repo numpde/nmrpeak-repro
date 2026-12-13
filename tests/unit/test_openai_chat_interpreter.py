@@ -8,9 +8,10 @@ from unittest.mock import patch
 
 from provider_core.api_config import ApiConfigurationRejected
 from provider_core.interpreter_settings import InterpreterSettings
+from provider_core.diagnostic_reporting import ReportingSettings
 
 from nmrpeak_provider.input_interpreter import InputInterpreter
-from nmrpeak_provider.interpreter_policy import InterpreterPolicy
+from tests.fakes.interpreter_settings import interpreter_policy
 
 
 class EndpointCaptureTests(unittest.TestCase):
@@ -29,23 +30,55 @@ class EndpointCaptureTests(unittest.TestCase):
         (self.root / "second.key").write_text("second-key\n")
         (self.root / "first.key").chmod(0o600)
         (self.root / "second.key").chmod(0o600)
+        configuration = interpreter_policy(interpretation_timeout_seconds=30)
+        configuration['policy']['end_model_visit_after_turns'] = 2
+        configuration['transport']['request_bytes'] = 32768
 
         with patch.object(InterpreterSettings, 'from_config', wraps=InterpreterSettings.from_config) as configure:
             specs = InputInterpreter.from_directory(
                 self.root,
-                InterpreterPolicy(interpretation_timeout_seconds=30),
+                configuration,
                 proxy_socket='/run/nmr-api-proxy/proxy.sock',
             )
 
         self.assertEqual('/run/nmr-api-proxy/proxy.sock', configure.call_args.args[0]['transport']['proxy_socket'])
+        self.assertEqual(configuration['policy'], configure.call_args.args[0]['policy'])
 
         self.assertEqual(list(specs.configuration_ids), ["10-first", "20-second"])
         self.assertEqual(list(specs.diagnostic_secrets), ["first-key", "second-key"])
         factories = specs.settings.services
 
         self.assertEqual(len(factories), 2)
-        self.assertTrue(all((0 < factory.context_bytes < (1024 * 1024)) for factory in factories))
+        self.assertTrue(all((0 < factory.context_bytes < 32768) for factory in factories))
+        conversation = specs.settings.new_interpreter(reporting=ReportingSettings())
+
+        self.assertEqual(2, conversation.end_model_visit_after_turns)
         self.assertNotIn("first-key", repr(specs))
+
+    def test_captured_budgets_use_shared_admission(self):
+        self.endpoint('first.toml', key='first.key')
+        (self.root / 'first.key').write_text('fixture-key')
+        (self.root / 'first.key').chmod(0o600)
+        baseline = interpreter_policy(interpretation_timeout_seconds=30)
+
+        for invalid in (0, True, 'PRIVATE_LIMIT'):
+            configured = interpreter_policy(interpretation_timeout_seconds=30)
+            configured['max_freeform_input_bytes'] = invalid
+
+            with self.assertRaises(ValueError) as refused:
+                InputInterpreter.from_directory(self.root, configured, proxy_socket=None)
+
+            self.assertNotIn('PRIVATE_LIMIT', str(refused.exception))
+
+        for section in ('policy', 'transport'):
+            fields = baseline[section]
+
+            for field in fields:
+                configured = interpreter_policy(interpretation_timeout_seconds=30)
+                configured[section][field] = 0
+
+                with self.subTest(section=section, field=field), self.assertRaises((TypeError, ValueError)):
+                    InputInterpreter.from_directory(self.root, configured, proxy_socket=None)
 
     def test_hidden_endpoint_and_captured_keys_follow_shared_owner(self):
         self.endpoint(".first.toml", key="credential")
@@ -56,7 +89,7 @@ class EndpointCaptureTests(unittest.TestCase):
 
         configured = InputInterpreter.from_directory(
             self.root,
-            InterpreterPolicy(interpretation_timeout_seconds=30),
+            interpreter_policy(interpretation_timeout_seconds=30),
             proxy_socket=None
         )
 
@@ -76,7 +109,7 @@ class EndpointCaptureTests(unittest.TestCase):
                 with self.assertRaises((ValueError, TypeError)) as caught:
                     InputInterpreter.from_directory(
                         self.root,
-                        InterpreterPolicy(interpretation_timeout_seconds=30),
+                        interpreter_policy(interpretation_timeout_seconds=30),
                         proxy_socket=None
                     )
 
@@ -88,7 +121,7 @@ class EndpointCaptureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             InputInterpreter.from_directory(
                 self.root,
-                InterpreterPolicy(interpretation_timeout_seconds=30),
+                interpreter_policy(interpretation_timeout_seconds=30),
                 proxy_socket=None
             )
 
@@ -98,7 +131,7 @@ class EndpointCaptureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             InputInterpreter.from_directory(
                 self.root,
-                InterpreterPolicy(interpretation_timeout_seconds=30),
+                interpreter_policy(interpretation_timeout_seconds=30),
                 proxy_socket=None
             )
 
@@ -112,7 +145,7 @@ class EndpointCaptureTests(unittest.TestCase):
             with self.assertRaises(ApiConfigurationRejected):
                 InputInterpreter.from_directory(
                     self.root,
-                    InterpreterPolicy(interpretation_timeout_seconds=30),
+                    interpreter_policy(interpretation_timeout_seconds=30),
                     proxy_socket=None
                 )
 
@@ -129,7 +162,7 @@ class EndpointCaptureTests(unittest.TestCase):
         with self.assertRaises(KeyError) as caught:
             InputInterpreter.from_directory(
                 self.root,
-                InterpreterPolicy(interpretation_timeout_seconds=30),
+                interpreter_policy(interpretation_timeout_seconds=30),
                 proxy_socket=None
             )
 

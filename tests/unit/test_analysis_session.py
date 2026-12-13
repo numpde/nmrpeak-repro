@@ -24,7 +24,7 @@ from provider_core.validation.upstream.nmr.v1.job_input import FeedInputFacts, V
 from nmrpeak_provider.analysis_session import NmrpeakAnalysisSession
 from nmrpeak_provider.canonical_json import canonical_json_bytes
 from nmrpeak_provider.interpreter import InterpreterUnavailable, InterpreterUnavailableReason
-from nmrpeak_provider.interpreter_policy import InterpreterPolicy
+from tests.fakes.interpreter_settings import interpreter_policy
 from nmrpeak_provider.product_result import RESULT_SCHEMA_ID, canonical_result_bytes
 from tests.fakes.interpreter_settings import configured_interpreter
 from tests.fakes.interpreter_values import HF_VALUE, VALUE
@@ -138,7 +138,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                     translator = configured_interpreter(
                         (factory,),
                         (SimpleNamespace(configuration_id="model", api_key="fixture-credential"),),
-                        InterpreterPolicy(interpretation_timeout_seconds=30),
+                        interpreter_policy(interpretation_timeout_seconds=30),
                     )
 
                     owner = session(configured, offering, translator)
@@ -254,7 +254,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
             translator = configured_interpreter(
                 (factory,),
                 (SimpleNamespace(configuration_id="model", api_key="fixture-credential"),),
-                InterpreterPolicy(interpretation_timeout_seconds=30),
+                interpreter_policy(interpretation_timeout_seconds=30),
             )
 
             with sensitivity(Sensitivity.INPUT, independent=True):

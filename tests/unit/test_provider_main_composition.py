@@ -3,6 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+import json
 import unittest
 from unittest.mock import Mock, patch
 
@@ -15,7 +16,7 @@ from provider_core.attempt_record import RecoveryScope
 from nmrpeak_provider import provider_main
 from tests.fakes.interpreter_settings import configured_interpreter
 from nmrpeak_provider.input_interpreter import InputInterpreter
-from nmrpeak_provider.interpreter_policy import InterpreterPolicy
+from tests.fakes.interpreter_settings import interpreter_policy
 from tests.unit.test_shared_interpreter_adapter import Factory
 from nmrpeak_provider.provider_config import ProcessPolicy, decode_provider_config
 
@@ -39,7 +40,6 @@ class ProviderMainCompositionTests(unittest.TestCase):
         from contextlib import AsyncExitStack
         from dataclasses import replace
         from functools import partial
-        import json
         from tempfile import TemporaryDirectory
         from urllib.parse import urlsplit
 
@@ -616,6 +616,17 @@ class ProviderMainCompositionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             decode_provider_config(selected.replace(b'job = ["public", "input"]', b'job = ["private"]', 1))
 
+    def test_installed_profile_preserves_json_ready_captured_interpreter_settings(self):
+        from tests.installed.scientific_service_peer import scientific_profile
+        from provider_core.configuration import ConfigurationSnapshot
+
+        root = Path(__file__).resolve().parents[2]
+        raw = (root / 'deployments/localhost/config/provider.toml').read_bytes()
+        configured = decode_provider_config(raw)
+        profile = json.loads(json.dumps(scientific_profile(configured)))
+
+        self.assertEqual(ConfigurationSnapshot.from_toml(raw).document['interpreter'], profile['interpreter'])
+
     def test_job_service_keeps_one_live_attempt_per_offering_and_exact_recovery_policy(self):
         process = ProcessPolicy(
             feed_seconds=5,
@@ -780,7 +791,7 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
         interpreter = configured_interpreter(
             (factory,),
             (SimpleNamespace(configuration_id="model", api_key="fixture-key"),),
-            InterpreterPolicy(interpretation_timeout_seconds=30),
+            interpreter_policy(interpretation_timeout_seconds=30),
         )
 
         startup = SimpleNamespace(

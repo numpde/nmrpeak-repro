@@ -41,9 +41,9 @@ from .lifecycle_lane import LifecycleLane  # Retain eager lane-policy initializa
 from . import interpretation_capability
 
 from .openai_chat_interpreter import interpreter_tools
-from .interpreter_policy import InterpreterPolicy, conversation_policy
 
 from .product_input import (
+    InputIssue,
     InputRejected,
     InputRejectionReason,
     SUPPORTED_MULTIPLICITIES,
@@ -59,7 +59,6 @@ from .provider_events import (
 
 from .text_provenance import ModelGeneratedText, UserProvidedText
 
-MAX_FREEFORM_INPUT_BYTES = 16_384
 _LOG = logging.getLogger(__name__)
 
 
@@ -69,12 +68,17 @@ class InputInterpreter:
 
     settings: InterpreterSettings = field(repr=False, compare=False)
     configuration_ids: tuple[str, ...]
+    max_freeform_input_bytes: int
+
+    def __post_init__(self):
+        if (type(self.max_freeform_input_bytes) is not int) or (self.max_freeform_input_bytes <= 0):
+            raise ValueError('max_freeform_input_bytes must be a positive integer')
 
     @classmethod
     def from_directory(
         cls: type[InputInterpreter],
         directory: str | PathLike[str],
-        policy: InterpreterPolicy,
+        configuration,
         *,
         proxy_socket: str | None,
     ) -> InputInterpreter:
@@ -85,17 +89,21 @@ class InputInterpreter:
             {
                 "endpoints": endpoints,
                 "transport": {
+                    **configuration['transport'],
                     "proxy_socket": proxy_socket,
-                    "retirement_seconds": 5,
-                    "request_bytes": 1024 * 1024,
-                    "response_bytes": 256 * 1024,
-                    "error_response_bytes": 16 * 1024,
                 },
-                "policy": conversation_policy(policy.interpretation_timeout_seconds),
+                "policy": configuration['policy'],
             }
         )
 
-        return cls(settings, tuple(endpoint["configuration_id"] for endpoint in endpoints))
+        return cls(
+            settings,
+            tuple(
+                endpoint["configuration_id"]
+                for endpoint in endpoints
+            ),
+            configuration['max_freeform_input_bytes'],
+        )
 
     @property
     def diagnostic_secrets(self) -> tuple[str, ...]:
@@ -119,7 +127,7 @@ class InputInterpreter:
             if is_structured_source(source):
                 return 0.0
 
-            _admit_source_text(source)
+            _admit_source_text(source, max_bytes=self.max_freeform_input_bytes)
         except InputRejected:
             # The original preparation path owns reporting invalid input. It
             # needs no prose service and must remain eligible during an outage.
@@ -222,7 +230,7 @@ class InterpretationSession:
         if self._closed or (self._shared is not None):
             raise RuntimeError("Cannot interpret input: this Attempt's interpretation session already ran or is retiring")
 
-        source_text = _admit_source_text(source)
+        source_text = _admit_source_text(source, max_bytes=self._configured.max_freeform_input_bytes)
         capability = interpretation_capability._InterpretationCapability(lane, self.diagnostic_secrets)
 
         try:
@@ -407,15 +415,15 @@ class InterpretationSession:
                     self.diagnostic_failure = failure
 
 
-def _admit_source_text(source: bytes) -> UserProvidedText:
+def _admit_source_text(source: bytes, *, max_bytes: int) -> UserProvidedText:
     if type(source) is not bytes:
         raise TypeError("Freeform input must be exact bytes")
 
     if not source:
         raise InputRejected(InputRejectionReason.EMPTY_INPUT)
 
-    if len(source) > MAX_FREEFORM_INPUT_BYTES:
-        raise InputRejected(InputRejectionReason.DOCUMENT_TOO_LARGE)
+    if len(source) > max_bytes:
+        raise InputRejected(InputIssue(InputRejectionReason.DOCUMENT_TOO_LARGE, maximum_bytes=max_bytes))
 
     try:
         text = source.decode("utf-8", errors="strict")

@@ -41,7 +41,7 @@ from nmrpeak_provider.interpreter import (
     ReportedInputProblem,
 )
 
-from nmrpeak_provider.interpreter_policy import InterpreterPolicy
+from tests.fakes.interpreter_settings import interpreter_policy
 
 from nmrpeak_provider.lifecycle_lane import (
     CHF_LIFECYCLE_LANE,
@@ -506,7 +506,7 @@ async def _observe(
     configured = configured_interpreter(
         (observed_call,),
         (endpoint,),
-        InterpreterPolicy(interpretation_timeout_seconds=interpretation_timeout_seconds),
+        interpreter_policy(interpretation_timeout_seconds=interpretation_timeout_seconds),
     )
 
     session = configured.new_session(reporting=ReportingSettings())
@@ -743,7 +743,7 @@ async def _run(
 
     configured = InputInterpreter.from_directory(
         config_dir,
-        InterpreterPolicy(interpretation_timeout_seconds=interpretation_timeout_seconds),
+        interpreter_policy(interpretation_timeout_seconds=interpretation_timeout_seconds),
         proxy_socket=None,
     )
 

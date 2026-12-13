@@ -11,11 +11,11 @@ from nmr_diagnostics import DiagnosticError, Sensitive, Sensitivity
 from provider_core.conversation import ToolRejected
 from provider_core.contribution_errors import ScientificRejection
 
-from nmrpeak_provider.interpreter_policy import MAX_INTERPRETER_ENDPOINTS
 from nmrpeak_provider.text_provenance import ModelGeneratedText
 
 
 Candidate = TypeVar("Candidate")
+MAX_INTERPRETER_ENDPOINTS = 4
 MAX_INTERPRETER_CONFIGURATION_ID_BYTES = 128
 _MAX_PROMPT_BYTES = 64 * 1024
 
