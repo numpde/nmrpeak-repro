@@ -567,7 +567,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
                 )
 
                 self.assertEqual(
-                    frozenset({Sensitivity.PUBLIC, Sensitivity.INPUT}),
+                    frozenset({Sensitivity.PUBLIC, Sensitivity.INPUT, Sensitivity.EXTERNAL}),
                     reporting.diagnostic_categories.job_categories,
                 )
 
@@ -614,7 +614,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
             decode_provider_config(selected.replace(b"[diagnostics]\n", b"", 1))
 
         with self.assertRaises(ValueError):
-            decode_provider_config(selected.replace(b'job = ["public", "input"]', b'job = ["private"]', 1))
+            decode_provider_config(selected.replace(b'job = ["public", "input", "external"]', b'job = ["private"]', 1))
 
     def test_installed_profile_preserves_json_ready_captured_interpreter_settings(self):
         from tests.installed.scientific_service_peer import scientific_profile
@@ -857,7 +857,7 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
                 original
                 .replace(b'level = "WARNING"', b'level = "ERROR"', 1)
                 .replace(
-                    b'job = ["public", "input"]',
+                    b'job = ["public", "input", "external"]',
                     b'job = ["public"]',
                     1
                 )
@@ -890,7 +890,7 @@ class ProviderMainReadinessCompositionTests(unittest.TestCase):
         self.assertEqual("ERROR", next_reporting.logging_level_name)
 
         self.assertEqual(
-            frozenset({Sensitivity.PUBLIC, Sensitivity.INPUT}),
+            frozenset({Sensitivity.PUBLIC, Sensitivity.INPUT, Sensitivity.EXTERNAL}),
             first_reporting.diagnostic_categories.job_categories,
         )
 
