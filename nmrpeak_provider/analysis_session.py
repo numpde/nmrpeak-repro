@@ -704,7 +704,8 @@ class NmrpeakAnalysisSession:
                 model_report = Sensitive(Sensitive(model_report, Sensitivity.INPUT), Sensitivity.EXTERNAL)
 
                 error = DiagnosticError(
-                    t"NMRPeak analysis {stage=}. Interpreter reported: {model_report}. {sources=}; {details=}."
+                    t"Interpreter reported: {model_report}\n"
+                    t"NMRPeak analysis {stage=}. {sources=}; {details=}."
                 )
 
         if causes:

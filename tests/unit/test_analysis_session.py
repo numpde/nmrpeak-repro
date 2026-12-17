@@ -173,6 +173,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                         document = json.dumps(bound.job_diagnostic(acknowledged))
 
                         self.assertIn(head, text)
+                        self.assertLess(text.index(head), text.index("input_interpretation"))
                         self.assertNotIn(head, document)
                         for surface in (text, document):
                             self.assertIn("input_interpretation", surface)
