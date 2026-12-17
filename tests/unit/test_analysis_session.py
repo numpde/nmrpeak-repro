@@ -158,7 +158,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual("interpretation_failed", outcome.code.value)
 
                         self.assertEqual(
-                            "Interpretation could not be completed. Generation did not start.",
+                            "Interpretation failed. Generation did not start. For help, contact the provider with the Attempt reference.",
                             outcome.message
                         )
 
@@ -582,6 +582,8 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                 (configured, offering, witness, _) = await self.enterAsyncContext(scientific_lane("hf"))
                 translator = interpreter()
                 translator.diagnostic_secrets = ("private-credential",)
+                # A matching route length cannot authorize a historical model quote.
+                translator.reported_input_problems = ((1, "STALE_INPUT_ADVICE"),)
                 cause = OSError(13, "Cannot read interpreter prompt: private-credential")
                 unavailable = InterpreterUnavailable(unavailability_reason, ("operator-only-endpoint",))
                 unavailable.__cause__ = cause
@@ -619,7 +621,12 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
 
                     default_categories = ReportingSettings().diagnostic_categories.job_categories
 
-                    for allowed_categories in (default_categories, default_categories | {Sensitivity.EXTERNAL}):
+                    for allowed_categories in (
+                        default_categories,
+                        default_categories | {Sensitivity.INPUT, Sensitivity.EXTERNAL},
+                        frozenset({Sensitivity.PUBLIC, Sensitivity.OPERATOR}),
+                        frozenset({Sensitivity.PUBLIC, Sensitivity.OPERATOR, Sensitivity.INPUT, Sensitivity.EXTERNAL}),
+                    ):
                         bound = AttemptDiagnostic(
                             acknowledged,
                             outcome.error,
@@ -639,7 +646,9 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                         for surface in (text, document):
                             self.assertIn("input_interpretation", surface)
                             self.assertIn(unavailability_reason.value, surface)
-                            self.assertNotIn("operator-only-endpoint", surface)
+                            self.assertNotIn("STALE_INPUT_ADVICE", surface)
+                            if Sensitivity.OPERATOR not in allowed_categories:
+                                self.assertNotIn("operator-only-endpoint", surface)
                             self.assertNotIn("private-credential", surface)
 
                         self.assertIn("Generation did not start", text)

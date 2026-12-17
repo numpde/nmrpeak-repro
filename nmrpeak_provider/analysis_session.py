@@ -1,7 +1,7 @@
 """Bind service Attempts to SDK science and receive reports before result release."""
 
 import asyncio
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from functools import partial
 from hashlib import sha256
 import logging
@@ -20,10 +20,10 @@ from provider_core.contribution import NoInput
 from provider_core.contribution_errors import ScientificRejection
 from provider_core.diagnostics import failure_evidence_json
 from provider_core.diagnostics import operator_redactor
-from provider_core.diagnostic_reporting import ReportingSettings
+from provider_core.diagnostic_reporting import ReportingSettings, capture_diagnostic
 from provider_core.type_requirements import require_type
 from provider_core.payload import EncodedPayload
-from nmr_diagnostics import DiagnosticError, Sensitive, Sensitivity, sensitivity
+from nmr_diagnostics import DiagnosticError, DiagnosticSnapshot, Sensitive, Sensitivity, sensitivity
 
 from provider_core.hosting import (
     DispatchState,
@@ -35,13 +35,13 @@ from provider_core.hosting import (
     settle_cleanup,
 )
 
-from provider_core.interpreter import ModelWindowExpired
+from provider_core.interpreter import InterpretationFailed, ModelReportedInterpretationProblem, ModelWindowExpired
 from provider_core.process_wire import RemoteScienceError
 from provider_core.submission import Submission
 from provider_core.task_boundary import contain_task_exit
 
 from .diagnostic_text import diagnostic_text
-from .interpreter import InterpreterUnavailable
+from .interpreter import InterpreterUnavailable, ReportedInputProblem
 from .failure_contract import ClassifiedPreparationFailure, FailureContractError, ProviderFailureCode
 
 from .input_issue_message import (
@@ -615,36 +615,43 @@ class NmrpeakAnalysisSession:
         self._phase = "finished"
 
         reports = ()
+        model_report = None
 
         if kind is FailureKind.INTERPRETER_UNAVAILABLE:
             redact = operator_redactor(secrets=self.diagnostic_secrets)
             reports = tuple((visit, redact(report)) for (visit, report) in self._interpretation.reported_input_problems)
 
-        # The existing snapshot admits at most 2048 characters per scalar.
-        # Redact each entire report before partitioning it, so split secrets
-        # cannot survive. These complete ordered chunks remain OPERATOR facts.
-        if reports:
-            facts["unverified_model_reports"] = tuple(
-                (visit, tuple(
-                    report[start : start + 2048]
-                    for start in range(0, len(report), 2048)
-                ))
-                for (visit, report) in reports
-            )
+            # Select the primary outcome of the last visit before any HTTP retry history.
+            exhausted = facts["cause"].__cause__
+            if (type(exhausted) is InterpretationFailed) and exhausted.failures:
+                final_visit = exhausted.failures[-1][0]
+                current = next(error for visit, error in exhausted.failures if visit == final_visit)
 
-        # A successor may have failed for a different reason. Keep earlier
-        # claims in the operator record without presenting them as current.
-        model_report = None
-
-        if reports and (reports[-1][0] == len(facts["cause"].attempted_configuration_ids)):
-            model_report = diagnostic_text(reports[-1][1], secrets=self.diagnostic_secrets, limit=384)
+                if (type(current) is ModelReportedInterpretationProblem) and (type(current.__cause__) is ReportedInputProblem):
+                    model_report = diagnostic_text(redact(current.__cause__.message), secrets=self.diagnostic_secrets, limit=384)
 
         stage = "input_interpretation" if kind is FailureKind.INTERPRETER_UNAVAILABLE else "preparation_failure"
         error = self._failure_diagnostic(stage, model_report=model_report, kind=kind.value, **facts)
 
+        message = published.failure_message
+
+        if reports:
+            # Give the operator history its own origin. Even a Job allowing
+            # operator fields can only read facts from its own diagnostic root.
+            # Split only after redaction to preserve entire credentials for scrubbing.
+            with sensitivity(Sensitivity.OPERATOR, independent=True):
+                unverified_model_reports = tuple(
+                    (visit, tuple(report[start : start + 2048] for start in range(0, len(report), 2048)))
+                    for (visit, report) in reports
+                )
+                history = DiagnosticSnapshot.from_message(t"{unverified_model_reports=}")
+
+            captured = capture_diagnostic(error, diagnostic_secrets=self.diagnostic_secrets)
+            error = replace(captured, children=(*captured.children, history))
+
         return AnalysisFailure(
             code=ProviderFailureCode(published.failure_code),
-            message=published.failure_message,
+            message=message,
             error=error,
             reporting=self.reporting,
             diagnostic_secrets=self.diagnostic_secrets,
