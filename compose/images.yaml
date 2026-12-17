@@ -59,7 +59,8 @@ x-build-targets: &build-targets
     image: nmrpeak-repro/python-test:local
     build:
       <<: *build
-      dockerfile: containers/test/Dockerfile.base
+      context: containers/test
+      dockerfile: Dockerfile.base
       args: *python314
     x-package:
       project: ../pyproject.toml
