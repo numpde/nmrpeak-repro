@@ -173,7 +173,8 @@ class ProviderMainCompositionTests(unittest.TestCase):
                     queue = DeliveryQueue(directory / "queue", limits=QueueLimits(8, 1048576, 8, 1048576))
 
                     owners.callback(queue.close)
-                    explanation = "The source may be incomplete."
+                    earlier_claim = "First model claim. " + "x" * 500
+                    explanation = "Supply the missing proton integral."
 
                     if failure_mode == "model_report":
                         primary_script = [
@@ -181,7 +182,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
                                 _completion(
                                     None,
                                     tool="report_interpretation_problem",
-                                    arguments={"message": explanation},
+                                    arguments={"message": earlier_claim},
                                 )
                             )
                         ]
@@ -194,7 +195,14 @@ class ProviderMainCompositionTests(unittest.TestCase):
                                     arguments={"records": [{"ref": "record-1"}]},
                                 )
                             ),
-                            reply(_completion(HF_VALUE)),
+                            reply(
+                                _completion(
+                                    None,
+                                    tool="report_interpretation_problem",
+                                    call_id="successor-report",
+                                    arguments={"message": explanation},
+                                )
+                            ),
                         ]
                     elif failure_mode == "endpoints_exhausted":
                         unavailable = reply({"error": {"message": "PRIVATE_ENDPOINT_BODY"}}, status=503)
@@ -384,9 +392,9 @@ class ProviderMainCompositionTests(unittest.TestCase):
                         initial_successor = json.loads(successor.requests[0].content)
                         history_read = json.loads(successor.requests[1].content)
 
-                        self.assertNotIn(explanation, json.dumps(initial_successor))
+                        self.assertNotIn(earlier_claim, json.dumps(initial_successor))
                         self.assertIn("unverified_interpretation_problem", json.dumps(initial_successor))
-                        self.assertIn(explanation, json.dumps(history_read))
+                        self.assertIn(earlier_claim, json.dumps(history_read))
                     elif failure_mode == "endpoints_exhausted":
                         self.assertEqual(2, len(primary.requests))
                         self.assertEqual(2, len(successor.requests))

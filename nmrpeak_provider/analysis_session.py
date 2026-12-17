@@ -632,18 +632,12 @@ class NmrpeakAnalysisSession:
                 for (visit, report) in reports
             )
 
-        model_report = (
-            diagnostic_text(
-                "; ".join(
-                    report
-                    for (_, report) in reports
-                ),
-                secrets=self.diagnostic_secrets,
-                limit=384,
-            )
-            if reports
-            else None
-        )
+        # A successor may have failed for a different reason. Keep earlier
+        # claims in the operator record without presenting them as current.
+        model_report = None
+
+        if reports and (reports[-1][0] == len(facts["cause"].attempted_configuration_ids)):
+            model_report = diagnostic_text(reports[-1][1], secrets=self.diagnostic_secrets, limit=384)
 
         stage = "input_interpretation" if kind is FailureKind.INTERPRETER_UNAVAILABLE else "preparation_failure"
         error = self._failure_diagnostic(stage, model_report=model_report, kind=kind.value, **facts)
