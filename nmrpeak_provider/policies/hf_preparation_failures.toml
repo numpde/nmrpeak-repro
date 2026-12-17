@@ -11,4 +11,4 @@ forward_failure_message = true
 [failures.interpreter_unavailable]
 submit_failure_to_api = true
 failure_code = "interpretation_failed"
-failure_message = "Interpretation could not be completed. Generation did not start."
+failure_message = "Interpretation failed. Generation did not start. For help, contact the provider with the Attempt reference."
