@@ -706,7 +706,8 @@ class NmrpeakAnalysisSession:
             if model_report is None:
                 error = DiagnosticError(t"NMRPeak analysis {stage=}; {sources=}; {details=}.")
             else:
-                model_report = Sensitive(model_report, Sensitivity.INPUT)
+                # A model can quote this Job, but its explanation remains unverified.
+                model_report = Sensitive(Sensitive(model_report, Sensitivity.INPUT), Sensitivity.EXTERNAL)
 
                 error = DiagnosticError(
                     t"NMRPeak analysis {stage=}. Interpreter reported: {model_report}. {sources=}; {details=}."

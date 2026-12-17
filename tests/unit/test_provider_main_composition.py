@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from nmr_diagnostics import Sensitivity
 from provider_core.configuration import ConfigurationSnapshot
-from provider_core.diagnostic_reporting import ReportingSettings
+from provider_core.diagnostic_reporting import DiagnosticSettings, ReportingSettings
 from provider_core.execution import ConditionRecovery, ObservationRecovery
 from provider_core.job_service import JobOffering, JobServicePolicy
 from provider_core.attempt_record import RecoveryScope
@@ -242,12 +242,13 @@ class ProviderMainCompositionTests(unittest.TestCase):
                             self.assertEqual("interpretation_failed", code)
                             self.assertIsNotNone(diagnostic)
 
+                            self.assertEqual(failure_mode == "model_report", explanation in message)
+                            self.assertNotIn(explanation, canonical_json_bytes(diagnostic).decode())
                             for surface in (message, canonical_json_bytes(diagnostic).decode()):
                                 self.assertIn("input_interpretation", surface)
 
                                 if failure_mode == "model_report":
                                     self.assertIn("Interpreter reported", surface)
-                                    self.assertIn(explanation, surface)
                                 else:
                                     self.assertIn("endpoints_exhausted", surface)
                                     self.assertNotIn(explanation, surface)
@@ -315,12 +316,17 @@ class ProviderMainCompositionTests(unittest.TestCase):
 
                     startup = SimpleNamespace(policy=policy, clients=clients, interpreter=configured)
 
+                    reporting = ReportingSettings(
+                        diagnostic_categories=DiagnosticSettings(
+                            job_categories=frozenset({Sensitivity.PUBLIC, Sensitivity.INPUT, Sensitivity.EXTERNAL}),
+                        ),
+                    )
                     offering = provider_main._new_job_offering(
                         lane,
                         science,
                         startup,
                         partial(provider_main._report_failure, secrets=configured.diagnostic_secrets),
-                        load_reporting=ReportingSettings,
+                        load_reporting=lambda: reporting,
                     )
 
                     self.assertEqual(131072, offering.maximum_terminal_bytes)
@@ -344,7 +350,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
                         startup,
                         (offering,),
                         stopped,
-                        reporting=ReportingSettings()
+                        reporting=reporting
                     )
 
                     try:
@@ -463,12 +469,12 @@ class ProviderMainCompositionTests(unittest.TestCase):
 
                     self.assertEqual("interpretation_failed", code)
 
+                    self.assertEqual(failure_mode == "model_report", explanation in message)
+                    self.assertNotIn(explanation, canonical_json_bytes(diagnostic).decode())
                     for surface in (message, canonical_json_bytes(diagnostic).decode()):
                         self.assertIn("input_interpretation", surface)
 
-                        if failure_mode == "model_report":
-                            self.assertIn(explanation, surface)
-                        else:
+                        if failure_mode != "model_report":
                             self.assertIn("endpoints_exhausted", surface)
                             self.assertNotIn("PRIVATE_ENDPOINT_BODY", surface)
 

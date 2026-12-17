@@ -118,7 +118,14 @@ def phase_reporter(*args, **kwargs):
 
 
 class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
-    async def test_model_problem_reaches_both_job_views_and_preserves_full_operator_evidence(self) -> None:
+    def model_reporting(self):
+        return ReportingSettings(
+            diagnostic_categories=DiagnosticSettings(
+                job_categories=frozenset({Sensitivity.PUBLIC, Sensitivity.INPUT, Sensitivity.EXTERNAL}),
+            ),
+        )
+
+    async def test_model_problem_reaches_permitted_text_and_preserves_full_operator_evidence(self) -> None:
         """Actual model-tool refusals retain useful source facts before final clipping."""
         credential = "PRIVATE_KEY_BEGIN__PRIVATE_KEY_END"
         head = "The supplied proton multiplicity is missing; it cannot be invented."
@@ -141,7 +148,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                         interpreter_policy(interpretation_timeout_seconds=30),
                     )
 
-                    owner = session(configured, offering, translator)
+                    owner = session(configured, offering, translator, reporting=self.model_reporting())
                     (acknowledged, instructions) = admission(configured, b"Interpret the supplied peaks faithfully.")
 
                     try:
@@ -165,10 +172,11 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                         text = bound.job_text(acknowledged, outcome_summary=outcome.message, maximum_characters=768)
                         document = json.dumps(bound.job_diagnostic(acknowledged))
 
+                        self.assertIn(head, text)
+                        self.assertNotIn(head, document)
                         for surface in (text, document):
                             self.assertIn("input_interpretation", surface)
                             self.assertIn("Interpreter reported", surface)
-                            self.assertIn(head, surface)
                             self.assertNotIn(acknowledged.admission.execution_attempt_ref, surface)
                             self.assertNotIn(instructions.identity.input_fingerprint, surface)
                             self.assertNotIn(tail, surface)
@@ -206,11 +214,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                         public = AttemptDiagnostic(
                             acknowledged,
                             outcome.error,
-                            reporting=ReportingSettings(
-                                diagnostic_categories=DiagnosticSettings(
-                                    job_categories=frozenset({Sensitivity.PUBLIC})
-                                ),
-                            ),
+                            reporting=ReportingSettings(),
                         )
 
                         self.assertNotIn(head, public.job_text(acknowledged, outcome_summary=outcome.message))
@@ -258,7 +262,7 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
             )
 
             with sensitivity(Sensitivity.INPUT, independent=True):
-                owner = session(configured, offering, translator)
+                owner = session(configured, offering, translator, reporting=self.model_reporting())
 
                 (acknowledged, instructions) = admission(
                     configured,
@@ -294,8 +298,10 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
             (first, "ONLY_JOB_A_REPORT", "ONLY_JOB_B_REPORT"),
             (second, "ONLY_JOB_B_REPORT", "ONLY_JOB_A_REPORT"),
         ):
+            (message, diagnostic) = result[1]
+            self.assertIn(own, message)
+            self.assertNotIn(own, diagnostic)
             for surface in result[1]:
-                self.assertIn(own, surface)
                 self.assertNotIn(foreign, surface)
 
         self.assertEqual([], calls(witness, "prepared"))
