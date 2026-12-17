@@ -554,10 +554,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
     def test_selected_deployments_load_explicit_reporting_policy(self) -> None:
         repository = Path(__file__).resolve().parents[2]
 
-        reporting_expectations = {
-            "logging_level_name": "WARNING",
-            "logging_namespaces": (("nmrpeak_provider", "INFO"), ("nmrpeak_runner", "INFO")),
-        }
+        application_logs = (("nmrpeak_provider", "INFO"), ("nmrpeak_runner", "INFO"))
 
         for deployment_configuration in (
             "deployments/localhost/config/provider.toml",
@@ -573,7 +570,10 @@ class ProviderMainCompositionTests(unittest.TestCase):
                 provider_configuration = decode_provider_config(configuration_bytes)
 
                 self.assertEqual("WARNING", reporting.logging_level_name)
-                self.assertEqual(reporting_expectations["logging_namespaces"], reporting.logging_namespaces)
+                expected = application_logs
+                if "nmr-dapp32-com" in deployment_configuration:
+                    expected += (("provider_core.hello_publisher", "INFO"),)
+                self.assertEqual(expected, reporting.logging_namespaces)
 
                 self.assertEqual(
                     frozenset({Sensitivity.PUBLIC, Sensitivity.INPUT, Sensitivity.OPERATOR}),

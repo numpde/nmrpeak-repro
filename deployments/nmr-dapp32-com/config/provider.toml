@@ -5,6 +5,7 @@ level = "WARNING"
 [logging.namespaces]
 nmrpeak_provider = "INFO"
 nmrpeak_runner = "INFO"
+"provider_core.hello_publisher" = "INFO"
 
 [diagnostics]
 operator = ["public", "input", "operator"]
