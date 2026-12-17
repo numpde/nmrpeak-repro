@@ -6,6 +6,7 @@ level = "WARNING"
 nmrpeak_provider = "INFO"
 nmrpeak_runner = "INFO"
 "provider_core.hello_publisher" = "INFO"
+"provider_core.job_service.recovery" = "INFO"
 
 [diagnostics]
 operator = ["public", "input", "operator"]
