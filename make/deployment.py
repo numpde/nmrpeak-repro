@@ -3,38 +3,15 @@
 import argparse
 import json
 from pathlib import Path
-import re
 from typing import Any
 
-from hub.deployment import observed_service_images, service_probe, write_argv
+from hub.deployment import compose_argv, observed_service_images, service_probe, write_argv
 
 
 RUNNER_CONTRACTS = {
     'hf-runner': ('nmrpeak_hf_v1', 'nmrpeak.contribution.hf.v1'),
     'chf-runner': ('nmrpeak_chf_v1', 'nmrpeak.contribution.chf.v1'),
 }
-
-
-def compose_argv(root: Path, deployment: str) -> list[str]:
-    """Select one checked deployment's topology and actual provider policy."""
-    directory = root / 'deployments' / deployment
-
-    if (re.fullmatch(r'[a-z0-9][a-z0-9_-]*', deployment) is None) or not directory.is_dir():
-        raise ValueError(f'Cannot select {deployment=}: choose an existing deployment')
-
-    return [
-        'compose',
-        '--project-directory',
-        str(root),
-        '--env-file',
-        '/dev/null',
-        '-f',
-        str(root / 'compose/provider.yaml'),
-        '-f',
-        str(directory / 'compose.yaml'),
-        '-f',
-        str(directory / 'provider.yaml'),
-    ]
 
 
 def selected_services(rendered: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -139,7 +116,7 @@ def main() -> None:
     arguments = parser.parse_args()
 
     if arguments.phase == 'compose':
-        write_argv(arguments.output, compose_argv(arguments.root, arguments.deployment))
+        write_argv(arguments.output, compose_argv(arguments.root, arguments.deployment, inference=False, provider=True))
     elif arguments.phase == 'images':
         probe_images(json.loads(arguments.rendered.read_text()), arguments.inputs)
     else:
