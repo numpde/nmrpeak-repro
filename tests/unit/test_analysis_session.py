@@ -26,8 +26,9 @@ from nmrpeak_provider.canonical_json import canonical_json_bytes
 from nmrpeak_provider.interpreter import InterpreterUnavailable, InterpreterUnavailableReason
 from tests.fakes.interpreter_settings import interpreter_policy
 from nmrpeak_provider.product_result import RESULT_SCHEMA_ID, canonical_result_bytes
-from tests.fakes.interpreter_settings import configured_interpreter
+from tests.fakes.interpreter_settings import configured_interpreter, tls_interpreter
 from tests.fakes.interpreter_values import HF_VALUE, VALUE
+from tests.fakes.model_http import LoopbackHTTP, Reply, reply as http_reply
 from tests.fakes.scientific_service import scientific_lane
 from tests.unit.test_shared_interpreter_adapter import Factory, reply
 
@@ -248,6 +249,51 @@ class AnalysisSessionTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual((), following._interpretation.reported_input_problems)
                     finally:
                         await following.retire()
+
+    async def test_service_refusal_after_a_model_report_gives_one_current_remedy(self) -> None:
+        """Keep the first visit for operators while explaining why generation stopped."""
+        (configured, offering, witness, _) = await self.enterAsyncContext(scientific_lane("hf"))
+        report = reply("report_interpretation_problem", {"message": "STALE_INPUT_ADVICE"})
+        completion = http_reply({"choices": [{"finish_reason": "tool_calls", "message": report}]})
+        first = await LoopbackHTTP([completion]).start()
+
+        self.addAsyncCleanup(first.close)
+
+        last = await LoopbackHTTP([Reply(status=403, body=b"PRIVATE_RESPONSE")]).start()
+
+        self.addAsyncCleanup(last.close)
+
+        translator = tls_interpreter(
+            (("00-first", first, "fixture-key"), ("10-last", last, "fixture-key")),
+            timeout_seconds=10,
+        )
+
+        owner = session(configured, offering, translator, reporting=self.model_reporting())
+
+        self.addAsyncCleanup(owner.retire)
+
+        (acknowledged, instructions) = admission(configured, b"Interpret the supplied peaks.")
+        outcome = await owner.prepare(acknowledged, instructions, report_condition=phase_reporter())
+        bound = AttemptDiagnostic(acknowledged, outcome.error, reporting=owner.reporting)
+
+        text = bound.job_text(
+            acknowledged,
+            outcome_summary=outcome.message,
+            primary_failure_explained=outcome.primary_failure_explained,
+        )
+
+        self.assertEqual((1, 1), (len(first.requests), len(last.requests)))
+        self.assertIn("interpretation service rejected", text.splitlines()[0])
+        self.assertEqual(1, text.lower().count("contact the provider"))
+        self.assertIn("Generation did not start.", text)
+        self.assertIn(outcome.error.occurrence, text)
+        self.assertIn(b"STALE_INPUT_ADVICE", outcome.evidence.content)
+
+        for surface in (text, json.dumps(bound.job_diagnostic(acknowledged))):
+            self.assertNotIn("STALE_INPUT_ADVICE", surface)
+            self.assertNotIn("PRIVATE_RESPONSE", surface)
+
+        self.assertEqual([], calls(witness, "generated"))
 
     async def test_parallel_model_reports_remain_with_their_own_job(self) -> None:
         """Concurrent per-Job model owners cannot grant each other's input facts."""

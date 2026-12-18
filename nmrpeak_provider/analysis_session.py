@@ -21,7 +21,7 @@ from provider_core.contribution_errors import ScientificRejection
 from provider_core.diagnostics import failure_evidence_json
 from provider_core.diagnostics import operator_redactor
 from provider_core.diagnostic_reporting import ReportingSettings, capture_diagnostic
-from provider_core.failure_projection import current_model_report, job_summary
+from provider_core.failure_projection import current_model_report
 from provider_core.type_requirements import require_type
 from provider_core.payload import EncodedPayload
 from nmr_diagnostics import DiagnosticError, DiagnosticSnapshot, Sensitive, Sensitivity, sensitivity
@@ -631,7 +631,7 @@ class NmrpeakAnalysisSession:
         stage = "input_interpretation" if kind is FailureKind.INTERPRETER_UNAVAILABLE else "preparation_failure"
         error = self._failure_diagnostic(stage, model_report=model_report, kind=kind.value, **facts)
 
-        message = published.failure_message
+        capture = None
 
         if reports:
             # Give the operator history its own origin. Even a Job allowing
@@ -644,14 +644,17 @@ class NmrpeakAnalysisSession:
                 )
                 history = DiagnosticSnapshot.from_message(t"{unverified_model_reports=}")
 
-            message = job_summary(error, message)
-            captured = capture_diagnostic(error, diagnostic_secrets=self.diagnostic_secrets)
-            error = replace(captured, children=(*captured.children, history))
+            def capture(original: BaseException) -> DiagnosticSnapshot:
+                captured = capture_diagnostic(original, diagnostic_secrets=self.diagnostic_secrets)
+
+                return replace(captured, children=(*captured.children, history))
 
         return AnalysisFailure(
             code=ProviderFailureCode(published.failure_code),
-            message=message,
+            message=published.failure_message,
             error=error,
+            capture=capture,
+            service_context="Generation did not start." if kind is FailureKind.INTERPRETER_UNAVAILABLE else None,
             reporting=self.reporting,
             diagnostic_secrets=self.diagnostic_secrets,
         )

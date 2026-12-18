@@ -1,4 +1,4 @@
-# SDK release v0.17.52, source 90ed59615b60c21b476d78bf6000937df52042db.
-# Release record SHA-256: 8af9936c87e84c9db8165a895345c44070ee28070d34ab4a8a6bb3a4da6de95e
-provider-core==0.17.52 \
-    --hash=sha256:df058490014a2c6fac000f26dfa5664e682a234dc9cde7cb585c32d3a9ecfc1f
+# SDK release v0.17.54, source 53cad722dcce5b40a14b3a9f41e3222ad8c60fc5.
+# Release record SHA-256: ea1769e0d22c16541ee4e24dec4de25074a31e34ec1204778d3d2730a77431e1
+provider-core==0.17.54 \
+    --hash=sha256:010e2707c56bb7024ea7178ed2015a73c9d3e72f32184a8007b3019200e8aebc
