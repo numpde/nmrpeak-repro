@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from hub.deployment import compose_argv, observed_service_images, service_probe, write_argv
+from hub.deployment import compose_argv, configuration_probe, observed_service_images, service_probe, write_argv
 
 
 RUNNER_CONTRACTS = {
@@ -20,11 +20,6 @@ def selected_services(rendered: dict[str, Any]) -> dict[str, dict[str, Any]]:
     provider = services['provider']
 
     return {name: services[name] for name in ('provider', *provider.get('depends_on', {}))}
-
-
-def probe_images(rendered: dict[str, Any], inputs: Path) -> None:
-    """Request inspection of the provider and its actual native dependencies."""
-    write_argv(inputs / 'images.argv', [service['image'] for service in selected_services(rendered).values()])
 
 
 def prepare_probes(rendered: dict[str, Any], image_facts_path: Path, inputs: Path) -> None:
@@ -48,15 +43,11 @@ def prepare_probes(rendered: dict[str, Any], image_facts_path: Path, inputs: Pat
             if labels.get('io.numpde.nmrpeak.provider.contract-id') != 'nmr.provider.http.v1':
                 raise ValueError('Cannot deploy provider: selected image lacks the NMRPeak HTTP product contract')
 
-            mounts = [binding for binding in service.get('volumes', []) if binding['type'] == 'bind']
-
-            service_probe(
+            configuration_probe(
                 rendered,
                 name,
                 image,
                 inputs / 'provider',
-                [*service['command'], '--check-config'],
-                mounts,
                 environment_overrides={'NMRPEAK_IMAGE_ID': image['id']},
             )
 
@@ -104,10 +95,6 @@ def main() -> None:
     compose.add_argument('root', type=Path)
     compose.add_argument('deployment')
     compose.add_argument('output', type=Path)
-    images = subcommands.add_parser('images')
-
-    images.add_argument('rendered', type=Path)
-    images.add_argument('inputs', type=Path)
     probes = subcommands.add_parser('probes')
 
     probes.add_argument('rendered', type=Path)
@@ -117,8 +104,6 @@ def main() -> None:
 
     if arguments.phase == 'compose':
         write_argv(arguments.output, compose_argv(arguments.root, arguments.deployment, inference=False, provider=True))
-    elif arguments.phase == 'images':
-        probe_images(json.loads(arguments.rendered.read_text()), arguments.inputs)
     else:
         prepare_probes(json.loads(arguments.rendered.read_text()), arguments.images, arguments.inputs)
 

@@ -92,7 +92,6 @@ class DeploymentAdmissionTests(unittest.TestCase):
     def test_probes_use_admitted_ids_and_preserve_only_readonly_checkpoint_grants(self) -> None:
         (rendered, images, inputs) = self.fixture()
 
-        deployment.probe_images(rendered, inputs)
         self.prepare(rendered, images, inputs)
         self.assertFalse((inputs / "selected-images.json").exists())
 
