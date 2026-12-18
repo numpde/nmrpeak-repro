@@ -21,17 +21,17 @@ home, not the container home. The localhost CA bind additionally requires the
 existing API trust file at
 `/home/ra/repos/nmrnet-repro/secrets/deployments/nmr-localhost/api-ca.crt`.
 Deployment creates neither credentials nor that trust file.
-Select the local engine explicitly:
+On a new host run `make hub/setup` to verify or install the pinned host tools.
+With the images built, inspect changes with `make config` using the same
+arguments as `make up`. Start the deployment and check its status.
 
 ```sh
-make config DEPLOYMENT=localhost DOCKER_CONTEXT=science
 make up DEPLOYMENT=localhost DOCKER_CONTEXT=science
 make status DEPLOYMENT=localhost DOCKER_CONTEXT=science
-make logs DEPLOYMENT=localhost DOCKER_CONTEXT=science
-make down DEPLOYMENT=localhost DOCKER_CONTEXT=science
 ```
 
-`config` renders the plan. `up` uses existing local images, admits the selected
+Use the same arguments with `make logs` to investigate failures or `make down` to stop.
+`up` uses existing local images, admits the selected
 provider's exact published image outputs before draining the incumbent, verifies each mounted checkpoint through its original native verifier without
 loading the model, requires the incumbent’s clean SDK retirement, and starts the checked-in services without building or pulling.
 A later startup failure retains its actual state; no rollback or orphan removal
@@ -106,32 +106,37 @@ Docker-enabled account. Every Docker-using Make target requires
 `DOCKER_CONTEXT=<name>` or an interactive selection; there is no default. The
 package acquisition requires a network-route choice. Choose a local Unix-socket
 Docker context and an available network interface, or use `system` for the
-default route. The shared acquisition owner captures base and OS artifacts for
-offline image construction:
+default route. Replace `science`, `YOUR_INTERFACE` and the pool path with
+your local context, network device and an existing pool outside the checkout.
+For a fresh checkout, prepare the host and acquire the locked dependencies.
 
 ```bash
 git submodule update --init --recursive
-make packages/prepare PROFILE=test-runner WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CONTEXT=<name>
-make packages/lock PROFILE=test-runner WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CONTEXT=<name>
-make packages/acquire PROFILE=test-runner WHEELHOUSE=/absolute/path/to/wheelhouse NETWORK_INTERFACE=system DOCKER_CONTEXT=<name>
-make packages/check PROFILE=test-runner WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CONTEXT=<name>
-make build PROFILE=test-runner WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CONTEXT=<name>
-make test PROFILE=test-runner TEST_SUITE=all DOCKER_CONTEXT=<name>
+make hub/setup NETWORK_INTERFACE=YOUR_INTERFACE
+make images/acquire NETWORK_INTERFACE=YOUR_INTERFACE DOCKER_CONTEXT=science
+make packages/tool PROFILE=test-runner WHEELHOUSE=/absolute/path/to/wheelhouse NETWORK_INTERFACE=system DOCKER_CONTEXT=science
+make packages/acquire PROFILE=test-runner WHEELHOUSE=/absolute/path/to/wheelhouse NETWORK_INTERFACE=system DOCKER_CONTEXT=science
 ```
 
-Builds and dependency acquisition ask for a route when one is needed and not
-supplied. A complete wheelhouse can be checked without a network route. Choose
-a listed interface, or `system` for the default route; there is no default
-selection. Unattended commands that need a route must set `NETWORK_INTERFACE`
-on the Make command line. Interface-bound dependency downloads use a temporary
+With the images and dependencies cached, build offline and test.
+
+```bash
+make build PROFILE=test-runner WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CONTEXT=science
+make test PROFILE=test-runner TEST_SUITE=all DOCKER_CONTEXT=science
+```
+
+Acquisition verifies the locked wheels and the build checks them offline.
+Use `make packages/check` for a separate offline check. Reserve
+`packages/prepare` and `packages/lock` for dependency changes.
+Interface-bound dependency downloads use a temporary
 proxy for tools that honor it; it is not an egress firewall. `make test`
 captures the selected committed checkout, uses the exact profile image output,
 and runs without network, API credentials, weights, or GPUs. It checks
 software behavior using fixtures; live provider and model qualification are
 separate opt-in operations. `make help` lists preparation and deployment commands.
 
-For a focused subset, use for example
-`make test/unit TEST_PATTERN=test_input_interpreter.py DOCKER_CONTEXT=<name>`.
+For the input interpreter tests, run
+`make test PROFILE=test-runner TEST_SUITE=unit TEST_PATTERN=test_input_interpreter.py DOCKER_CONTEXT=science`.
 `TEST_PATTERN` is available for the unit, contract, integration and repository
 lanes; an empty selection fails. A subset result does not qualify the full suite.
 Offline tests retain their captured source, exact commands and logs in dated
@@ -139,13 +144,9 @@ Offline tests retain their captured source, exact commands and logs in dated
 run is completed or marked failed. Unconfirmed retirement leaves the run
 unfinished and keeps its inputs available. Normal artifact retention owns cleanup.
 
-`make test/integration DOCKER_CONTEXT=<name>` checks NMRPeak's operator
-stop while an admitted Job awaits a prose-interpretation HTTPS reply. It
-requires the provider to stop admitting Jobs, retain the admitted Job until
-its report is accepted by local delivery, and cleanly close the connection.
-These consumer tests deliberately do not inspect the SDK's HTTP helper.
-The SDK tests cover subprocess startup, exit confirmation and cleanup:
-[HTTP-helper shutdown tests](https://github.com/numpde/nmr-provider-tools/blob/fix/release-settled-cancelled-attempts/packages/provider-core/tests/integration/chat/adversarial/test_fuzz_provider_http_shutdown.py).
+`make test PROFILE=test-runner TEST_SUITE=integration DOCKER_CONTEXT=science`
+checks endpoint retry, correction before runner admission, report handoff
+and failure when all interpreter endpoints are unavailable.
 
 NMRPeak waits for accepted Jobs to finish their existing work and local
 report handoff; requesting an operator stop is not a cancellation confirmed
@@ -195,14 +196,10 @@ Rebuild affected runtime images before activating runtime source changes.
 Current validation includes isolated CPU suites and cached builds; GPU and
 broader scientific qualification have their own acceptance requirements.
 
-`make packages/images/retire DOCKER_CONTEXT=<name>` removes obsolete owned
-images from the selected local engine. It retains current inputs, image IDs
-recorded by retained generations and build captures, images used by running or
-stopped containers, and images with unfamiliar aliases or digests. It also keeps
-images created in the last 24 hours. Creation time is an age buffer, not a
-guarantee that a recently tagged cached image is reserved for 24 hours. Use a
-deployment pin or a separate intentional alias to retain an image across source
-changes.
+`make images/retire DOCKER_CONTEXT=science` removes obsolete owned images.
+It protects current builds, retained dependencies, images used by running
+or stopped containers and images with unfamiliar aliases or digests.
+Image age alone provides no protection.
 
 Retirement coordinates with maintained image work in this checkout. Other
 checkouts and direct Docker operations do not take that lock and must be kept
@@ -221,7 +218,7 @@ Runner and benchmark lock staging also retain dated records with the actual
 candidate and its digest. Use `make packages/stage PROFILE=hf-runner` with the
 selected `WHEELHOUSE`, `DOCKER_CONTEXT` and `NETWORK_INTERFACE`, review the
 printed dated run, then use `make packages/apply PROFILE=hf-runner STAGE=<run>`
-with the same wheelhouse and engine. Apply verifies current dependency intent
+with the same engine. Apply verifies current dependency intent
 and retains a copy of the reviewed inputs in its own dated run. HF and CHF
 share the CPU environment; `PROFILE=benchmark` selects the separate Python 3.12
 CUDA environment.
@@ -253,11 +250,8 @@ bridge or legacy identity lock; its SDK lifetime excludes only owners using the
 same new lifetime volume. It does not migrate, replay or delete old obligations.
 See note 035 for that deferred handoff.
 
-Host operation records, output suggestions and cleanup use the verified archive
-selected by [hub/release.json](hub/release.json). The existing
-daily cleanup timer follows that pin through the cold bootstrap. Run
-`make hub/setup` to install it and `make hub/verify` to verify it. Runtime SDK
-locks are separate.
+Host operations and the daily cleanup timer use [hub/release.json](hub/release.json).
+Runtime SDK locks are separate.
 
 Interpreter startup uses the released SDK's endpoint reader and
 `InterpreterSettings.from_config`. It admits one to four filename-ordered TOML
