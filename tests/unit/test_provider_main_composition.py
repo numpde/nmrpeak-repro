@@ -763,7 +763,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
         self.assertTrue(selected[0].ready())
         self.assertTrue(selected[1].ready())
         self.assertIs(arguments["stopping"], stopping)
-        self.assertIs(arguments["execution_stopping"], stopping)
+        self.assertIsNot(arguments["execution_stopping"], stopping)
         self.assertEqual(frozenset({"open"}), arguments["allowed_job_states"])
         self.assertEqual(5, arguments["delivery_retry_initial_seconds"])
         self.assertEqual(30, arguments["delivery_retry_max_seconds"])

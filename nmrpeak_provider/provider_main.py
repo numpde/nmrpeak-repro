@@ -105,8 +105,6 @@ def _new_job_service(startup, offerings, stopping, *, reporting):
     (policy, clients) = (startup.policy, startup.clients)
     process = policy.process
 
-    service_policy = startup.policy.service_policy
-
     def admission_delay(offering):
         if not offering.ready():
             return process.feed_seconds
@@ -129,11 +127,11 @@ def _new_job_service(startup, offerings, stopping, *, reporting):
         limits=policy.admission.limits,
         display_name=_DISPLAY_NAME,
         description=_DESCRIPTION,
-        policy=service_policy,
+        policy=policy.service_policy,
         new_api=clients.new_api,
         new_delivery=clients.new_delivery,
         stopping=stopping,
-        execution_stopping=stopping,
+        execution_stopping=asyncio.Event(),
         allowed_job_states=frozenset({"open"}),
         delivery_retry_initial_seconds=process.feed_seconds,
         delivery_retry_max_seconds=process.retry_max_seconds,
