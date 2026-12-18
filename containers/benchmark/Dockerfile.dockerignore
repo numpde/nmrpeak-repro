@@ -1,15 +1,9 @@
 **
-!benchmark_tools/
 !benchmark_tools/__init__.py
 !benchmark_tools/cases.json
 !benchmark_tools/worker.py
-!containers/
-!containers/benchmark/
 !containers/benchmark/Dockerfile
 !containers/benchmark/Dockerfile.dockerignore
-!families/
-!families/nmrpeak/
-!families/nmrpeak/bart-base/
 !families/nmrpeak/bart-base/config.json
 !families/nmrpeak/bart-base/source.json
 !families/nmrpeak/checkpoint_file.py
@@ -18,14 +12,8 @@
 !families/nmrpeak/source-closure.sha256
 !families/nmrpeak/unicore-closure.paths
 !families/nmrpeak/unicore-closure.sha256
-!models/
-!models/nmrpeak_chf_v1/
-!models/nmrpeak_chf_v1/runner/
 !models/nmrpeak_chf_v1/runner/runtime.py
-!models/nmrpeak_hf_v1/
-!models/nmrpeak_hf_v1/runner/
 !models/nmrpeak_hf_v1/runner/runtime.py
-!nmrpeak_provider/
 !nmrpeak_provider/__init__.py
 !nmrpeak_provider/canonical_json.py
 !nmrpeak_provider/chf_binding.py
@@ -39,5 +27,4 @@
 !nmrpeak_provider/product_result.py
 !nmrpeak_provider/input_rejection.py
 !nmrpeak_provider/scientific_state.py
-!repository_checks/
 !repository_checks/nmrpeak_source.py
