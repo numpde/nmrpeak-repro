@@ -554,8 +554,6 @@ class ProviderMainCompositionTests(unittest.TestCase):
     def test_selected_deployments_load_explicit_reporting_policy(self) -> None:
         repository = Path(__file__).resolve().parents[2]
 
-        application_logs = (("nmrpeak_provider", "INFO"), ("nmrpeak_runner", "INFO"))
-
         for deployment_configuration in (
             "deployments/localhost/config/provider.toml",
             "deployments/nmr-dapp32-com/config/provider.toml",
@@ -570,10 +568,22 @@ class ProviderMainCompositionTests(unittest.TestCase):
                 provider_configuration = decode_provider_config(configuration_bytes)
 
                 self.assertEqual("WARNING", reporting.logging_level_name)
-                expected = application_logs
+
+                expected_namespaces = {"nmrpeak_provider": "INFO", "nmrpeak_runner": "INFO"}
+
                 if "nmr-dapp32-com" in deployment_configuration:
-                    expected += (("provider_core.hello_publisher", "INFO"),)
-                self.assertEqual(expected, reporting.logging_namespaces)
+                    expected_namespaces["provider_core.hello_publisher"] = "INFO"
+                    expected_namespaces["provider_core.job_service.recovery"] = "INFO"
+
+                self.assertEqual(expected_namespaces, dict(reporting.logging_namespaces))
+
+                with (
+                    patch.object(provider_main, "configure_logging") as configure,
+                    patch.object(provider_main, "provider_startup_from_snapshot"),
+                ):
+                    self.assertEqual(0, provider_main.main(["--config", str(configuration_path), "--check-config"]))
+
+                configure.assert_called_once_with("WARNING", namespaces=reporting.logging_namespaces)
 
                 self.assertEqual(
                     frozenset({Sensitivity.PUBLIC, Sensitivity.INPUT, Sensitivity.OPERATOR}),
@@ -607,7 +617,7 @@ class ProviderMainCompositionTests(unittest.TestCase):
 
             with (
                 patch.object(provider_main.ReportingSettings, "emergency", return_value=emergency),
-                patch.object(provider_main, "configure_process_logging") as configure,
+                patch.object(provider_main, "configure_logging") as configure,
                 patch.object(provider_main, "provider_startup_from_snapshot") as startup,
                 patch.object(provider_main, "_report_failure") as report,
             ):
@@ -783,19 +793,6 @@ class ProviderMainCompositionTests(unittest.TestCase):
 
 
 class ProviderMainReadinessCompositionTests(unittest.TestCase):
-    def test_process_policy_delegates_application_namespaces_to_shared_logging(self):
-        from nmrpeak_provider import process_logging
-
-        reporting = process_logging.reporting_settings()
-
-        self.assertEqual("WARNING", reporting.logging_level_name)
-        self.assertEqual((("nmrpeak_provider", "INFO"), ("nmrpeak_runner", "INFO")), reporting.logging_namespaces)
-
-        with patch("nmrpeak_provider.process_logging.configure_logging") as configure:
-            process_logging.configure_process_logging(reporting)
-
-        configure.assert_called_once_with("WARNING", namespaces=reporting.logging_namespaces)
-
     def test_each_lane_binds_the_captured_interpreter_classifier(self):
         from functools import partial
         from tempfile import TemporaryDirectory

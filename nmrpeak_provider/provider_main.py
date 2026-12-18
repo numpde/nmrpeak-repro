@@ -14,6 +14,7 @@ from provider_core.attempt_record import RecoveryScope
 from provider_core.configuration import ConfigurationSnapshot
 from provider_core.diagnostics import failure_evidence
 from provider_core.diagnostic_reporting import ReportingSettings
+from provider_core.diagnostic_text import configure_logging
 from provider_core.execution import ConditionRecovery, ObservationRecovery
 from provider_core.failure_collection import FailureCollector
 
@@ -30,7 +31,6 @@ from provider_core.validation.upstream.nmr.v1.hello import AnalysisOffering
 
 from .analysis_session import NmrpeakAnalysisSession
 from .lifecycle_lane import HF_LIFECYCLE_LANE, CHF_LIFECYCLE_LANE
-from .process_logging import configure_process_logging
 from .provider_config import CONFIG_PATH, LIFETIME_ROOT, HF_SOCKET_PATH, CHF_SOCKET_PATH
 from .provider_diagnostics import describe_nmrpeak_failure
 from .provider_startup import provider_startup_from_snapshot
@@ -249,7 +249,7 @@ def main(arguments=None):
         startup_configuration = ConfigurationSnapshot.load(options.config)
         reporting = ReportingSettings.from_config(startup_configuration.document)
 
-        configure_process_logging(reporting)
+        configure_logging(reporting.logging_level_name, namespaces=reporting.logging_namespaces)
         startup = provider_startup_from_snapshot(startup_configuration)
         secrets = startup.interpreter.diagnostic_secrets
 
