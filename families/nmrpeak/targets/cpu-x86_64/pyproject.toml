@@ -5,7 +5,7 @@ requires-python = "==3.14.10"
 dependencies = [
     "tqdm==4.66.3",
     "transformers==4.55.4",
-    "provider-core",
+    "provider-core==0.17.54",
     # Fixed transitive versions for the CPU candidate.
     "certifi==2026.10.18",
     "filelock==4.2.1",

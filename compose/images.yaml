@@ -36,7 +36,6 @@ x-build-targets: &build-targets
       project: ../families/nmrpeak/targets/cpu-x86_64/pyproject.toml
       lock: ../families/nmrpeak/targets/cpu-x86_64/wheelhouse.lock
       base: *python314-image
-      constraints: ../dependencies/provider-core-source.txt
       os-packages: ../families/nmrpeak/os-packages.lock
       resolver: ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
 
@@ -51,7 +50,6 @@ x-build-targets: &build-targets
       project: ../families/nmrpeak/targets/cpu-x86_64/pyproject.toml
       lock: ../families/nmrpeak/targets/cpu-x86_64/wheelhouse.lock
       base: *python314-image
-      constraints: ../dependencies/provider-core-source.txt
       os-packages: ../families/nmrpeak/os-packages.lock
       resolver: ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
 

@@ -13,14 +13,17 @@ class ProviderCoreInstallationTests(unittest.TestCase):
     def test_supported_python_imports_the_released_sdk_from_installed_dependencies(self):
         self.assertGreaterEqual(sys.version_info[:2], (3, 14))
         installed = distribution("provider-core")
-        lock = json.loads((Path(__file__).resolve().parents[2] / "wheelhouse.lock").read_text())
-        pins = [
-            package["version"]
-            for package in lock["resolution"]["packages"]
-            if package["name"] == "provider-core"
-        ]
-        self.assertEqual(len(pins), 1, "The runtime lock must contain exactly one provider-core pin")
-        self.assertEqual(installed.version, pins[0])
+        repository = Path(__file__).resolve().parents[2]
+        installed_hash = json.loads(installed.read_text("direct_url.json"))["archive_info"]["hashes"]["sha256"]
+
+        for lock_path in (repository / "wheelhouse.lock", repository / "families/nmrpeak/targets/cpu-x86_64/wheelhouse.lock"):
+            with self.subTest(lock_path=lock_path):
+                resolution = json.loads(lock_path.read_text())["resolution"]
+                (sdk,) = (entry for entry in resolution["packages"] if entry["name"] == "provider-core")
+                (wheel,) = sdk["wheels"]
+
+                self.assertEqual(sdk["version"], installed.version)
+                self.assertEqual(wheel["hashes"]["sha256"], installed_hash)
 
         import provider_core
 

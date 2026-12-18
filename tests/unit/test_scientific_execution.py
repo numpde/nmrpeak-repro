@@ -11,7 +11,6 @@ import asyncio
 import json
 import os
 from pathlib import Path
-import re
 import signal
 import subprocess
 import sys
@@ -180,10 +179,6 @@ class ScientificOfferingTests(unittest.IsolatedAsyncioTestCase):
                     receipt = json.loads((witness / "sdk.json").read_text())
 
                     self.assertEqual(receipt, installed_sdk_receipt())
-                    source_pin = (Path(__file__).parents[2] / "dependencies/provider-core-source.txt").read_text()
-                    (expected,) = re.findall(r"--hash=sha256:([0-9a-f]{64})", source_pin)
-
-                    self.assertEqual(receipt["direct_url"]["archive_info"]["hashes"]["sha256"], expected)
                     allocation = offering.hosted.allocation
                     process_id = offering.host.process_id
 
