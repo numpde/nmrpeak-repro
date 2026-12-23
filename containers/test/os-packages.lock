@@ -1,20 +1,204 @@
-acl=2.3.1-3
-git=1:2.39.5-0+deb12u3
-git-man=1:2.39.5-0+deb12u3
-libbrotli1=1.0.9-2+b6
-libcurl3-gnutls=7.88.1-10+deb12u15
-liberror-perl=0.17029-2
-libexpat1=2.5.0-1+deb12u5
-libgdbm-compat4=1.23-3
-libldap-2.5-0=2.5.13+dfsg-5
-libnghttp2-14=1.52.0-1+deb12u3
-libperl5.36=5.36.0-7+deb12u4
-libpsl5=0.21.2-1
-librtmp1=2.4+20151223.gitfa8646d.1-2+b2
-libsasl2-2=2.1.28+dfsg-10
-libsasl2-modules-db=2.1.28+dfsg-10
-libssh2-1=1.10.0-3+deb12u1
-make=4.3-4.1
-perl=5.36.0-7+deb12u4
-perl-base=5.36.0-7+deb12u4
-perl-modules-5.36=5.36.0-7+deb12u4
+{
+  "architecture": "amd64",
+  "archives": {
+    "acl": {
+      "architecture": "amd64",
+      "archive": "debian",
+      "path": "pool/main/a/acl/acl_2.3.1-3_amd64.deb",
+      "sha256": "a6954f6eaebac71a758b5da0c9aea8e41fe300122c5a19e15d7ccc9f9c04a2f3",
+      "size": 61244,
+      "version": "2.3.1-3"
+    },
+    "git": {
+      "architecture": "amd64",
+      "archive": "debian",
+      "path": "pool/main/g/git/git_2.39.5-0+deb12u3_amd64.deb",
+      "sha256": "637a85ddd6247fab13bdd0592f2f39aff04ce4dbf0655d3ab553ac359a38ce6f",
+      "size": 7264380,
+      "version": "1:2.39.5-0+deb12u3"
+    },
+    "git-man": {
+      "architecture": "all",
+      "archive": "debian",
+      "path": "pool/main/g/git/git-man_2.39.5-0+deb12u3_all.deb",
+      "sha256": "904dbd8dbc3db34c6780fb0abfe35816d4a90a490126ef0a055a77a0c5dcab82",
+      "size": 2053236,
+      "version": "1:2.39.5-0+deb12u3"
+    },
+    "libbrotli1": {
+      "architecture": "amd64",
+      "archive": "debian-security",
+      "path": "pool/updates/main/b/brotli/libbrotli1_1.0.9-2+deb12u1_amd64.deb",
+      "sha256": "e27b3d655fa6fadd7a56f706687e94573c0af68b7d6df394a32a381a3a6c6d8b",
+      "size": 274704,
+      "version": "1.0.9-2+deb12u1"
+    },
+    "libcurl3-gnutls": {
+      "architecture": "amd64",
+      "archive": "debian",
+      "path": "pool/main/c/curl/libcurl3-gnutls_7.88.1-10+deb12u15_amd64.deb",
+      "sha256": "bf430ecf80f7808704e0187cddc582fd57fc98789ea356d4797651edad387ef3",
+      "size": 386008,
+      "version": "7.88.1-10+deb12u15"
+    },
+    "liberror-perl": {
+      "architecture": "all",
+      "archive": "debian",
+      "path": "pool/main/libe/liberror-perl/liberror-perl_0.17029-2_all.deb",
+      "sha256": "5a466348531b9c38c8e5ccb18c231f27a98b9fdab61b37ea22592553de5d2ced",
+      "size": 29032,
+      "version": "0.17029-2"
+    },
+    "libexpat1": {
+      "architecture": "amd64",
+      "archive": "debian-security",
+      "path": "pool/updates/main/e/expat/libexpat1_2.5.0-1+deb12u6_amd64.deb",
+      "sha256": "ab185e13e7c2d81f727424f3d9df1437ddf514ecff897783f02d736d98979ee6",
+      "size": 110832,
+      "version": "2.5.0-1+deb12u6"
+    },
+    "libgdbm-compat4": {
+      "architecture": "amd64",
+      "archive": "debian",
+      "path": "pool/main/g/gdbm/libgdbm-compat4_1.23-3_amd64.deb",
+      "sha256": "4af36a590b68d415a78d9238b932b6a4579f515ec8a8016597498acff5b515a4",
+      "size": 48156,
+      "version": "1.23-3"
+    },
+    "libgssapi-krb5-2": {
+      "architecture": "amd64",
+      "archive": "debian",
+      "path": "pool/main/k/krb5/libgssapi-krb5-2_1.20.1-2+deb12u5_amd64.deb",
+      "sha256": "d8b87aea91b956b416c01a28c44ff6228315ae3b73de40acddac3dc5043607d2",
+      "size": 135168,
+      "version": "1.20.1-2+deb12u5"
+    },
+    "libk5crypto3": {
+      "architecture": "amd64",
+      "archive": "debian",
+      "path": "pool/main/k/krb5/libk5crypto3_1.20.1-2+deb12u5_amd64.deb",
+      "sha256": "7b6e47d15c5c9cdcd456137533d8308aeba608a54cec73b28bd59bfc4b54cf06",
+      "size": 79712,
+      "version": "1.20.1-2+deb12u5"
+    },
+    "libkeyutils1": {
+      "architecture": "amd64",
+      "archive": "debian",
+      "path": "pool/main/k/keyutils/libkeyutils1_1.6.3-2_amd64.deb",
+      "sha256": "cfac89e6a7a54ff3c6a4f843310e25efeddaa771baeae470bd98bd588c373563",
+      "size": 8808,
+      "version": "1.6.3-2"
+    },
+    "libkrb5-3": {
+      "architecture": "amd64",
+      "archive": "debian",
+      "path": "pool/main/k/krb5/libkrb5-3_1.20.1-2+deb12u5_amd64.deb",
+      "sha256": "c90801be09701af221b54dd502a59cb378b7284ff31e480738baca317d2f7653",
+      "size": 332280,
+      "version": "1.20.1-2+deb12u5"
+    },
+    "libkrb5support0": {
+      "architecture": "amd64",
+      "archive": "debian",
+      "path": "pool/main/k/krb5/libkrb5support0_1.20.1-2+deb12u5_amd64.deb",
+      "sha256": "8b9c05f2d8d461a10d657b118f572af5bf8fd6c8f93dcef81e852c5ab0f428ab",
+      "size": 33212,
+      "version": "1.20.1-2+deb12u5"
+    },
+    "libldap-2.5-0": {
+      "architecture": "amd64",
+      "archive": "debian",
+      "path": "pool/main/o/openldap/libldap-2.5-0_2.5.13+dfsg-5_amd64.deb",
+      "sha256": "4b6c30f6554149c594628d945edc6003f0eea8d0cc1341638c0e71375db147ed",
+      "size": 183248,
+      "version": "2.5.13+dfsg-5"
+    },
+    "libnghttp2-14": {
+      "architecture": "amd64",
+      "archive": "debian",
+      "path": "pool/main/n/nghttp2/libnghttp2-14_1.52.0-1+deb12u3_amd64.deb",
+      "sha256": "5a5736cee57e51c1baed869979e6ecdbc6495e939e33203d6cfe3b6e5a149e3f",
+      "size": 72404,
+      "version": "1.52.0-1+deb12u3"
+    },
+    "libperl5.36": {
+      "architecture": "amd64",
+      "archive": "debian-security",
+      "path": "pool/updates/main/p/perl/libperl5.36_5.36.0-7+deb12u4_amd64.deb",
+      "sha256": "ed8480b621ad574c25aea30d36194d0133ea74093756ecbe3dff157d0510ef7f",
+      "size": 4207640,
+      "version": "5.36.0-7+deb12u4"
+    },
+    "libpsl5": {
+      "architecture": "amd64",
+      "archive": "debian",
+      "path": "pool/main/libp/libpsl/libpsl5_0.21.2-1_amd64.deb",
+      "sha256": "4f0d35610204e4e754b057748719744114621f2f6f4202d846c314860a981afb",
+      "size": 58684,
+      "version": "0.21.2-1"
+    },
+    "librtmp1": {
+      "architecture": "amd64",
+      "archive": "debian",
+      "path": "pool/main/r/rtmpdump/librtmp1_2.4+20151223.gitfa8646d.1-2+b2_amd64.deb",
+      "sha256": "e1f69020dc2c466e421ec6a58406b643be8b5c382abf0f8989011c1d3df91c87",
+      "size": 60824,
+      "version": "2.4+20151223.gitfa8646d.1-2+b2"
+    },
+    "libsasl2-2": {
+      "architecture": "amd64",
+      "archive": "debian-security",
+      "path": "pool/updates/main/c/cyrus-sasl2/libsasl2-2_2.1.28+dfsg-10+deb12u1_amd64.deb",
+      "sha256": "d6f20408e2be92ebd9f5e3b1c1935b075efb3f03abb5f48f7b991a0ad3e2d6a5",
+      "size": 59908,
+      "version": "2.1.28+dfsg-10+deb12u1"
+    },
+    "libsasl2-modules-db": {
+      "architecture": "amd64",
+      "archive": "debian-security",
+      "path": "pool/updates/main/c/cyrus-sasl2/libsasl2-modules-db_2.1.28+dfsg-10+deb12u1_amd64.deb",
+      "sha256": "6c86ca8fe9a7d652e618874b8753b4b6ec6b42ed7649b3f388e38d0a99047ba5",
+      "size": 20524,
+      "version": "2.1.28+dfsg-10+deb12u1"
+    },
+    "libssh2-1": {
+      "architecture": "amd64",
+      "archive": "debian-security",
+      "path": "pool/updates/main/libs/libssh2/libssh2-1_1.10.0-3+deb12u1_amd64.deb",
+      "sha256": "fff72a194e493f88e100a2567e22472bb4ab828d429c2956965c6f2f134f1b3a",
+      "size": 175976,
+      "version": "1.10.0-3+deb12u1"
+    },
+    "make": {
+      "architecture": "amd64",
+      "archive": "debian",
+      "path": "pool/main/m/make-dfsg/make_4.3-4.1_amd64.deb",
+      "sha256": "a1a83af8cbd854af887b72ad196b1f4af58387815e21ced1000253a116a46e2a",
+      "size": 395632,
+      "version": "4.3-4.1"
+    },
+    "perl": {
+      "architecture": "amd64",
+      "archive": "debian-security",
+      "path": "pool/updates/main/p/perl/perl_5.36.0-7+deb12u4_amd64.deb",
+      "sha256": "67e7a883c5d835939638f89a750799282df243ac1446281aa92ef9e19300940b",
+      "size": 239392,
+      "version": "5.36.0-7+deb12u4"
+    },
+    "perl-modules-5.36": {
+      "architecture": "all",
+      "archive": "debian-security",
+      "path": "pool/updates/main/p/perl/perl-modules-5.36_5.36.0-7+deb12u4_all.deb",
+      "sha256": "3ed38ffa8320e9bf7597cefa01b6a6ace4a08ccc77cdfd15ef7d8b711dea7166",
+      "size": 2817356,
+      "version": "5.36.0-7+deb12u4"
+    }
+  },
+  "base": "docker.io/library/python:3.14.10-slim-bookworm@sha256:59f6892d5620527923071f2ae8c374f90a9208728b70ff6e72e80d75ae2dc8ff",
+  "packages": [
+    "acl",
+    "git",
+    "make"
+  ],
+  "snapshot": "20261222T000000Z"
+}

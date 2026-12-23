@@ -36,7 +36,9 @@ x-build-targets: &build-targets
       project: ../families/nmrpeak/targets/cpu-x86_64/pyproject.toml
       lock: ../families/nmrpeak/targets/cpu-x86_64/wheelhouse.lock
       base: *python314-image
-      os-packages: ../families/nmrpeak/os-packages.lock
+      os-packages: &runner-packages
+        lock: ../families/nmrpeak/os-packages.lock
+        packages: [libexpat1, libxext6, libxrender1]
       resolver: ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
 
   chf-runner:
@@ -50,7 +52,7 @@ x-build-targets: &build-targets
       project: ../families/nmrpeak/targets/cpu-x86_64/pyproject.toml
       lock: ../families/nmrpeak/targets/cpu-x86_64/wheelhouse.lock
       base: *python314-image
-      os-packages: ../families/nmrpeak/os-packages.lock
+      os-packages: *runner-packages
       resolver: ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
 
   test-runner:
@@ -64,7 +66,9 @@ x-build-targets: &build-targets
       project: ../pyproject.toml
       lock: ../wheelhouse.lock
       base: *python314-image
-      os-packages: ../containers/test/os-packages.lock
+      os-packages:
+        lock: ../containers/test/os-packages.lock
+        packages: [acl, git, make]
       resolver: ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
 
   benchmark:
@@ -78,7 +82,9 @@ x-build-targets: &build-targets
       project: ../families/nmrpeak/targets/benchmark-cu128/pyproject.toml
       lock: ../families/nmrpeak/targets/benchmark-cu128/wheelhouse.lock
       base: *python312-image
-      os-packages: ../families/nmrpeak/os-packages.lock
+      os-packages:
+        <<: *runner-packages
+        lock: ../families/nmrpeak/targets/benchmark-cu128/os-packages.lock
       resolver: ghcr.io/astral-sh/uv@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0
 
 # Compose validates this same target map; the extension retains metadata in JSON.

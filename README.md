@@ -103,8 +103,8 @@ publication nor scientific correctness.
 The maintained tests run in a pinned Docker image. On Linux, use Git, Make,
 Bash, Python 3.14+, Docker with Compose and a local Unix-socket context, and a regular
 Docker-enabled account. Every Docker-using Make target requires
-`DOCKER_CONTEXT=<name>` or an interactive selection; there is no default. The
-package acquisition requires a network-route choice. Choose a local Unix-socket
+`DOCKER_CONTEXT=<name>` or an interactive selection; there is no default. Downloads
+require a network-route choice. Choose a local Unix-socket
 Docker context and an available network interface, or use `system` for the
 default route. Replace `science`, `YOUR_INTERFACE` and the pool path with
 your local context, network device and an existing pool outside the checkout.
@@ -125,9 +125,14 @@ make build PROFILE=test-runner WHEELHOUSE=/absolute/path/to/wheelhouse DOCKER_CO
 make test PROFILE=test-runner TEST_SUITE=all DOCKER_CONTEXT=science
 ```
 
-Acquisition verifies the locked wheels and the build checks them offline.
-Use `make packages/check` for a separate offline check. Reserve
-`packages/prepare` and `packages/lock` for dependency changes.
+Acquisition verifies both wheels and Debian archives. Use `make packages/check`
+for a separate offline check. To refresh Debian security fixes, run
+`make packages/lock` with the same inputs as acquisition and a recent
+`DEBIAN_SNAPSHOT=YYYYMMDDThhmmssZ`. Refresh `test-runner`, `hf-runner`
+(which shares its lock with `chf-runner`) and `benchmark` separately.
+Review the archive changes, acquire and check the selection, then commit
+the locks before rebuilding. Omit the snapshot for Python lock changes.
+
 Interface-bound dependency downloads use a temporary
 proxy for tools that honor it; it is not an egress firewall. `make test`
 captures the selected committed checkout, uses the exact profile image output,
