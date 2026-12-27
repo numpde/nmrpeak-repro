@@ -2,6 +2,7 @@ name: Debian archive recovery
 
 on:
   workflow_dispatch:
+  pull_request:
   schedule:
     - cron: '41 4 * * 1'
   push:
@@ -24,3 +25,4 @@ jobs:
           persist-credentials: false
       - uses: numpde/container-tools/.github/actions/package-sources@508f76ecee1187da14d1395d09703cd91db3bd6d
       - uses: numpde/nmr-provider-tools/.github/actions/debian@2fef1bc1cd0d007724c72dcb11911913d0d8a7a5
+        if: github.event_name != 'pull_request'
