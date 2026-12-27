@@ -20,4 +20,4 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: numpde/nmr-provider-tools/.github/actions/debian@72e4f344679aa393657be2873c064fed2df89fce
+      - uses: numpde/nmr-provider-tools/.github/actions/debian@3816d4ae1dae6be24af3c990468d06ad099f2851
