@@ -48,8 +48,8 @@
     },
     "hub/work.py": {
       "mode": 420,
-      "sha256": "b720b9162ba7d0dfb6f47b745561728b80d2540462bb1cb0f56e768c87dedc6d",
-      "size": 60426
+      "sha256": "ff37ba87038dfcbaadfae4c4604d57e16906ff546b4cac73f6a93aa836d7d4dd",
+      "size": 60445
     },
     "provider_core/__init__.py": {
       "mode": 420,
@@ -138,8 +138,8 @@
     },
     "tools/hub.mk": {
       "mode": 420,
-      "sha256": "e4c9ad7e4cf87f07b91a404093eb219d3ca96ce0280322a4f343376b13711083",
-      "size": 12266
+      "sha256": "17097d8b5fc22f2ad8957a8a9a0b363ba4058a32653dac1dda38e36c0f239b66",
+      "size": 12440
     },
     "tools/inference_native.sh": {
       "mode": 420,
@@ -157,6 +157,6 @@
       "size": 5494
     }
   },
-  "release_version": "0.17.61",
-  "source_revision": "c0ffc034693701f98c2f16afd1e5ab91f5d24ba8"
+  "release_version": "0.17.63",
+  "source_revision": "65d4bb0adac5642277320130b4f2da9fd764f3a2"
 }

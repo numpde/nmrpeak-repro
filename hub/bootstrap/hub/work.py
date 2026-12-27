@@ -959,7 +959,7 @@ def _compact_success_inputs(retained_run: RetainedRun, *, inputs_borrowed: bool)
             {'operation': 'image-acquire', 'profile': 'declared-images', 'output': 'images.json'} |
             {'operation': 'retire', 'profile': 'images', 'output': 'retirement.json'} |
             {'operation': 'cache-gc', 'profile': 'engine', 'output': 'result.json'} |
-            {'operation': 'tool' | 'prepare' | 'lock' | 'lock-apply' | 'acquire' | 'check', 'output': 'result.json'}
+            {'operation': 'tool' | 'prepare' | 'lock' | 'lock-apply' | 'acquire' | 'acquire-debian' | 'check', 'output': 'result.json'}
         ) if retained_run.request_facts.get('hub'):
             if operation_name in ('inspection', 'deployment'):
                 _release_selection_sources(captured_inputs / 'image-selection')

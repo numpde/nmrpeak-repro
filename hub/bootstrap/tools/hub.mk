@@ -70,16 +70,17 @@ override provider_profiles := $(provider_declaration) | $(provider_query) profil
 #   Run the shared test or retirement entrypoint directly.
 #   Send deployment inspection through the existing domain Compose callback.
 
-.PHONY: packages/tool packages/prepare packages/lock packages/stage packages/apply packages/acquire packages/check build
+.PHONY: packages/tool packages/prepare packages/lock packages/stage packages/apply packages/acquire packages/acquire-debian packages/check build
 packages/tool: ## Acquire the declared Wheelhouse release; select PROFILE, WHEELHOUSE, DOCKER_CONTEXT and NETWORK_INTERFACE.
 packages/prepare: ## Acquire exact declared source wheels before resolving an environment.
 packages/lock: ## Lock Python wheels, or select DEBIAN_SNAPSHOT=YYYYMMDDThhmmssZ to lock OS packages.
 packages/stage: ## Resolve and retain a complete environment for review without replacing its lock.
 packages/apply: ## Apply a compatible reviewed stage; select STAGE only when needed. No wheel pool is required.
 packages/acquire: ## Acquire the locked wheels and Debian archives into WHEELHOUSE.
+packages/acquire-debian: ## Acquire only the locked Debian archives. Use an empty WHEELHOUSE to test recovery.
 packages/check: ## Verify the locked wheels and Debian archives offline.
 build: ## Build the declared target offline from committed source and its complete environment.
-packages/tool packages/prepare packages/lock packages/stage packages/apply packages/acquire packages/check build:
+packages/tool packages/prepare packages/lock packages/stage packages/apply packages/acquire packages/acquire-debian packages/check build:
 	@$(provider_inputs); \
 	declaration=$$($(provider_declaration)); \
 	profiles=$$($(provider_query) profiles <<< "$$declaration"); \
@@ -93,7 +94,7 @@ packages/tool packages/prepare packages/lock packages/stage packages/apply packa
 		case $$package_action in lock|stage|apply) ;; *) printf '%s\n' 'DEBIAN_SNAPSHOT selects packages/lock, packages/stage or packages/apply.' >&2; exit 2 ;; esac; \
 		package_options+=(--debian-snapshot "$$REPRO_DEBIAN_SNAPSHOT"); fi; \
 	if [[ $$package_action == acquire && $$NETWORK_INTERFACE_INPUT_ORIGIN != 'command line' && ! -t 0 ]]; then route=none; \
-	else case $$package_action in tool|prepare|lock|stage|acquire) route=$$(choose_network_interface "$$NETWORK_INTERFACE_INPUT" "$$NETWORK_INTERFACE_INPUT_ORIGIN");; esac; fi; \
+	else case $$package_action in tool|prepare|lock|stage|acquire|acquire-debian) route=$$(choose_network_interface "$$NETWORK_INTERFACE_INPUT" "$$NETWORK_INTERFACE_INPUT_ORIGIN");; esac; fi; \
 	if [[ $$package_action == apply && " $$REPRO_EXPLICIT_INPUTS " == *' STAGE '* ]]; then package_options+=(--stage "$$REPRO_STAGE"); fi; \
 	if [[ " $$REPRO_EXPLICIT_INPUTS " == *' UPGRADE_PACKAGE '* ]]; then package_options+=(--upgrade-package "$$(choose UPGRADE_PACKAGE)"); fi; \
 	if [[ $$package_action == build ]]; then \
