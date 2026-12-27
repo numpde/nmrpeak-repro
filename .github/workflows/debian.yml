@@ -2,6 +2,8 @@ name: Debian archive recovery
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '41 4 * * 1'
   push:
     paths:
       - .github/workflows/debian.yml
@@ -20,4 +22,5 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - uses: numpde/container-tools/.github/actions/package-sources@508f76ecee1187da14d1395d09703cd91db3bd6d
       - uses: numpde/nmr-provider-tools/.github/actions/debian@2fef1bc1cd0d007724c72dcb11911913d0d8a7a5
