@@ -203,19 +203,20 @@ def acquire_images(*, network_interface: str, output_directory: pathlib.Path, im
 
             archive_path = output_directory / f'{image_number}.tar'
 
-            # Retain the pinned repository name in the OCI index. Temporary
-            # build aliases can then retire without deleting this acquired base.
+            # Podman can export a different manifest from Docker's registry
+            # pull. They must not replace each other's name on import. Keep
+            # the local name after temporary build aliases retire.
+            local_reference = 'localhost/nmr-provider-tools/input:' + configuration_identifier.removeprefix('sha256:')
             subprocess.run(
                 [
                     'podman',
                     '--remote=false',
-                    'save',
-                    '--format',
-                    'oci-archive',
-                    '--output',
-                    str(archive_path),
+                    'push',
+                    '--',
                     image_reference,
+                    f'oci-archive:{archive_path.name}:{local_reference}',
                 ],
+                cwd=output_directory,
                 env=command_environment,
                 check=True,
             )
@@ -227,6 +228,10 @@ def acquire_images(*, network_interface: str, output_directory: pathlib.Path, im
                 image_archive.extractfile('index.json') as index_stream,
             ):
                 (image_descriptor,) = json.load(index_stream)['manifests']
+
+            archive_reference = image_descriptor.get('annotations', {}).get('org.opencontainers.image.ref.name')
+            if not (archive_reference == local_reference):
+                raise ValueError(f'Cannot import {image_reference}: {archive_reference=} should match {local_reference=}')
 
             image_selection.append(
                 {
