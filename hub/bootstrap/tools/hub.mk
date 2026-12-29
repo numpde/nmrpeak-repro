@@ -79,20 +79,26 @@ packages/apply: ## Apply a compatible reviewed stage; select STAGE only when nee
 packages/acquire: ## Acquire the locked wheels and Debian archives into WHEELHOUSE.
 packages/acquire-debian: ## Acquire only the locked Debian archives. Use an empty WHEELHOUSE to test recovery.
 packages/check: ## Verify the locked wheels and Debian archives offline.
-build: ## Build the declared target offline from committed source and its complete environment.
+build: ## Build PROFILE or the missing images for DEPLOYMENT offline from committed inputs.
 packages/tool packages/prepare packages/lock packages/stage packages/apply packages/acquire packages/acquire-debian packages/check build:
 	@$(provider_inputs); \
-	declaration=$$($(provider_declaration)); \
-	profiles=$$($(provider_query) profiles <<< "$$declaration"); \
-	profile=$$(choose PROFILE "$$profiles"); wheel_pool=-; \
 	package_action='$(@F)'; route=none; package_options=(); needs_pool=true; \
-	if [[ $$package_action == build ]]; then needs_pool=$$($(provider_query) package-required "$$profile" <<< "$$declaration"); fi; \
-	if [[ $$package_action != apply && $$needs_pool == true ]]; then wheel_pool=$$(choose WHEELHOUSE); fi; \
 	if [[ " $$REPRO_EXPLICIT_INPUTS " == *' STAGE '* && $$package_action != apply ]]; then printf '%s\n' 'STAGE belongs only to packages/apply.' >&2; exit 2; fi; \
 	if [[ " $$REPRO_EXPLICIT_INPUTS " == *' UPGRADE_PACKAGE '* && $$package_action != lock && $$package_action != stage ]]; then printf '%s\n' 'UPGRADE_PACKAGE belongs only to packages/lock or packages/stage.' >&2; exit 2; fi; \
 	if [[ " $$REPRO_EXPLICIT_INPUTS " == *' DEBIAN_SNAPSHOT '* ]]; then \
 		case $$package_action in lock|stage|apply) ;; *) printf '%s\n' 'DEBIAN_SNAPSHOT selects packages/lock, packages/stage or packages/apply.' >&2; exit 2 ;; esac; \
 		package_options+=(--debian-snapshot "$$REPRO_DEBIAN_SNAPSHOT"); fi; \
+	if [[ $$package_action == build && " $$REPRO_EXPLICIT_INPUTS " == *' DEPLOYMENT '* ]]; then \
+		if [[ " $$REPRO_EXPLICIT_INPUTS " == *' PROFILE '* ]]; then printf '%s\n' 'Cannot build DEPLOYMENT with PROFILE. Select one.' >&2; exit 2; fi; \
+		[[ -f "$(REPOSITORY_ROOT)/make/deploy.sh" ]] || { printf '%s\n' 'This checkout has no deployment adapter. Build with PROFILE.' >&2; exit 2; }; \
+		deployment=$$(choose DEPLOYMENT); \
+		exec bash "$(REPOSITORY_ROOT)/make/deploy.sh" build "$$NMR_SELECTED_DOCKER_ENDPOINT" "$$deployment"; \
+	fi; \
+	declaration=$$($(provider_declaration)); \
+	profiles=$$($(provider_query) profiles <<< "$$declaration"); \
+	profile=$$(choose PROFILE "$$profiles"); wheel_pool=-; \
+	if [[ $$package_action == build ]]; then needs_pool=$$($(provider_query) package-required "$$profile" <<< "$$declaration"); fi; \
+	if [[ $$package_action != apply && $$needs_pool == true ]]; then wheel_pool=$$(choose WHEELHOUSE); fi; \
 	if [[ $$package_action == acquire && $$NETWORK_INTERFACE_INPUT_ORIGIN != 'command line' && ! -t 0 ]]; then route=none; \
 	else case $$package_action in tool|prepare|lock|stage|acquire|acquire-debian) route=$$(choose_network_interface "$$NETWORK_INTERFACE_INPUT" "$$NETWORK_INTERFACE_INPUT_ORIGIN");; esac; fi; \
 	if [[ $$package_action == apply && " $$REPRO_EXPLICIT_INPUTS " == *' STAGE '* ]]; then package_options+=(--stage "$$REPRO_STAGE"); fi; \

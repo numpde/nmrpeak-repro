@@ -33,8 +33,8 @@
     },
     "acquisition_tool/source_download.py": {
       "mode": 420,
-      "sha256": "79fb06432875c6cf06f17b47e3cb9e0c2a0cfe9d881bb2525db93ec6e17118c5",
-      "size": 15659
+      "sha256": "ab584ac57fff716bf996a418facdb00d3181eeb524f796aff04c1e28067a58f2",
+      "size": 16078
     },
     "acquisition_tool/source_update.py": {
       "mode": 420,
@@ -138,8 +138,8 @@
     },
     "tools/hub.mk": {
       "mode": 420,
-      "sha256": "17097d8b5fc22f2ad8957a8a9a0b363ba4058a32653dac1dda38e36c0f239b66",
-      "size": 12440
+      "sha256": "cf7020c86c6582c914983a8d547e0bcb593d7edad18eb3f86076fc1f582e4eaf",
+      "size": 12975
     },
     "tools/inference_native.sh": {
       "mode": 420,
@@ -157,6 +157,6 @@
       "size": 5494
     }
   },
-  "release_version": "0.17.65",
-  "source_revision": "54a922c3037507b6b9cee5544c0d19422d9397bf"
+  "release_version": "0.17.66",
+  "source_revision": "42e694a8387f8d0031a699bae135b2b38adc2e85"
 }

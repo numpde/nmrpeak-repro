@@ -305,12 +305,13 @@ def update(run: pathlib.Path, network_interface: str) -> None:
 
         store = source_update.host_directory(create=True)
         archive_name = f"acquisition-owner-{version}.tar.gz"
+        record_name = f"provider_core-{version}-release.json"
         metadata_path = run / "inputs/published-release.json"
 
         download_asset(
             "numpde/nmr-provider-tools",
             f"v{version}",
-            f"provider_core-{version}-release.json",
+            record_name,
             metadata_path,
             timeout_seconds=policy_default("acquisition", "release_timeout_seconds"),
             proxy_port=proxy_port,
@@ -319,11 +320,16 @@ def update(run: pathlib.Path, network_interface: str) -> None:
 
         release_record = read_record(metadata_path)
 
-        pin = {
-            "version": version,
-            "archive_sha256": release_record["files"][archive_name],
-            "manifest_sha256": release_record["acquisition_source_files"]["acquisition-manifest.json"]["sha256"],
-        }
+        try:
+            archive_sha256 = release_record["files"][archive_name]
+            manifest_sha256 = release_record["acquisition_source_files"]["acquisition-manifest.json"]["sha256"]
+        except (KeyError, TypeError) as error:
+            raise ValueError(
+                f"Cannot select hub v{version}. Expected {record_name} to supply SHA-256 digests for "
+                f"{archive_name} and acquisition-manifest.json. Inspect inputs/{metadata_path.name} in the update record."
+            ) from error
+
+        pin = {"version": version, "archive_sha256": archive_sha256, "manifest_sha256": manifest_sha256}
 
         write_record(run / "inputs/release.json", pin)
         pin = source_update.read_pin(run / "inputs/release.json")
