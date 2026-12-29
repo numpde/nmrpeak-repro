@@ -480,10 +480,19 @@ def abandon_run(
         request_facts = _read_run_request(run_parent=run_parent, run_directory=run_directory)
         recovery_request = _read_run_request(run_parent=run_parent, run_directory=recovery_run)
 
+        # Only qualification takes the exclusive deployment lease and can
+        # leave startup probes behind. Other inspections are outside this scope.
+        qualification = (
+            (request_facts['operation'] == 'inspection') and
+            (request_facts['output'] == 'deployment.json') and
+            isinstance(request_facts.get('profile'), str) and
+            request_facts['profile'].endswith('/qualify')
+        )
+
         if not (
             run_directory.name.endswith('.in-progress') and
             (run_directory != recovery_run) and
-            (request_facts['operation'] in ('build', 'test', 'deployment', 'cache-gc')) and
+            (qualification or (request_facts['operation'] in ('build', 'test', 'deployment', 'cache-gc'))) and
             (request_facts['engine'] == engine_endpoint) and
             (
                 (recovery_request['operation'] == 'reconcile') or
@@ -492,7 +501,7 @@ def abandon_run(
             (recovery_request['engine'] == engine_endpoint) and
             recovery_run.name.endswith('.in-progress')
         ):
-            raise ValueError('Cannot reconcile this run: select an unfinished build, test, deployment or cache collection on the recovery operation\'s exact engine')
+            raise ValueError('Cannot reconcile this run: select an unfinished build, test, deployment, qualification or cache collection on the recovery operation\'s exact engine')
 
         if run_directory.name in referenced_run_names:
             raise RuntimeError(f'Cannot reconcile {run_directory}: another retained run still depends on it')
