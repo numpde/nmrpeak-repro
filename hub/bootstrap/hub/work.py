@@ -104,18 +104,24 @@ def write_record(record_path: Path, record_value: object) -> None:
             raise
 
 
-def read_record(record_path: Path) -> Any:  # ruffer: ignore[ruff-ANN401] -- Producers own JSON schemas.
-    """Read operator-owned JSON; its producing operation owns content and size."""
+def read_record_bytes(record_path: Path) -> bytes:
+    """Keep provenance checks on the same file descriptor as the read."""
 
     record_descriptor = os.open(record_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
 
-    with os.fdopen(record_descriptor) as record_stream:
+    with os.fdopen(record_descriptor, 'rb') as record_stream:
         record_metadata = os.fstat(record_stream.fileno())
 
         if not (stat.S_ISREG(record_metadata.st_mode) and (record_metadata.st_uid == os.getuid())):
             raise ValueError(f'Cannot read run record {record_path=}: it must be an operator-owned regular file')
 
-        return json.load(record_stream)
+        return record_stream.read()
+
+
+def read_record(record_path: Path) -> Any:  # ruffer: ignore[ruff-ANN401] -- Producers own JSON schemas.
+    """Read operator-owned JSON from the checked file descriptor."""
+
+    return json.loads(read_record_bytes(record_path).decode())
 
 
 def _read_run_request(*, run_parent: Path, run_directory: Path) -> dict[str, Any]:
