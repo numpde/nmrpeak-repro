@@ -1,6 +1,11 @@
 # Direct public policy and provider-private credentials. Workers receive neither.
 services:
+  chf-runner:
+    restart: unless-stopped
+  hf-runner:
+    restart: unless-stopped
   provider:
+    restart: unless-stopped
     volumes:
       - type: bind
         source: ./deployments/nmr-dapp32-com/config
